@@ -24,9 +24,9 @@ from . import people
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|schema|lint|inbox|groom|insights|prs|events|ladder|clock|timers/.*)$")
+    r"^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|timers/.*)$")
 # Board-wide views: they must name one of the person's boards.
-_NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|prs|lint|ladder|tasks/next)$")
+_NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
 _ATTACHMENT = re.compile(r"^/api/attachments/([^/]+)$")
 _LINKS = re.compile(r"^/api/projects/([^/]+)/links$")
