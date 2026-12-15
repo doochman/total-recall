@@ -17,6 +17,8 @@ permissions:
 jobs:
   analyze:
     name: "Analyze (${{ matrix.language }})"
+    # Code scanning needs a public repository (or GitHub Advanced Security): while this one is private the upload fails, so skip.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
