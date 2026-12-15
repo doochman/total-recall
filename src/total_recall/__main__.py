@@ -5720,8 +5720,8 @@ def _cmd_secret(args) -> None:
         print(f"\n  {D}Secrets at {path}{R}\n")
         max_len = max(len(k) for k in data)
         for name, val in sorted(data.items()):
-            masked = val[:4] + "…" + val[-2:] if len(val) > 8 else "****"
-            print(f"  {G}{name:<{max_len}}{R}  {D}{masked}{R}")
+            # Names and lengths only: even a few characters of a secret help someone guess it. `secret get NAME` shows one.
+            print(f"  {G}{name:<{max_len}}{R}  {D}set, {len(val)} characters{R}")
         print()
     else:
         # No subcommand — show help

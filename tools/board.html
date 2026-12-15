@@ -618,6 +618,8 @@ function aiHeaders(path) {
   return { 'X-TR-AI-Provider': c.provider, 'X-TR-AI-Model': c.model || '', 'X-TR-AI-Key': c.key || '' };
 }
 async function api(method, path, body, raw) {
+  // Only this board's own server: a path is always relative to it, never another host (//evil.example or https://...).
+  if (typeof path !== 'string' || !/^\/(?!\/)/.test(path)) throw new Error('not a path on this board');
   let r;
   try { r = await fetch(path, { method, headers: { ...aiHeaders(path), ...(raw ? {} : { 'Content-Type': 'application/json', 'X-Editor': 'board' }), ...(localStorage.getItem('tr-name') ? { 'X-Board-Name': localStorage.getItem('tr-name') } : {}) }, body: raw ? body : body ? JSON.stringify(body) : undefined }); }
   catch { throw new Error('the board\'s server did not answer'); }
