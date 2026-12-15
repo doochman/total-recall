@@ -87,24 +87,50 @@ NOBODY = {"name": "", "login": "", "role": "", "projects": [], "sharing": True}
 
 
 # ── the People store (in the backlog's SQLite file) ────────────────────────────────────────────────────────────────────
+_EXTRA = (("token_expires", "REAL"), ("token_used_at", "REAL"), ("token_made_at", "REAL"))
+
+
 def _db(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, timeout=5)
     conn.execute("CREATE TABLE IF NOT EXISTS board_people (login TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, projects TEXT NOT NULL, "
                  "token_hash TEXT, created_at REAL NOT NULL, added_by TEXT)")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(board_people)")}
+    for col, kind in _EXTRA:                       # a board from before link expiry gets the columns on first use
+        if col not in have:
+            conn.execute(f"ALTER TABLE board_people ADD COLUMN {col} {kind}")
     return conn
+
+
+def link_days(env: Mapping[str, str] | None = None) -> float | None:
+    """How long a personal link works: TR_LINK_DAYS (0 or "never": no limit). The default is 90 days in server mode, no limit on a desk."""
+    env = os.environ if env is None else env
+    raw = (env.get("TR_LINK_DAYS") or "").strip().lower()
+    if raw in ("0", "never", "none"):
+        return None
+    if raw:
+        return float(raw)
+    return 90.0 if _on(env.get("TR_SERVER_MODE")) else None
+
+
+def _expiry(now: float) -> float | None:
+    days = link_days()
+    return now + days * 86400 if days else None
+
+
+USED_EVERY = 300   # seconds: "last used" is written at most this often per person
 
 
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-_COLS = "login, name, role, projects, token_hash, created_at, added_by"
+_COLS = "login, name, role, projects, token_hash, created_at, added_by, token_expires, token_used_at, token_made_at"
 
 
 def _row(r) -> dict[str, Any]:
     projects = json.loads(r[3]) if r[3] else []
     return {"login": r[0], "name": r[1], "role": r[2], "projects": None if projects == ["*"] else projects, "has_link": bool(r[4]),
-            "created_at": r[5], "added_by": r[6]}
+            "created_at": r[5], "added_by": r[6], "link_expires": r[7], "link_used_at": r[8], "link_made_at": r[9] or r[5]}
 
 
 def list_people(db_path: str) -> list[dict[str, Any]]:
@@ -152,7 +178,9 @@ def add_person(db_path: str, name: str, role: str, projects: Any = None, login: 
     try:
         if conn.execute("SELECT 1 FROM board_people WHERE login = ?", (login,)).fetchone():
             raise ValueError(f"{login} is already on the board")
-        conn.execute("INSERT INTO board_people VALUES (?,?,?,?,?,?,?)", (login, name, role, json.dumps(projs), _hash(token), time.time(), by[:80]))
+        now = time.time()
+        conn.execute(f"INSERT INTO board_people ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     (login, name, role, json.dumps(projs), _hash(token), now, by[:80], _expiry(now), None, now))
         conn.commit()
     finally:
         conn.close()
@@ -190,7 +218,9 @@ def new_link(db_path: str, login: str) -> str:
     token = secrets.token_urlsafe(24)
     conn = _db(db_path)
     try:
-        if conn.execute("UPDATE board_people SET token_hash = ? WHERE login = ?", (_hash(token), login)).rowcount == 0:
+        now = time.time()
+        if conn.execute("UPDATE board_people SET token_hash = ?, token_expires = ?, token_used_at = NULL, token_made_at = ? WHERE login = ?",
+                        (_hash(token), _expiry(now), now, login)).rowcount == 0:
             raise KeyError(login)
         conn.commit()
     finally:
@@ -210,7 +240,24 @@ def _one(db_path: str | None, where: str, value: str) -> dict[str, Any] | None:
 
 
 def by_token(db_path: str | None, token: str | None) -> dict[str, Any] | None:
-    return _one(db_path, "token_hash", _hash(token)) if token else None
+    """The person behind a personal link's token, unless it expired. Notes when it was last used (at most every USED_EVERY seconds)."""
+    person = _one(db_path, "token_hash", _hash(token)) if token else None
+    if not person:
+        return None
+    now = time.time()
+    if person.get("link_expires") and person["link_expires"] < now:
+        return None
+    if db_path and (person.get("link_used_at") or 0) < now - USED_EVERY:
+        try:
+            conn = _db(db_path)
+            try:
+                conn.execute("UPDATE board_people SET token_used_at = ? WHERE login = ?", (now, person["login"]))
+                conn.commit()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            pass                                    # a busy database never refuses a person because of the note
+    return person
 
 
 def by_login(db_path: str | None, login: str) -> dict[str, Any] | None:
