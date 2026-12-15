@@ -313,7 +313,9 @@ def main():
                 continue
             if (flags.get('open') or flags.get('workable')) and t['status'] in ('done', 'rejected'):
                 continue
-            if flags.get('workable') and (t['status'] != 'todo' or m.get('kind') in ('decide', 'map') or t['title'].startswith('DECIDE')
+            # The same rules as next (store.pick_next_task): person steps, prompts and the later shelf are not work for an agent.
+            if flags.get('workable') and (t['status'] != 'todo' or m.get('kind') in ('decide', 'map', 'prompt', 'you', 'person')
+                                          or m.get('shelf') == 'later' or t['title'].startswith(('DECIDE', 'YOU'))
                                           or any(b not in closed for b in m.get('blocked_by') or [])):
                 continue
             print(line(t))

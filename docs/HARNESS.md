@@ -33,6 +33,8 @@ curl -s -X POST "$H/api/tasks/$ID/release?agent=my-model-name&reason=Which+estat
 ```
 
 Then go to 1. One card at a time. As a command line: `tr next <project> --tier capable`, `tr note`, `tr attach`, `tr done`, `tr release`.
+A card you gave back comes to you last: `next` offers every other workable card first, so one card that needs a person never
+stops a run. `tr list <project> --workable` shows the same set `next` chooses from.
 
 ## Which model runs a card
 
