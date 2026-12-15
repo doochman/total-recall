@@ -148,7 +148,9 @@ def prompt_recipe(entry, auto):
 
 # ── The Hive ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def hive(method, path, body=None, timeout=10):
-    req = urllib.request.Request(HIVE + path, method=method, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
+    # A Hive in server mode (a squad server, or a desk hosted for a team) answers only with a token: the operator's HIVE_TOKEN.
+    headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + os.environ["HIVE_TOKEN"]} if os.environ.get("HIVE_TOKEN") else {})}
+    req = urllib.request.Request(HIVE + path, method=method, data=json.dumps(body).encode() if body is not None else None, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
     return json.loads(raw) if raw else {}
