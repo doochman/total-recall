@@ -50,9 +50,19 @@ def _conn(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-def _cards(conn: sqlite3.Connection, project: str | None) -> list[dict[str, Any]]:
+def _cards(conn: sqlite3.Connection, project: str | None, statuses: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
+    """Cards of ``project`` (every project when None), only those in ``statuses`` when given. Filtering in SQL uses the board index
+    (migration 12): a board of 50,000 cards, most of them done, then costs what its open cards cost."""
+    where, args = [], []  # type: list[str], list[Any]
+    if statuses:
+        where.append(f"status IN ({','.join('?' for _ in statuses)})")
+        args += list(statuses)
+    if project:
+        where.append("json_extract(metadata_json, '$.project') = ?")
+        args.append(project)
+    sql = "SELECT id, title, description, status, priority, created_at, updated_at, metadata_json FROM tasks"
     out = []
-    for r in conn.execute("SELECT id, title, description, status, priority, created_at, updated_at, metadata_json FROM tasks"):
+    for r in conn.execute(sql + (" WHERE " + " AND ".join(where) if where else ""), args):
         try:
             meta = json.loads(r["metadata_json"] or "{}")
         except ValueError:
@@ -84,6 +94,22 @@ def _comments(conn: sqlite3.Connection, ids: list[str]) -> dict[str, list[dict[s
         if r["task_id"] in wanted:
             out.setdefault(r["task_id"], []).append(dict(r))
     return out
+
+
+def _last_comments(conn: sqlite3.Connection, project: str | None) -> dict[str, list[dict[str, Any]]]:
+    """The newest comment of each open card (all the inbox needs), not every comment ever written."""
+    where = [f"t.status IN ({','.join('?' for _ in OPEN)})"]
+    args: list[Any] = list(OPEN)
+    if project:
+        where.append("json_extract(t.metadata_json, '$.project') = ?")
+        args.append(project)
+    try:
+        # SQLite returns the other columns from the row that holds MAX(at).
+        rows = conn.execute("SELECT c.task_id, MAX(c.at) AS at, c.author, c.kind, c.body FROM task_comments c JOIN tasks t ON t.id = c.task_id "
+                            f"WHERE {' AND '.join(where)} GROUP BY c.task_id", args).fetchall()
+    except sqlite3.OperationalError:  # no comment was ever written
+        return {}
+    return {r["task_id"]: [dict(r)] for r in rows}
 
 
 def _blocks(cards: list[dict[str, Any]]) -> dict[str, set[str]]:
@@ -127,9 +153,14 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
     now = time.time() if now is None else now
     conn = _conn(db_path)
     try:
-        cards = _cards(conn, project)
-        everyone = cards if not project else _cards(conn, None)  # a blocker can live in another project
-        notes = _comments(conn, [c["id"] for c in cards if c["status"] in OPEN])
+        cards = _cards(conn, project, OPEN)                     # only open cards can wait on a person
+        everyone = cards if not project else _cards(conn, None, OPEN)   # a blocker can live in another project; only open ones wait
+        notes = _last_comments(conn, project)
+        where, args = "status = 'done' AND updated_at > ?", [now - 86400]
+        if project:
+            where += " AND json_extract(metadata_json, '$.project') = ?"
+            args.append(project)
+        closed_today = conn.execute(f"SELECT COUNT(*) FROM tasks WHERE {where}", args).fetchone()[0]
     finally:
         conn.close()
     try:
@@ -184,8 +215,9 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
     # One pull request that delivers several cards is one thing to review or fix, not one per card.
     by_pr: dict[tuple, dict[str, Any]] = {}
     merged_items: list[dict[str, Any]] = []
+    meta_of = {c["id"]: c["metadata"] for c in cards}
     for i in items:
-        m = next((c["metadata"] for c in cards if c["id"] == i["id"]), {})
+        m = meta_of.get(i["id"], {})
         pr = next((p for p in (m.get("prs") or []) if isinstance(p, dict) and p.get("state") in ("green", "review", "red", "conflict")), None)
         if i["kind"] in ("merge", "red") and pr:
             key = (i["kind"], pr.get("repo"), pr.get("number"))
@@ -211,7 +243,7 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
         "items": items,
         "counts": {k: sum(1 for i in items if i["kind"] == k) for k in KINDS},
         "working": working,
-        "closed_today": sum(1 for c in cards if c["status"] == "done" and now - float(c["updated_at"] or 0) < 86400),
+        "closed_today": closed_today,
         "open": sum(1 for c in cards if c["status"] in OPEN),
         "shelved": sum(1 for c in cards if c["status"] in OPEN and c["metadata"].get("shelf") == "later"),
         "minutes": sum((1 if i["kind"] == "merge" and i.get("trust_level", 1) >= 2 else
