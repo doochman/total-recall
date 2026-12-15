@@ -2729,18 +2729,30 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         # backlog inside the single writer, and heartbeats queued behind it (tools/loadtest.py, 50 agents: heartbeat p95 514 ms).
         first = self.list_tasks("todo", self.CLAIM_PAGE, project)
         pages = [first] if len(first) < self.CLAIM_PAGE else [first, self.list_tasks("todo", 10_000, project)[self.CLAIM_PAGE:]]
+        own_returned = None
         for task in (t for page in pages for t in page):
             meta = task.get("metadata") or {}
             if self.is_decision(task) or meta.get("kind") in ("map", "prompt", "you", "person") or meta.get("shelf") == "later" or self.open_blockers(task):
                 continue
+            # A card this agent gave back (a question, a blocker, nothing left for an agent) comes after every other workable card.
+            # Without this an unattended run that gave back its top card was handed it straight back by next, concluded nothing
+            # was workable and stopped (dogfood sprint, 2026-12-15). Once nothing else is left it is offered again (its blocker may
+            # have closed); a lease that ran out is offered as usual.
             if tier is not None and (not task_schema.tier_may_run(tier, task) or any(p["level"] == "error" for p in task_schema.lint(task))):
                 continue
-            now = time.time()
-            claim = {"claimed_by": agent, "claimed_at": now, "lease_expires": now + (lease_seconds or self.LEASE_SECONDS),
-                     "released": None} if agent else None
-            self.update_task(task["id"], status="in-progress", metadata=claim)
-            return self.get_task(task["id"])
-        return None
+            rel = meta.get("released") if isinstance(meta.get("released"), dict) else {}
+            if agent and rel.get("by") == agent and rel.get("reason") != "the lease ran out":
+                own_returned = own_returned or task                     # a last resort, once nothing else is workable
+                continue
+            return self._claim(task, agent, lease_seconds)
+        return self._claim(own_returned, agent, lease_seconds) if own_returned else None
+
+    def _claim(self, task: dict[str, Any], agent: str | None, lease_seconds: float | None) -> dict[str, Any] | None:
+        now = time.time()
+        claim = {"claimed_by": agent, "claimed_at": now, "lease_expires": now + (lease_seconds or self.LEASE_SECONDS),
+                 "released": None} if agent else None
+        self.update_task(task["id"], status="in-progress", metadata=claim)
+        return self.get_task(task["id"])
 
     def heartbeat_task(self, task_id: str, agent: str, lease_seconds: float | None = None) -> bool:
         """Extend the lease of a task ``agent`` holds. False when it is not theirs (any more)."""

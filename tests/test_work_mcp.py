@@ -113,7 +113,7 @@ def test_list_flag_prints_the_names():
 
 def test_claim_evidence_release_and_done(client, hive):
     a = _api(hive, "POST", "/api/tasks", {"title": "first", "project": "p", "description": ACCEPT, "priority": 1})["id"]
-    _api(hive, "POST", "/api/tasks", {"title": "second", "project": "p", "description": ACCEPT, "priority": 2})
+    b = _api(hive, "POST", "/api/tasks", {"title": "second", "project": "p", "description": ACCEPT, "priority": 2})["id"]
 
     err, got = client.tool("claim", project="p")
     assert not err and got["task"]["id"] == a and got["task"]["status"] == "in-progress"
@@ -138,12 +138,14 @@ def test_claim_evidence_release_and_done(client, hive):
     err, again = client.tool("release", card=short, reason="not held now")
     assert err and "409" in again
 
-    err, got = client.tool("claim", project="p")
-    assert not err and got["task"]["id"] == a
-    err, d = client.tool("done", card=short, evidence="check passed; merge not done")
+    err, got = client.tool("claim", project="p")                      # the card it gave back comes last: it moves on
+    assert not err and got["task"]["id"] == b
+    err, d = client.tool("done", card=b[:8], evidence="check passed; merge not done")
     assert not err and d["status"] == "done" and d["closed_with_open_blockers"] == []
-    assert _api(hive, "GET", f"/api/tasks/{a}")["status"] == "done"
-    assert any("check passed" in x["body"] for x in _api(hive, "GET", f"/api/tasks/{a}/comments")["results"])
+    assert _api(hive, "GET", f"/api/tasks/{b}")["status"] == "done"
+    assert any("check passed" in x["body"] for x in _api(hive, "GET", f"/api/tasks/{b}/comments")["results"])
+    err, got = client.tool("claim", project="p")                      # nothing else left: the given-back card again
+    assert not err and got["task"]["id"] == a
 
 
 def test_claim_with_nothing_workable_and_inbox(client):

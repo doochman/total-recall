@@ -12,3 +12,19 @@ def test_a_workable_card_behind_a_full_page_of_decisions_is_still_claimed(tmp_pa
     got = s.pick_next_task("web", "claude")
     assert got and got["id"] == work
     assert s.pick_next_task("web", "claude") is None
+
+
+def test_an_agent_is_not_handed_back_the_card_it_gave_back_but_others_and_an_expired_lease_are(tmp_path):
+    """Dogfood sprint 2026-12-15: a run gave back its top card, next handed it straight back, and the run stopped."""
+    s = MemoryStore(str(tmp_path / "g.db"))
+    stuck = s.add_task("Needs a person's phone check", "", 1, {"project": "web", "accept": "checked"})
+    other = s.add_task("Ordinary work", "", 2, {"project": "web", "accept": "done"})
+    assert s.pick_next_task("web", "loopd-1")["id"] == stuck
+    assert s.release_task(stuck, "loopd-1", "nothing left for an agent")
+    assert s.pick_next_task("web", "loopd-1")["id"] == other                  # moves on
+    assert s.pick_next_task("web", "loopd-1")["id"] == stuck                  # nothing else left: offered again, last
+    assert s.release_task(stuck, "loopd-1", "still nothing for an agent")
+    assert s.pick_next_task("web", "loopd-2")["id"] == stuck                  # a different agent may take it first
+    s.update_task(stuck, status="todo", metadata={"claimed_by": None, "lease_expires": None,
+                                                  "released": {"by": "loopd-3", "reason": "the lease ran out"}})
+    assert s.pick_next_task("web", "loopd-3")["id"] == stuck                  # an expired lease is offered again
