@@ -7,6 +7,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | Page | What it covers |
 |---|---|
 | [The guide](GUIDE.md) | The inbox in depth, how people and agents share the work, roles and the trust ladder, the board's settings, the architecture, and running and sharing it |
+| [Running it for a team](TEAMS.md) | The host's checklist, from a server to a squad working it, each step linked |
 | [Sharing the board](SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
 | [Joining a squad](JOINING.md) | From your personal link to the backlog on your own clones: `total-recall join`, `tr-board`, the doctor |
 | [Hosting on a server](HOSTING.md) | Server mode, the slim image, and one free-tier Google Cloud VM behind Tailscale |
