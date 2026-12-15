@@ -24,7 +24,8 @@ def test_an_agent_is_not_handed_back_the_card_it_gave_back_but_others_and_an_exp
     assert s.pick_next_task("web", "loopd-1")["id"] == other                  # moves on
     assert s.pick_next_task("web", "loopd-1")["id"] == stuck                  # nothing else left: offered again, last
     assert s.release_task(stuck, "loopd-1", "still nothing for an agent")
-    assert s.pick_next_task("web", "loopd-2")["id"] == stuck                  # a different agent may take it first
+    fresh = s.add_task("New work", "", 3, {"project": "web", "accept": "done"})
+    assert s.pick_next_task("web", "loopd-2")["id"] == fresh                  # a new run (a new agent) also gets it last
     s.update_task(stuck, status="todo", metadata={"claimed_by": None, "lease_expires": None,
                                                   "released": {"by": "loopd-3", "reason": "the lease ran out"}})
     assert s.pick_next_task("web", "loopd-3")["id"] == stuck                  # an expired lease is offered again

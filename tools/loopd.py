@@ -129,6 +129,7 @@ def recipe(run):
             f"Start your timer with the name {run['timer']} ({run['minutes']} minutes) and ask it at the top of every turn; when it says EXPIRED, give back the card you hold and stop.\n"
             f"What you may do: {AUTONOMY_TEXT[run['autonomy']]}\n"
             "Never switch branches in an existing checkout: make a worktree for the card with `git -C <repo path> worktree add ~/tr-work/<card> -b tr/<card>` and work only there (the Edit and Write tools may write under ~/tr-work). Work one card at a time, to its Accept line, with the evidence on the card. A decision is never yours: raise it as a card with options and move on. "
+            "After a card is done or given back, take the next one with `tr-board next`: stop only when next returns nothing or the timer expires, never because one card could not be finished. "
             "Never grow the sprint. If nothing is workable, say so and stop. Nobody is watching: if you are unsure whether an action is allowed, do not take it; release the card with the reason.\n"
             f"At the end run: tr-board report {run['timer']}.")
 

@@ -29,6 +29,8 @@ strongest model, `capable` for a good hosted or large local model, `local` for a
    `tr-board attach <id> <screenshot> "<caption>"` for anything a person sees.
 6. **Close.** `tr-board done <id> "<evidence>"` only when Accept is true. If it is partly true, say exactly what is left and
    `tr-board release <id> "<reason>"`. If the card needed a stronger model than its tier, release it and say which tier.
+   **Then go back to 2.** Done or given back, take the next card. A run stops only when `next` returns nothing or the timer
+   expires: one card you could not finish is never a reason to stop. A card given back comes last, so `next` offers the others first.
 7. **Discover.** New work becomes a new card (`tr-board new <project> "<title>" sprint=later badge=… size=… model_tier=… "description=**Accept.** …"`),
    priority 200 or later, with an Accept line. Put it in the backlog; do not do it.
 8. **Decide.** A choice that is a person's becomes a decision card: `kind=decide`, two to four `options` (`{key,label,detail}`),
