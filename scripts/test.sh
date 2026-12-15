@@ -10,10 +10,9 @@ if [ "${1:-}" = "--host" ]; then
   PYTHONPATH=src exec .venv-test/bin/python -m pytest -p no:cacheprovider "${@:-tests/test_backlog_runner.py -q}"
 fi
 IMAGE="${HIVE_IMAGE:-total-recall:local}"
-SUITES="tests/test_hive.py tests/test_hive_quality.py tests/test_inbox.py tests/test_image_files.py tests/test_tr_backup.py tests/test_smoke.py tests/test_backlog_runner.py tests/test_explorer_auth.py tests/test_explorer_tasks.py tests/test_board_sharing.py"
+SUITES="tests"          # the whole folder (it runs to the end since the live-sync test stops its process)
 ARGS="${*:-$SUITES -q}"
-# Only flags given (for example -rs): keep the default suites. Without this pytest collected the whole folder, where an older test
-# starts a live-sync process that never ends.
-case " $* " in *" tests/"*|"  ") ;; *) ARGS="$SUITES $*" ;; esac
+# Only flags given (for example -rs): run the whole folder with them.
+case " $* " in *" tests"*|"  ") ;; *) ARGS="$SUITES $*" ;; esac
 docker run --rm -v "$PWD":/w -w /w --entrypoint sh "$IMAGE" -c \
   "python -m pip install -q --target /tmp/pt pytest httpx pytest-asyncio >/dev/null 2>&1; PYTHONPATH=/w/src:/tmp/pt python -m pytest -p no:cacheprovider $ARGS"

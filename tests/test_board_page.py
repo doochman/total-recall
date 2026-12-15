@@ -60,3 +60,10 @@ def test_a_persons_key_goes_only_with_the_requests_that_ask_a_model():
     assert m, "AI_PATHS is gone: the key must not go with every request"
     assert "tasks\\/draft" in m.group(1) and "groom" in m.group(1) and "ai\\/test" in m.group(1)
     assert "X-TR-AI-Key" in SCRIPT and SCRIPT.count("X-TR-AI-Key") == 1
+
+
+def test_the_memory_page_opens_no_stream_that_does_not_exist():
+    """The Explorer used to open /api/stream, which lives on the Hive, and got a 404 for ever (card 06769c80). Live memory updates
+    were dropped on purpose: the page must not open that stream again."""
+    page = (Path(__file__).resolve().parent.parent / "tools" / "memory_explorer.html").read_text()
+    assert not re.search(r"EventSource\(\s*['\"][^'\"]*/api/stream", page)
