@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/doochman/total-recall/actions/workflows/ci.yml"><img src="https://github.com/doochman/total-recall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://pypi.org/project/total-recall-board/"><img src="https://img.shields.io/pypi/v/total-recall-board?color=5a5aff" alt="PyPI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-5a5aff" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/runs-on_your_machine-a78bfa" alt="Runs on your machine">
   <img src="https://img.shields.io/badge/storage-one_SQLite_file-5a5aff" alt="One SQLite file">
