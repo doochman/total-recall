@@ -1808,8 +1808,12 @@ class BoardAccess:
                 return await HTMLResponse(_LINK_PAGE.format(msg="This link does not work any more. Ask the person who runs this board for a new one."),
                                           status_code=403)(scope, receive, send)
             secure = "; Secure" if headers.get("x-forwarded-proto") == "https" or scope.get("scheme") == "https" else ""
+            # The cookie lives as long as the link, and at most 30 days when the link never expires: opening the link again renews it.
+            import time as _t
+            ends = person.get("link_expires")
+            age = int(max(0, ends - _t.time())) if ends else 30 * 86400
             return await Response("", status_code=303, headers={"Location": "/board",
-                                  "Set-Cookie": f"tr_person={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000{secure}"})(scope, receive, send)
+                                  "Set-Cookie": f"tr_person={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}"})(scope, receive, send)
         if path == "/leave":
             return await Response("", status_code=303, headers={"Location": "/board", "Set-Cookie": "tr_person=; Path=/; Max-Age=0"})(scope, receive, send)
         if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers):
@@ -1817,7 +1821,8 @@ class BoardAccess:
             return await JSONResponse({"error": "A change must come from this board's own page."}, status_code=403)(scope, receive, send)
         if path == "/health" and method in ("GET", "HEAD"):
             return await self.app(scope, receive, send)   # liveness only: a container's health check carries no identity
-        person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""))
+        person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""),
+                                                  client=(scope.get("client") or ("",))[0])
         if person["role"] == _people.ADMIN:
             return await self.app(scope, receive, send)
         if path == "/" and method == "GET":

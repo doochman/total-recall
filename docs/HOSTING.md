@@ -74,6 +74,25 @@ on a live lease is refused. Removing the person, or giving them a new link, stop
 **The operator's tools on your desk** (`loopd`, `pr_sync`, the night shift, `dispatch`) use the server's `HIVE_SECRET` from
 `/opt/total-recall/.env`: they act across every board.
 
+## Company sign-in instead of Tailscale
+
+When people should sign in with the company's accounts (Google Workspace, Microsoft, GitHub, Okta), put a sign-in proxy in
+front of the board instead of Tailscale: [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), Cloudflare Access or Google
+Cloud IAP. The proxy signs people in and names them in a header; the board looks that login up on its People page, exactly as it
+does with a tailnet login.
+
+| Setting | What it is | oauth2-proxy | Cloudflare Access | Google IAP |
+|---|---|---|---|---|
+| `TR_TRUST_PROXY_HEADER` | the header with the person's email | `X-Forwarded-Email` | `Cf-Access-Authenticated-User-Email` | `X-Goog-Authenticated-User-Email` |
+| `TR_TRUST_PROXY_NAME_HEADER` | optional: their display name | `X-Forwarded-User` | - | - |
+| `TR_TRUSTED_PROXIES` | the addresses the proxy calls the board from (default `127.0.0.1/32,::1/128`) | the proxy container's network, e.g. `172.18.0.0/16` | `cloudflared`'s address | `35.191.0.0/16,130.211.0.0/22` |
+
+The header is believed **only** when the request comes from one of `TR_TRUSTED_PROXIES`, so a caller who reaches the board another
+way cannot name themselves. Keep the board's own port closed to everything but the proxy. Someone the proxy signs in who is not on
+the People page is a guest of `TR_BOARD_GUEST_PROJECTS` (nobody, when that is empty); `TR_BOARD_OWNERS` lists the admins. Agents
+still use personal tokens with the Hive, which does not read the header. Google IAP and Cloudflare also send a signed JWT; the
+board does not verify it yet, which is why the address check matters.
+
 ## Moving back
 
 The server's data is one SQLite file and an attachments folder in the Docker volume `total-recall_data`. Copy it back with
