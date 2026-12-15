@@ -400,9 +400,11 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             if person:
                 tier = {_people.ADMIN: _TokenTier.ADMIN, _people.MAINTAINER: _TokenTier.WRITE}.get(person["role"], _TokenTier.READ)
         if tier is None:
+            # Not a token this Hive knows (wrong, or a person removed or given a new link): 401, so a client knows to sign in again.
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
+                status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token",
+                headers={"WWW-Authenticate": "Bearer"},
             )
         if _TIER_RANK.get(tier, 0) < _TIER_RANK.get(required_tier, 0):
             raise HTTPException(
@@ -571,11 +573,23 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     # ── Task backlog (project-scoped; the single "what's next" board: see docs/ARCHITECTURE.md) ─────────────────
 
+    def _strict_refusal(card: dict) -> None:
+        """HIVE_STRICT_CARDS=1: a card the linter finds an error in (task_schema.lint) is refused with 422 and the errors.
+        Warnings pass. Off by default, so scripts that write rough cards keep working."""
+        if os.environ.get("HIVE_STRICT_CARDS", "").strip().lower() not in ("1", "true", "yes", "on"):
+            return
+        from . import task_schema
+        errors = [p for p in task_schema.lint(card) if p.get("level") == "error"]
+        if errors:
+            raise HTTPException(status_code=422, detail={"message": "this card fails the linter (HIVE_STRICT_CARDS)", "errors": errors})
+
     @app.post("/api/tasks", dependencies=[Depends(require_write)])
     async def api_task_create(body: TaskCreateRequest):
         metadata = dict(body.metadata or {})
         if body.project:
             metadata["project"] = body.project
+        _strict_refusal({"title": body.title, "description": body.description, "status": "todo", "priority": body.priority,
+                         "metadata": metadata})
         if metadata.get("options") is not None:
             from . import task_decisions
             try:
@@ -613,6 +627,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
     async def api_task_update(task_id: str, body: TaskUpdateRequest):
+        if os.environ.get("HIVE_STRICT_CARDS"):
+            before = await wq.run_read(store.get_task, task_id)
+            if before:
+                after = {**before, **{k: v for k, v in (("title", body.title), ("description", body.description),
+                                                        ("status", body.status), ("priority", body.priority)) if v is not None},
+                         "metadata": {**(before.get("metadata") or {}), **(body.metadata or {})}}
+                _strict_refusal(after)
         try:
             ok = await wq.submit(
                 store.update_task, task_id, body.status, body.branch, body.priority, body.description,

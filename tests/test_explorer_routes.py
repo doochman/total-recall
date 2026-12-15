@@ -428,7 +428,7 @@ def test_the_shelf_lists_then_moves_idle_cards_and_unshelve_brings_one_back(boar
     assert "shelf" not in {t["id"]: t["metadata"] for t in board.get("/tasks").json()["tasks"]}[idle]
     r = board.post("/tasks/nosuchcard/unshelve")
     assert r.status_code == 404 and r.json() == {"ok": False}
-    for bad in ({"days": -1}, {"days": "a month"}):
+    for bad in ({"days": -1}, {"days": "a month"}, {"days": 0}):   # 0 used to be read as 30 (card 737e4237)
         r = board.post("/shelf", json=bad)
         assert r.status_code == 422 and r.json()["error"]
 
