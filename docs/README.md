@@ -12,6 +12,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | [Hosting on a server](HOSTING.md) | Server mode, the slim image, and one free-tier Google Cloud VM behind Tailscale |
 | [The night shift](NIGHT-SHIFT.md) | Your test suites at night with no AI involved, and the morning brief |
 | [Leaving the desk](LEAVE-THE-DESK.md) | The loop service that runs agents unattended, and deciding from your phone |
+| [Notifications](NOTIFY.md) | New decisions, the morning brief and an uptime watch, to Slack, Teams, Discord or ntfy |
 | [Telemetry](telemetry.md) | What leaves your machine: nothing, unless you point it somewhere |
 
 ## For agents and the tools they use
@@ -27,6 +28,8 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | Page | What it covers |
 |---|---|
 | [Research](research/) | The studies behind the design: card replay, unattended work, the night shift |
+| [Architecture](ARCHITECTURE.md) | The target-state architecture: principles, the parts, the core model, the flows, deployment sizes, scale limits and the roadmap, with what is built today |
+| [The security model](SECURITY-MODEL.md) | Trust boundaries, what each credential may do, server mode, the threats and their controls, and what is not defended |
 | [Vision and roadmap](VISION-AND-ROADMAP-2027.md) | Where Total Recall is going |
 | [Leaving the desk: the options](LEAVE-THE-DESK-OPTIONS.md) | The choices weighed before the loop service was built |
 | [The memory library](guide/MEMORY-LIBRARY.md) | The optional memory layer Total Recall began as (`MemoryStore`), and [its guide](guide/) |
