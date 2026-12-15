@@ -1,0 +1,10 @@
+{
+  "name": "total-recall",
+  "description": "Work a Total Recall backlog from Claude Code: the work MCP (inbox, claim, context, evidence, release, done) and the skills to work and groom a board. Join your squad's board first with `uvx total-recall-board join <your link>`.",
+  "version": "0.5.0",
+  "author": {"name": "Christopher Ducci", "url": "https://github.com/doochman"},
+  "homepage": "https://github.com/doochman/total-recall",
+  "repository": "https://github.com/doochman/total-recall",
+  "license": "MIT",
+  "keywords": ["backlog", "agents", "human-in-the-loop", "mcp", "kanban"]
+}

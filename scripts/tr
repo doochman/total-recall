@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""tr: the Total Recall backlog from a shell, for agents and people. Standard library only.
+"""tr-board: the Total Recall backlog from a shell, for agents and people (installed as tr-board, not tr: tr is the Unix
+character translator; in a clone it is scripts/tr, and the examples below say tr). Standard library only.
 
     tr next <project> [--agent NAME] [--tier local|capable|frontier]
                                             claim the next workable card (a tier means: only cards for a model of that strength)
@@ -26,6 +27,7 @@
     tr clean [--dry-run]                    remove the worktrees of done cards whose branch is merged
     tr trust <id> | --list                  read a card's check (metadata.accept_cmd) and trust it to run on this machine: a person, at a terminal
     tr ladder [project]                     the trust ladder: what level each kind of work has earned, with the evidence
+    tr pilot [project] [--days 14]          the pilot report: decision wait, throughput, first-try passes, struggles, inbox minutes, time to join
     tr events <id>                          a card's ledger: every state change, in order
     tr link <id> <pull request URL or owner/repo#12>   link a pull request to the card (tools/pr_sync.py keeps its state)
     tr prs [project]                        the merge queue: open pull requests on cards, in the order to merge
@@ -46,14 +48,22 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+try:   # a joined squad (total-recall join) gives the Hive and the token, unless HIVE is set; TR_SQUAD picks one of several
+    from total_recall import squad as _squad
+    SQUAD = _squad.apply_env()
+except ImportError:
+    _squad, SQUAD = None, None
 H = os.environ.get('HIVE', 'http://127.0.0.1:8000').rstrip('/')
 AGENT = os.environ.get('TR_AGENT', 'agent')
+TOKEN = os.environ.get('HIVE_TOKEN', '').strip()   # a Hive off your desk needs its token (server mode), as the work MCP does
 TOP = ('title', 'priority', 'status', 'description')
 
 
 def call(method, path, body=None, raw=None):
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     headers = {} if raw is not None else {'Content-Type': 'application/json'}
+    if TOKEN:
+        headers['Authorization'] = 'Bearer ' + TOKEN
     try:
         with urllib.request.urlopen(urllib.request.Request(H + path, data=data, method=method, headers=headers), timeout=60) as r:
             return json.load(r)
@@ -85,17 +95,22 @@ def repo_of(project):
     return repo_and_base(project)[0]
 
 
-def repo_and_base(project):
+def repo_and_base(project, repo=None):
+    """TR_REPO_<PROJECT>, then your squad's clone (for the card's metadata.repo when its board works on several), then repos.json."""
     env = os.environ.get('TR_REPO_' + re.sub(r'[^A-Z0-9]', '_', (project or '').upper()))
     if env:
         return os.path.expanduser(env), os.environ.get('TR_BASE', 'origin/main')
+    mine = _squad.repo_for(project, repo, SQUAD) if _squad and SQUAD else None
+    if mine:
+        return mine
     try:
         with open(REPOS_FILE) as f:
             got = json.load(f).get(project)
     except (OSError, ValueError):
         got = None
     if not got:
-        sys.exit(f'No repository is set for project {project!r}. Add it to {REPOS_FILE}, e.g. {{"{project}": "~/path/to/checkout"}}')
+        sys.exit(f'No repository is set for project {project!r}. Join its squad (total-recall join <your link> --repo {project}=<your clone>), '
+                 f'or add it to {REPOS_FILE}, e.g. {{"{project}": "~/path/to/checkout"}}')
     if isinstance(got, dict):
         return os.path.expanduser(got['path']), got.get('base') or 'origin/main'
     return os.path.expanduser(got), 'origin/main'
@@ -128,7 +143,11 @@ def start(tid, agent, headless=False, model=None, dry=False):
     meta = t.get('metadata') or {}
     if meta.get('kind') in ('decide', 'you') or t['status'] in ('done', 'rejected'):
         sys.exit(f"{tid[:8]} is {'a decision or a person step' if meta.get('kind') in ('decide', 'you') else t['status']}: an agent does not start it.")
-    repo, base_ref = repo_and_base(meta.get('project'))
+    holder, until = meta.get('claimed_by'), meta.get('lease_expires') or 0
+    if t['status'] == 'in-progress' and holder and until > time.time() and not (holder == agent or str(holder).startswith(f"{agent} (")):
+        sys.exit(f"{tid[:8]} is held by {holder} for {int((until - time.time()) / 60)} more minutes: it is theirs until they give it back "
+                 f"(tr release) or the lease runs out. Take the next free card with: tr next {meta.get('project') or '<board>'}")
+    repo, base_ref = repo_and_base(meta.get('project'), meta.get('repo'))
     name = f"{tid[:8]}-{slug(t['title'])}"
     tree = tree_of(tid) or os.path.join(WORK, meta.get('project') or 'misc', name)
     branch = f"tr/{name}"
@@ -444,6 +463,23 @@ def main():
             print(f"  L{row['level']} {row['project']:<15} {row['work_kind']:<11} {row['tier']:<9} {row['passes']:>3} pass {row['struggles']:>2} struggle {row['fails']:>2} fail {row['escapes']:>2} escape  {row['next']}")
             print(f"     {ev}")
         print('Levels: ' + ' · '.join(f"{k} {v}" for k, v in r['rules'].items()))
+    elif cmd == 'pilot':
+        q = {'days': flags.get('days') or '14', **({'project': a[0]} if a else {})}
+        r = call('GET', '/api/pilot?' + urllib.parse.urlencode(q))
+        def row(name, value, note, ok=None):
+            print(f"  {name:<28} {value:<14} {note}{'' if ok is None else ('   on target' if ok else '   OFF TARGET')}")
+        d, t, f, st, im, j = r['decisions'], r['throughput'], r['first_try'], r['struggled'], r['inbox_minutes'], r['join_minutes']
+        print(f"Pilot report, {r['project'] or 'all boards'}, the last {r['days']} days")
+        row('Decisions waited (median)', f"{d['median_wait_hours']} h" if d['median_wait_hours'] is not None else '-', f"{d['answered']} answered, target under {d['target_hours']} h",
+             None if d['median_wait_hours'] is None else d['median_wait_hours'] <= d['target_hours'])
+        row('Cards closed', f"{t['per_day']} a day", f"{t['closed']} in all")
+        row('First-try passes', f"{round(f['rate'] * 100)}%" if f['rate'] is not None else '-', f"{f['passed']} of {f['of']}, target {round(f['target'] * 100)}%",
+             None if f['rate'] is None else f['rate'] >= f['target'])
+        row('Given back or reopened', str(st['given_back_or_reopened']), f"{st['reopened']} reopened")
+        row('Minutes in the inbox', f"{im['median_per_person_day']} a day" if im['median_per_person_day'] is not None else '-', f"median per person, target under {im['target']}",
+             None if im['median_per_person_day'] is None else im['median_per_person_day'] <= im['target'])
+        row('Invitation to first claim', f"{j['median']} min" if j['median'] is not None else '-', f"{j['people']} people, target under {j['target']} min",
+             None if j['median'] is None else j['median'] <= j['target'])
     elif cmd == 'events':
         for e in call('GET', f"/api/events?card={resolve(a[0])}")['events']:
             print(f"  {time.strftime('%Y-%m-%d %H:%M', time.localtime(e['at']))}  {e['kind']:<14} {e['actor']:<22} {json.dumps(e['data'])[:100]}")

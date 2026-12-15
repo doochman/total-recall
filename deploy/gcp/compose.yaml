@@ -1,0 +1,85 @@
+# Total Recall on a server: the Hive and the board in one compose project, sharing one volume (the board reads the same SQLite file).
+# Both listen on 127.0.0.1 only: `tailscale serve` is the way in, so nothing is reachable from the internet. See docs/HOSTING.md.
+#   docker compose --env-file .env up -d
+name: total-recall
+services:
+  hive:
+    image: ${TR_IMAGE:-total-recall:server}
+    restart: unless-stopped
+    ports: ["127.0.0.1:${HIVE_PORT:-8000}:8000"]
+    volumes: [data:/data]
+    environment:
+      TR_SERVER_MODE: "1"
+      HIVE_SECRET: ${HIVE_SECRET:?set HIVE_SECRET in .env}
+      HIVE_READ_TOKEN: ${HIVE_READ_TOKEN:-}
+      HIVE_ADMIN_TOKEN: ${HIVE_ADMIN_TOKEN:-}
+      HIVE_CORS_ORIGINS: ${BOARD_PUBLIC_URL:-}
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  board:
+    image: ${TR_IMAGE:-total-recall:server}
+    restart: unless-stopped
+    depends_on: {hive: {condition: service_healthy}}
+    ports: ["127.0.0.1:${BOARD_PORT:-7331}:7331"]
+    volumes: [data:/data]
+    environment:
+      TOTAL_RECALL_DB: /data/total_recall.db
+      TR_SERVER_MODE: "1"
+      TR_TRUST_TAILSCALE: "1"              # tailscale serve is the only way in, and it sets these headers itself
+      TR_BOARD_OWNERS: ${BOARD_OWNERS:?set BOARD_OWNERS (your Tailscale login) in .env}
+      TR_BOARD_PUBLIC_URL: ${BOARD_PUBLIC_URL:-}
+      TR_HIVE_PUBLIC_URL: ${HIVE_PUBLIC_URL:-}
+      TR_INSTALL_SPEC: ${INSTALL_SPEC:-git+https://github.com/doochman/total-recall}   # the join line; total-recall-board once it is on PyPI   # shown to each person in Settings › You, Connect your agent
+      TR_BOARD_DESK_NAME: ${BOARD_DESK_NAME:-}
+      TR_PROMPT_KEY: ${TR_PROMPT_KEY:-}
+      TR_LOOPD_URL: ${TR_LOOPD_URL:-}      # your desk's loop service over the tailnet, e.g. http://<desk>:7340
+      TR_LOOPD_TOKEN: ${TR_LOOPD_TOKEN:-}
+      TOTAL_RECALL_LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      TOTAL_RECALL_LLM_URL: ${LLM_URL:-}
+      TOTAL_RECALL_LLM_MODEL: ${LLM_MODEL:-}   # empty: a plain template drafts cards; people can still use their own AI key
+    command: ["python", "-m", "total_recall", "explore", "--db", "/data/total_recall.db", "--host", "0.0.0.0", "--port", "7331", "--no-browser"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:7331/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  notify:                                  # optional: docker compose --profile notify up -d (docs/NOTIFY.md)
+    image: ${TR_IMAGE:-total-recall:server}
+    restart: unless-stopped
+    profiles: ["notify"]
+    depends_on: {hive: {condition: service_healthy}}
+    volumes: [data:/data]
+    environment:
+      HIVE: http://hive:8000
+      HIVE_TOKEN: ${HIVE_SECRET:?set HIVE_SECRET in .env}
+      TR_BOARD_PUBLIC_URL: ${BOARD_PUBLIC_URL:-}
+      TR_NOTIFY_STATE: /data/notify.json
+      TR_NOTIFY_SLACK: ${NOTIFY_SLACK:-}
+      TR_NOTIFY_TEAMS: ${NOTIFY_TEAMS:-}
+      TR_NOTIFY_DISCORD: ${NOTIFY_DISCORD:-}
+      TR_NOTIFY_NTFY: ${NOTIFY_NTFY:-}
+      TR_NOTIFY_BRIEF_AT: ${NOTIFY_BRIEF_AT:-07:00}
+      TR_NOTIFY_DETAIL: ${NOTIFY_DETAIL:-}
+      TZ: ${TZ:-UTC}
+    command: ["total-recall", "notify"]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  trello:                                  # optional: docker compose --profile trello up -d (docs/TRELLO.md)
+    image: ${TR_IMAGE:-total-recall:server}
+    restart: unless-stopped
+    profiles: ["trello"]
+    depends_on: {hive: {condition: service_healthy}}
+    volumes: [data:/data]
+    environment:
+      HIVE: http://hive:8000
+      HIVE_TOKEN: ${HIVE_SECRET:?set HIVE_SECRET in .env}
+      TR_BOARD_PUBLIC_URL: ${BOARD_PUBLIC_URL:-}
+      TR_TRELLO_STATE: /data/trello.json
+      TR_TRELLO_BOARDS: ${TRELLO_BOARDS:-}
+      TR_TRELLO_MEMBERS: ${TRELLO_MEMBERS:-}
+      TRELLO_KEY: ${TRELLO_KEY:-}
+      TRELLO_TOKEN: ${TRELLO_TOKEN:-}
+    command: ["total-recall", "trello"]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+volumes:
+  data: {}

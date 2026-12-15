@@ -572,7 +572,7 @@ def test_start_dry_run_makes_the_tree_and_claims(env, repo):
     assert card["status"] == "in-progress" and card["metadata"]["worktree"] == tree and card["branch"] == f"tr/{t[:8]}-add-the-export-button"
     assert "exports a CSV" in Path(tree, ".tr", "context.md").read_text()
     assert env.run("where", t[:8]) == (0, tree + "\n", "")
-    code, out, _ = env.run("start", t[:8], "--dry-run")
+    code, out, _ = env.run("start", t[:8], "--dry-run", "--agent", "bot")        # the same agent picks its own card up again
     assert out.startswith(f"reusing {tree}") and "would run: claude \"<first" in out
     assert (repo / ".git" / "info" / "exclude").read_text().count(".tr/") == 1
 
@@ -613,6 +613,17 @@ def test_start_refusals(env, repo):
     other = env.card("Elsewhere", project="nowhere-" + env.p)
     code, _, msg = env.run("start", other[:8], "--dry-run")
     assert code == 1 and "No repository is set for project" in msg and env.get(other)["status"] == "todo"
+
+
+def test_start_never_takes_a_card_someone_else_holds(env, repo):
+    held = env.card("Someone else's card")
+    env.api("PATCH", f"/api/tasks/{held}", {"status": "in-progress", "metadata": {"claimed_by": "claude (Alice)", "lease_expires": time.time() + 3600}})
+    code, _, msg = env.run("start", held[:8], "--dry-run")
+    assert code == 1 and "is held by claude (Alice)" in msg
+    assert env.get(held)["metadata"]["claimed_by"] == "claude (Alice)"          # untouched
+    env.api("PATCH", f"/api/tasks/{held}", {"metadata": {"lease_expires": time.time() - 60}})
+    code, _, _ = env.run("start", held[:8], "--dry-run")                      # a lease that ran out is free to take
+    assert code == 0
 
 
 def test_repo_lookup_from_the_environment_and_a_plain_path(env, monkeypatch, tmp_path):

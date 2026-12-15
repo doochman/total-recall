@@ -49,10 +49,17 @@ recommendation already picked. The freed cards go straight back to the agents, a
 ## Try it in a minute
 
 ```bash
-git clone https://github.com/doochman/total-recall && cd total-recall
-pip install ".[hive]"        # Python 3.10 or newer; a virtual environment is a good idea
-total-recall demo            # then open http://localhost:7331/board
+uvx total-recall-board demo        # nothing to install first (needs uv), then open http://localhost:7331/board
 ```
+
+<details><summary>Without uv, or from a clone</summary>
+
+```bash
+pipx run total-recall-board demo                                    # with pipx
+git clone https://github.com/doochman/total-recall && cd total-recall
+pip install ".[hive]" && total-recall demo                         # from a clone (Python 3.10 or newer)
+```
+</details>
 
 The demo is a made-up startup with two products, agents at work and decisions waiting, so none of your files are touched.
 
@@ -110,11 +117,15 @@ total-recall explore --db ~/team.db          # the board and the inbox, on :7331
 **2. Add a card.** Type one sentence into *Add a card*, such as "The export button is missing on the project page". A model
 drafts the card, with the work to do, an Accept line and a size, for you to check and save.
 
-**3. Connect your agent.** For Claude Code, add the work MCP once:
+**3. Connect your agent.** For Claude Code, add the work MCP once (for every folder, so it is there in the worktrees too):
 
 ```bash
-claude mcp add total-recall-work -- total-recall mcp --work
+claude mcp add -s user total-recall-work -- total-recall mcp --work
 ```
+
+Or install the Claude Code plugin, which brings the MCP and the skills: `/plugin marketplace add doochman/total-recall`, then
+`/plugin install total-recall@total-recall`. Joining someone else's board? One line from your invitation does all of it:
+`uvx total-recall-board join '<your link>'` ([docs/JOINING.md](docs/JOINING.md)).
 
 Now any session can see the inbox, claim the next card, read what it needs to know first, post evidence, and hand a card
 back with a question. Other agents use the same contract over HTTP, or `scripts/tr` from a shell: `scripts/tr start <card>`
@@ -162,6 +173,10 @@ or logged by the server.
 
 **Give each board its links.** Each board can carry its architecture page, its target design, its docs and its running
 environments. They appear on the board, on every card, and at the top of what an agent reads before it starts.
+
+**Join from your own machine.** A teammate runs one line from their invitation (`total-recall join <their link>`): it finds or
+clones the repositories their boards work on and connects their own Claude Code, so their agent works on their clones, as them
+([docs/JOINING.md](docs/JOINING.md)).
 
 **Decide from anywhere.** On a phone the board opens on the inbox, over a private network such as Tailscale
 ([docs/SHARING-THE-BOARD.md](docs/SHARING-THE-BOARD.md)).
@@ -224,6 +239,8 @@ is optional. The name stayed, because the record of every decision and hand-back
 | [The night shift](docs/NIGHT-SHIFT.md) | Test runs at night with no AI, and the morning brief |
 | [Leaving the desk](docs/LEAVE-THE-DESK.md) | Running agents unattended, and deciding from your phone |
 | [Sharing the board](docs/SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
+| [Joining a squad](docs/JOINING.md) | From your personal link to the backlog on your own clones, in one command |
+| [Hosting on a server](docs/HOSTING.md) | Server mode, and the board on one free-tier Google Cloud VM behind Tailscale |
 | [AGENTS.md](AGENTS.md) | For agents and contributors working on Total Recall itself |
 
 ## Contributing

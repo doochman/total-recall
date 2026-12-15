@@ -15,6 +15,7 @@ Called by tools/nightshift.py (`--post`, `--post-only`). Three things, in this o
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -31,7 +32,8 @@ def hive_http(base: str, timeout: float = 15):
 
     def call(method, path, body=None):
         req = urllib.request.Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json",
+                                              **({"Authorization": "Bearer " + os.environ["HIVE_TOKEN"]} if os.environ.get("HIVE_TOKEN") else {})})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
         return json.loads(raw) if raw else {}

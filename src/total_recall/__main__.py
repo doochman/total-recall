@@ -156,6 +156,14 @@ def main() -> None:
             f"      {_C()}explore{_R()}      {_D()}the board and the inbox, on :7331{_R()}",
         ),
         _bl(
+            "      join         join a squad's board from your personal link",
+            f"      {_C()}join{_R()}         {_D()}join a squad's board from your personal link{_R()}",
+        ),
+        _bl(
+            "      doctor       check your squad setup, with a fix for each red",
+            f"      {_C()}doctor{_R()}       {_D()}check your squad setup, with a fix for each red{_R()}",
+        ),
+        _bl(
             "      mcp --work   six tools for any agent: claim, evidence, done",
             f"      {_C()}mcp --work{_R()}   {_D()}six tools for any agent: claim, evidence, done{_R()}",
         ),
@@ -586,6 +594,45 @@ def main() -> None:
     )
     p_mcp.add_argument("--work", action="store_true", help="The work MCP: six tools over the Hive API")
     p_mcp.add_argument("--list", action="store_true", dest="list_tools", help="Print the tool names and exit")
+    p_mcp.add_argument("--squad", default=None, help="Use a joined squad's Hive and token (total-recall join), unless HIVE is set")
+
+    # join / doctor: from a personal link to the backlog on your own clones
+    p_join = sub.add_parser("join", help="★  Join a squad's board from your personal link: settings, clones, Claude Code",
+                            description="Join a shared board from the personal link you were sent. Reads who you are, your boards and\n"
+                                        "their repositories from the board, finds or clones each repository, writes your settings to\n"
+                                        "~/.config/total-recall/squads/ (the token readable by you alone, never in a repository), connects\n"
+                                        "Claude Code for this user, installs the skills, and runs the doctor.  See docs/JOINING.md.",
+                            formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_join.add_argument("link", help="your personal link: https://<board>/join?t=<token>")
+    p_join.add_argument("--name", default=None, help="a short name for this squad (default: the board's host name)")
+    p_join.add_argument("--hive", default=None, help="the Hive's API address, if the board does not give one")
+    p_join.add_argument("--repo", action="append", metavar="BOARD[:REPO]=PATH", help="your clone for a board (repeat for each)")
+    p_join.add_argument("--clone-dir", default="~/src", dest="clone_dir", help="where missing repositories are cloned")
+    p_join.add_argument("--yes", action="store_true", help="ask nothing: clone what is missing into --clone-dir")
+    p_join.add_argument("--no-clone", action="store_true", dest="no_clone", help="never clone")
+    p_join.add_argument("--no-mcp", action="store_true", dest="no_mcp", help="do not register the work MCP with Claude Code")
+    p_join.add_argument("--no-skills", action="store_true", dest="no_skills", help="do not install the skills")
+    p_join.add_argument("--no-install", action="store_true", dest="no_install",
+                        help="run from uvx and do not install total-recall-board as a tool (tr-board will not be on your PATH)")
+    p_ntf = sub.add_parser("notify", help="New decisions, a morning brief and an uptime watch to Slack, Teams, Discord or ntfy",
+                           description="Send new decisions (once each), a morning brief (TR_NOTIFY_BRIEF_AT) and down/up notices for\n"
+                                       "TR_NOTIFY_WATCH to the channels in TR_NOTIFY_SLACK, TR_NOTIFY_TEAMS, TR_NOTIFY_DISCORD, TR_NOTIFY_NTFY.\n"
+                                       "Reads the Hive with HIVE and HIVE_TOKEN, or the squad you joined. See docs/NOTIFY.md.",
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_ntf.add_argument("--once", action="store_true", help="look once and stop")
+    p_ntf.add_argument("--test", action="store_true", help="send one test message to every channel")
+    p_ntf.add_argument("--squad", default=None, help="a joined squad's Hive and token")
+    p_tre = sub.add_parser("trello", help="Decisions as Trello cards; ticks and comments there answered as the person, by their role",
+                           description="A board's decisions in a Trello list, and the answers people give there sent back as theirs.\n"
+                                       "Off until TR_TRELLO_BOARDS maps a project to a Trello board. Needs TRELLO_KEY, TRELLO_TOKEN and\n"
+                                       "TR_TRELLO_MEMBERS (trello-username=board-login). See docs/TRELLO.md.",
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_tre.add_argument("--once", action="store_true", help="look once and stop")
+    p_tre.add_argument("--check", action="store_true", help="check the key, the token, the boards and the members; change nothing")
+    p_tre.add_argument("--squad", default=None, help="a joined squad's Hive and token")
+    p_doc = sub.add_parser("doctor", help="Check your squad setup: the board, the Hive, your clones, Claude Code, gh",
+                           description="Every piece a teammate needs, green or red, with the fix for each red one.")
+    p_doc.add_argument("squad", nargs="?", default=None, help="which squad (default: $TR_SQUAD, or the only one)")
 
     # stats
     p_stats = sub.add_parser(
@@ -2015,8 +2062,22 @@ def main() -> None:
     elif args.cmd == "mcp":
         if not args.work:
             parser.error("mcp needs --work (the only MCP over the Hive so far)")
+        from . import squad as _squad
+        _squad.apply_env(args.squad)
         from .work_mcp import main as _work_main
         _work_main(list_only=args.list_tools)
+    elif args.cmd == "join":
+        from .squad import main_join
+        sys.exit(main_join(args))
+    elif args.cmd == "notify":
+        from .notify import main as _notify_main
+        sys.exit(_notify_main(args))
+    elif args.cmd == "trello":
+        from .trello import main as _trello_main
+        sys.exit(_trello_main(args))
+    elif args.cmd == "doctor":
+        from .squad import doctor
+        sys.exit(1 if doctor(args.squad) else 0)
     elif args.cmd == "boot":
         _cmd_boot(
             path=args.path,

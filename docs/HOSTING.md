@@ -1,0 +1,86 @@
+# Hosting Total Recall on a server
+
+Total Recall runs on your own machine by default. Moving the **backlog and the board** to a small server keeps the board up
+when your desk is off, lets your team reach it without your computer, and keeps the record apart from the machine that does
+the heavy work. The agents stay where your code is: on your desk, or on each teammate's machine.
+
+```
+  you, your team ──(tailnet)──►  server: board :443 · Hive API :8443 (one SQLite file, daily snapshots)
+                                     ▲
+  agents on any desk ──(tailnet, token)──┘   Claude Code (work MCP), tr, loopd, the night shift
+```
+
+## What changes on a server
+
+**Server mode** (`TR_SERVER_MODE=1`) changes three things that are safe on a desk and not on a server:
+
+| On your desk | In server mode |
+|---|---|
+| A caller with no identity is the host, and the host is admin | A caller with no identity is nobody: no role, sees nothing |
+| With no one added, every caller is an admin | Only a personal link, or a login your tailnet names, is anyone |
+| The `Tailscale-User-*` headers are trusted | Trusted only with `TR_TRUST_TAILSCALE=1`, set when `tailscale serve` is the only way in |
+| The Hive can run without a token | The Hive refuses to start without `HIVE_SECRET` |
+
+`/health` answers everyone, because a container's health check carries no identity. It says only that the board is up.
+
+**The slim image.** `docker build --build-arg EXTRAS=hive` builds the backlog and the board without the memory library's
+neural extra: about 380 MB instead of about 9.8 GB, and about 120 MB of RAM in use. Each release also publishes it, for amd64 and
+arm64, as `ghcr.io/doochman/total-recall:<version>` and `:latest` (`.github/workflows/image.yml`); `deploy.sh push` with
+`TR_IMAGE=ghcr.io/doochman/total-recall:latest` pulls it on the server instead of building on your desk.
+
+## Google Cloud: one free-tier VM behind Tailscale
+
+About $4 a month: one `e2-micro` (free in us-west1, us-central1 and us-east1), its 30 GB standard disk (free), its IPv4
+address (about $3.65), and daily snapshots kept for 14 days. No port is open to the internet: the cloud firewall admits SSH
+only from Google's IAP range, and the board and the API are served on your tailnet by `tailscale serve`.
+
+You need: the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) signed in (`gcloud auth login`), a project with
+billing on, Docker on your desk, and a [Tailscale](https://tailscale.com) account. Then, from the repository:
+
+```bash
+export PROJECT=my-project-id
+deploy/gcp/deploy.sh create          # network, firewall rule (SSH from IAP only), the VM, the daily snapshot schedule
+deploy/gcp/deploy.sh push            # the slim image, the deploy files and a fresh backup of your local board
+gcloud compute ssh total-recall --zone us-central1-a --tunnel-through-iap -- sudo tailscale up --ssh --hostname=total-recall
+                                     # open the link it prints, and approve the machine on your tailnet
+BOARD_OWNERS=you@example.com deploy/gcp/deploy.sh start    # .env with a new HIVE_SECRET, the restore, tailscale serve
+```
+
+**Teammates reach it** when you share the machine with them from the Tailscale admin console (they need no account on your
+tailnet), or tag it `tag:tr-server` and add the rule in [`edge/tailscale/policy.json`](../edge/tailscale/policy.json), which lets
+your members and shared users reach ports 443 and 8443 only. Then each of them joins with their own link ([JOINING.md](JOINING.md)).
+
+`push` takes a backup with `scripts/tr-backup` unless you name a backup folder. `start` prints the board's address,
+`https://total-recall.<your-tailnet>.ts.net`. `deploy.sh status` shows the stack, and `deploy.sh destroy` removes the VM
+(its snapshots are kept).
+
+## Pointing your agents at it
+
+Every agent tool reads two settings: `HIVE` (the API's address, port 8443 on the server; on a desk the Hive is :8000 and 8443 is
+the board) and `HIVE_TOKEN`.
+
+**A teammate's own agent** uses their own token. They open their personal link, then **Settings › You › Connect your agent**,
+and run the install-and-join line it shows ([JOINING.md](JOINING.md)). By hand, the Claude Code part alone is:
+
+```bash
+claude mcp add -s user total-recall-work -e HIVE=https://total-recall.<your-tailnet>.ts.net:8443 -e HIVE_TOKEN=<their token> -e TR_AGENT=claude -- total-recall mcp --work
+```
+
+`-s user` makes it available in every folder, including the worktrees `tr start` makes. Never register it with `-s project`:
+that writes the token into the repository's `.mcp.json`. With their token, the agent acts as them: their role decides what it
+may do, it sees only their boards, its claims and comments are signed `claude (<their name>)`, and a card another agent holds
+on a live lease is refused. Removing the person, or giving them a new link, stops it.
+
+**The operator's tools on your desk** (`loopd`, `pr_sync`, the night shift, `dispatch`) use the server's `HIVE_SECRET` from
+`/opt/total-recall/.env`: they act across every board.
+
+## Moving back
+
+The server's data is one SQLite file and an attachments folder in the Docker volume `total-recall_data`. Copy it back with
+`scripts/tr-backup` on the server (or restore a snapshot), start the stack on your desk, and point `HIVE` home.
+
+## Not built yet
+
+- **Backups to a bucket.** The daily disk snapshots are off-site. A copy of `tr-backup` in a Cloud Storage bucket would
+  survive deleting the project too.
+- **Loop status from the server.** Settings › Loop needs `TR_LOOPD_URL` to reach your desk's loop service over the tailnet.
