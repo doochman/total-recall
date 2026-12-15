@@ -140,7 +140,8 @@ include = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths  = ["tests"]
+pythonpath = ["src"]   # a worktree's tests import that worktree's code (the loop tests a card's branch this way)
 addopts   = "-q --tb=short"
 log_level = "WARNING"
 

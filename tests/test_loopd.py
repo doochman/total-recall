@@ -590,3 +590,26 @@ def test_a_run_may_reach_its_boards_repository_and_is_told_where_it_is(lp, tmp_p
                       "minutes": 30, "autonomy": "a"})
     assert repo in text and "grep -rn" in text and "search with Grep" not in text
     assert "Bash(git -C * grep*)" in lp.settings_for("a")["permissions"]["allow"]
+
+
+def test_a_board_with_a_test_command_has_it_allowed_and_named_and_one_without_is_told_not_to_push(lp, monkeypatch):
+    """Dogfood sprint 4: the agent built a change but had no way to test it, so it could not push it."""
+    monkeypatch.setattr(lp, "TESTS", {"total-recall": "/opt/dev/bin/python -m pytest -p no:cacheprovider -q"})
+    allow = lp.settings_for("b", "total-recall")["permissions"]["allow"]
+    assert "Bash(/opt/dev/bin/python -m pytest -p no:cacheprovider -q:*)" in allow and "Bash(git -C * remote -v*)" in allow
+    assert not any("pytest -p no:cacheprovider" in a for a in lp.settings_for("b", "command-center")["permissions"]["allow"])
+    run = {"id": "r1", "tier": "capable", "agent": "loopd-r1", "timer": "loopd-r1", "minutes": 30, "autonomy": "b"}
+    assert "Test with exactly: `/opt/dev/bin/python -m pytest -p no:cacheprovider -q`" in lp.recipe({**run, "project": "total-recall"})
+    assert "No test command is set for this board" in lp.recipe({**run, "project": "command-center"})
+
+
+def test_the_test_command_comes_from_repos_json(tmp_path, monkeypatch):
+    import json as _json
+    f = tmp_path / "repos.json"
+    f.write_text(_json.dumps({"web": {"path": str(tmp_path), "test": "make test"}, "api": str(tmp_path)}))
+    monkeypatch.setenv("TR_REPOS_FILE", str(f))
+    monkeypatch.delenv("LOOPD_REPOS", raising=False)
+    sys.path.insert(0, str(TOOLS))
+    sys.modules.pop("loopd", None)
+    mod = importlib.import_module("loopd")
+    assert mod.TESTS == {"web": "make test"}

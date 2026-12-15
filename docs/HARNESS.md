@@ -214,6 +214,16 @@ repository (mapped in `~/.config/total-recall/repos.json`), or reuses it. It cla
 the tree; `tr clean` removes trees whose card is done and whose branch is merged, and nothing else. A person's own checkout is
 never touched.
 
+Each entry in `repos.json` can also say how to test that repository, which the unattended loop needs before it may push:
+
+```json
+{"total-recall": {"path": "~/src/total-recall", "base": "origin/main",
+                  "test": "/home/me/.venvs/tr-dev/bin/python -m pytest -p no:cacheprovider -q"}}
+```
+
+The loop allows exactly that command for a run on the board and tells the agent to run it, with the test paths in its worktree,
+before every push. A board with no test command is worked too, but a change there is committed, not pushed, and the card says so.
+
 ## Pull requests on cards
 
 Put the card id in the branch (`tr/<first 8 characters>`) or write `card <8 characters>` in the pull request's title or body,
