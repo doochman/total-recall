@@ -7,6 +7,7 @@ teammate's own Claude Code, through the work MCP or ``tr`` (``HIVE_TOKEN``), act
   card, the memory library, the night shift and bulk changes stay with admins;
 * it sees only the person's boards: a card of another board answers 404, a list must name one of their boards (with exactly one,
   it is filled in), and a card it creates or moves must stay on them;
+* it never answers a decision: that is a person's, on the board (agents have no decide tool, and the API refuses it too);
 * what it does carries the person's name: ``agent`` on a claim, a heartbeat or a give-back, and the author of a comment, become
   ``<agent> (<name>)``, so the ledger says whose agent did it.
 
@@ -177,6 +178,10 @@ class PersonScope:
             return 403, "A personal token reaches the backlog only (cards, the inbox, links). The rest is the operator's."
         if not people.can(person, capability(method, path)):
             return 403, people.REFUSAL
+        if path.endswith("/decide"):
+            # A personal token on the API is how a person's agent works, and agents never answer a decision. People decide on the
+            # board (their own session), or through a bridge (Trello, Slack) that calls with the operator's token on their behalf.
+            return 403, "Decisions are answered by people on the board, not through an agent's token."
         if person.get("projects") is None:
             return None
         if path in ("/api/tasks/reorder",) or path.startswith("/api/shelf"):

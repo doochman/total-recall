@@ -99,3 +99,12 @@ def test_a_claim_over_someone_else_s_live_lease_is_refused(team):
     took = h.patch(f"/api/tasks/{cards['web-app']}", json={"status": "in-progress", "metadata": {"claimed_by": "claude"}}, headers=maya)
     assert took.status_code == 409 and "Alice" in took.json()["detail"]
     assert h.get(f"/api/tasks/{cards['web-app']}", headers=op).json()["metadata"]["claimed_by"] == "claude (Alice)"
+
+
+def test_a_person_s_token_never_answers_a_decision(team):
+    h, _, _, maya, _, op = team
+    dec = h.post("/api/tasks", json={"title": "Decide: x", "project": "web-app", "metadata": {"kind": "decide",
+                 "options": [{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], "recommended": "a"}}, headers=op).json()["id"]
+    r = h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "someone else"}, headers=maya)
+    assert r.status_code == 403 and "people on the board" in r.json()["detail"]
+    assert h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "Maya"}, headers=op).status_code == 200   # a bridge, for a person
