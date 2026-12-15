@@ -67,9 +67,23 @@ PROMPT_MINUTES = float(os.environ.get("LOOPD_PROMPT_MINUTES", "20"))
 PROMPT_BUDGET = float(os.environ.get("LOOPD_PROMPT_BUDGET", "3"))
 
 
+def _repo_entries():
+    try:
+        raw = json.loads(Path(os.path.expanduser(os.environ.get("TR_REPOS_FILE", "~/.config/total-recall/repos.json"))).read_text())
+    except (OSError, ValueError):
+        raw = {}
+    return {**(raw if isinstance(raw, dict) else {}), **json.loads(os.environ.get("LOOPD_REPOS", "{}") or "{}")}
+
+
+def _tests():
+    """How to test each project's code: repos.json {"<project>": {"path": ..., "test": "<command>"}}. The command is allowed for
+    the run and named in its prompt. Without it an agent cannot prove a change, so it may not push it (dogfood sprint 4)."""
+    return {name: v["test"].strip() for name, v in _repo_entries().items() if isinstance(v, dict) and str(v.get("test") or "").strip()}
+
+
 def _repos():
     """Where each project's code is; a prompt and a run work there. The same file `tr start` reads
-    (~/.config/total-recall/repos.json, or TR_REPOS_FILE): project -> path, or -> {"path", "base"}. LOOPD_REPOS (JSON) adds or overrides."""
+    (~/.config/total-recall/repos.json, or TR_REPOS_FILE): project -> path, or -> {"path", "base", "test"}. LOOPD_REPOS (JSON) adds or overrides."""
     out = {}
     try:
         raw = json.loads(Path(os.path.expanduser(os.environ.get("TR_REPOS_FILE", "~/.config/total-recall/repos.json"))).read_text())
@@ -83,6 +97,7 @@ def _repos():
 
 
 REPOS = _repos()
+TESTS = _tests()
 
 
 def _repo_dir(project):
@@ -103,7 +118,8 @@ FAILS = {}                   # address -> [times of wrong tokens]
 BASE_ALLOW = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(tr-board:*)", f"Bash({TR}:*)", "Bash(scripts/tr:*)", "Bash(git status:*)", "Bash(git diff:*)",
               "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git switch:*)", "Bash(git checkout -b:*)", "Bash(git branch:*)",
               "Bash(git worktree:*)", "Bash(git stash:*)", "Bash(git fetch:*)", "Bash(make:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(python3:*)", "Bash(pytest:*)",
-              "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(rg:*)", "Bash(sed:*)", "Bash(git -C * grep*)", "Bash(curl http://127.0.0.1:*)", "Bash(curl -s http://127.0.0.1:*)",
+              "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(rg:*)", "Bash(sed:*)", "Bash(git -C * grep*)",
+              "Bash(git -C * remote -v*)", "Bash(git remote -v*)", "Bash(curl http://127.0.0.1:*)", "Bash(curl -s http://127.0.0.1:*)",
               "Bash(curl http://localhost:*)", "Bash(curl -s http://localhost:*)", "Bash(git -C * status*)", "Bash(git -C * diff*)", "Bash(git -C * log*)", "Bash(git -C * show*)", "Bash(git -C * add*)", "Bash(git -C * commit*)",
               "Bash(git -C * switch*)", "Bash(git -C * checkout -b*)", "Bash(git -C * branch*)", "Bash(git -C * worktree*)", "Bash(git -C * stash*)", "Bash(git -C * fetch*)",
               "Bash(make -C *)", "Bash(./verify:*)", "Bash(scripts/test.sh:*)", "Bash(docker ps:*)", "Bash(docker logs:*)", "Bash(docker compose:*)", "Bash(docker run:*)"]
@@ -122,18 +138,26 @@ AUTONOMY_TEXT = {
 }
 
 
-def settings_for(autonomy):
-    allow = BASE_ALLOW + (PUSH_ALLOW if autonomy in ("b", "c") else [])
+def settings_for(autonomy, project=None):
+    allow = BASE_ALLOW + (PUSH_ALLOW if autonomy in ("b", "c") else []) + ([f"Bash({TESTS[project]}:*)"] if project in TESTS else [])
     if autonomy == "c":
         allow = allow + ["Bash(gh pr merge --squash:*)"]
     deny = [d for d in ALWAYS_DENY if not (autonomy == "c" and d == "Bash(gh pr merge:*)")] + (PUSH_DENY if autonomy in ("b", "c") else [])
     return {"permissions": {"allow": allow, "deny": deny, "defaultMode": "dontAsk"}, "includeCoAuthoredBy": True}
 
 
+def _test_line(project):
+    cmd = TESTS.get(project)
+    if not cmd:
+        return "No test command is set for this board: a change you cannot test is committed, not pushed, and the card says so."
+    return (f"Test with exactly: `{cmd}` followed by the test paths in your worktree (its tests/ folder, or the files you touched);"
+            " run it before every push, and put its last lines in the evidence.")
+
+
 def recipe(run):
     """The one prompt an agent is given. Nothing from a caller or a card is put into it except these four values."""
     return (f"You are the unattended Total Recall loop, run {run['id']}, started from the phone. Read ~/.claude/skills/tr-harness/SKILL.md and follow it exactly.\n"
-            f"Project: {run['project']}. Your tier: {run['tier']}. TR_AGENT={run['agent']} is already set in your environment: run `tr-board ...` plainly, one simple command per call, with no variable prefix, no pipes, no `cd`, no `&&`: those do not match the allowed commands. The board's repository is at {REPOS.get(run['project'], '(not mapped: release the card and say so)')}. For git use `git -C <repo path> <verb>`; read files with the Read tool; search with `grep -rn <pattern> <path>` or `git -C <repo path> grep -n <pattern>`. "
+            f"Project: {run['project']}. Your tier: {run['tier']}. TR_AGENT={run['agent']} is already set in your environment: run `tr-board ...` plainly, one simple command per call, with no variable prefix, no pipes, no `cd`, no `&&`: those do not match the allowed commands. The board's repository is at {REPOS.get(run['project'], '(not mapped: release the card and say so)')}. {_test_line(run['project'])} For git use `git -C <repo path> <verb>`; read files with the Read tool; search with `grep -rn <pattern> <path>` or `git -C <repo path> grep -n <pattern>`. "
             f"Start your timer with the name {run['timer']} ({run['minutes']} minutes) and ask it at the top of every turn; when it says EXPIRED, give back the card you hold and stop.\n"
             f"What you may do: {AUTONOMY_TEXT[run['autonomy']]}\n"
             "Never switch branches in an existing checkout: make a worktree for the card with `git -C <repo path> worktree add ~/tr-work/<card> -b tr/<card>` and work only there (the Edit and Write tools may write under ~/tr-work). Work one card at a time, to its Accept line, with the evidence on the card. A decision is never yours: raise it as a card with options and move on. "
@@ -342,7 +366,7 @@ def start_run(project, tier, minutes, budget, source, away=False):
                "agent": f"loopd-{rid}", "timer": f"loopd-{rid}", "started": time.time(), "state": "running", "away": away}
         d = runs_dir() / rid
         d.mkdir(parents=True, exist_ok=True)
-        jwrite(d / "settings.json", settings_for(auto))
+        jwrite(d / "settings.json", settings_for(auto, project))
         cmd = ([a.format(prompt=recipe(run), model=MODEL[tier], settings=d / "settings.json", budget=budget) for a in shlex.split(AGENT_CMD)] if AGENT_CMD else
                ["claude", "-p", recipe(run), "--model", MODEL[tier], "--permission-mode", "dontAsk", "--settings", str(d / "settings.json"),
                 "--max-budget-usd", str(budget), "--output-format", "stream-json", "--verbose", "--add-dir", WORKDIR, "--add-dir", str(Path.home() / "tr-work")]
@@ -551,7 +575,7 @@ def start_prompt(entry):
         rid = "p" + entry["id"]
         d = runs_dir() / rid
         d.mkdir(parents=True, exist_ok=True)
-        jwrite(d / "settings.json", settings_for(auto))
+        jwrite(d / "settings.json", settings_for(auto, entry["project"]))
         words = prompt_recipe(entry, auto)
         cmd = ([a.format(prompt=words, model=MODEL[entry["tier"]], settings=d / "settings.json", budget=PROMPT_BUDGET) for a in shlex.split(AGENT_CMD)] if AGENT_CMD else
                ["claude", "-p", words, "--model", MODEL[entry["tier"]], "--permission-mode", "dontAsk", "--settings", str(d / "settings.json"),
