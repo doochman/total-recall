@@ -34,6 +34,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr prs [project]                        the merge queue: open pull requests on cards, in the order to merge
     tr compile-memory <project> [--file PATH] [--dry-run] [--check]
                                             write the project's answered decisions and lessons into its AGENTS.md between markers; --check exits 1 on drift
+    tr attempts [--model M]                 what runners tried, per model and tier: tries, passes, median steps (POST /api/attempts records one)
     tr timer <name> [minutes]               start a loop timer, or ask how long is left
     tr report <timer> [card-id]             the loop's report (done, given back, decisions, discovered); with a card id it is written there as a handover
 
@@ -523,6 +524,14 @@ def main():
             print(f"handover written: {len(r['done'])} done, {len(r['released'])} given back, {len(r['discovered'])} discovered")
         else:
             print(call('GET', f'/api/timers/{urllib.parse.quote(a[0])}/report?fmt=markdown')['markdown'])
+    elif cmd == 'attempts':
+        q = f"?model={urllib.parse.quote(flags['model'])}" if isinstance(flags.get('model'), str) else ''
+        rows = call('GET', '/api/attempts/summary' + q)['results']
+        if not rows:
+            print('no attempts recorded yet')
+        for r in rows:
+            med = '-' if r['median_steps'] is None else f"{r['median_steps']:g}"
+            print(f"{r['model']:<36} {r['tier'] or '-':<9} tries {r['tries']:>3}  passes {r['passes']:>3}  cards {r['cards']:>3}  median steps {med}")
     elif cmd == 'timer':
         name = urllib.parse.quote(a[0], safe='')
         r = call('POST', f'/api/timers/{name}?minutes={urllib.parse.quote(a[1])}&owner={urllib.parse.quote(agent)}') if len(a) > 1 else call('GET', f'/api/timers/{name}')

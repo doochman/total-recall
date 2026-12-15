@@ -699,3 +699,28 @@ def test_export_a_board_as_data_and_as_a_document(env, tmp_path):
     assert out.startswith(f"# {env.p}") and "### Alpha export" in out
     code, out, _ = env.run("export", env.p, "--markdown", "--out", str(tmp_path / "b.md"))
     assert code == 0 and (tmp_path / "b.md").read_text().startswith(f"# {env.p}")
+
+
+def test_attempts_are_recorded_with_their_reason_and_counted_per_model(env):
+    def post(**kw):
+        return env.tr.call("POST", "/api/attempts", {"card": "c1", "provider": "ollama", "tier": "local", **kw})
+
+    model = f"local-7b-{env.p}"
+    post(model=model, outcome="fail", reason="hallucinated a file that does not exist", steps=9, seconds=140)
+    post(model=model, outcome="fail", reason="a wrong fix: the test still fails", steps=14, seconds=200)
+    post(model=model, outcome="pass", steps=7, seconds=95)
+    post(model=f"other-{env.p}", outcome="pass", steps=3, tier="frontier")
+    failed = [a for a in env.api("GET", f"/api/attempts?model={model}")["results"] if a["outcome"] == "fail"]
+    assert {a["reason"] for a in failed} == {"hallucinated a file that does not exist", "a wrong fix: the test still fails"}
+    code, out, _ = env.run("attempts", "--model", model)
+    assert code == 0 and model in out and "tries   3" in out and "passes   1" in out and "median steps 9" in out
+    code, out, _ = env.run("attempts")
+    assert f"other-{env.p}" in out and model in out
+
+
+def test_a_failed_attempt_without_a_reason_or_with_a_wrong_outcome_is_refused(env):
+    for body in ({"card": "c", "model": "m", "outcome": "fail"}, {"card": "c", "model": "m", "outcome": "maybe", "reason": "x"},
+                 {"card": "", "model": "m", "outcome": "pass"}, {"card": "c", "model": "m", "outcome": "pass", "tier": "huge"}):
+        with pytest.raises(SystemExit) as e:
+            env.tr.call("POST", "/api/attempts", body)
+        assert "422" in str(e.value)
