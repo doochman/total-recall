@@ -19,6 +19,7 @@ An escape moves the kind down one level at once and resets its streak. Nothing h
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from collections import defaultdict
@@ -134,20 +135,28 @@ def ladder(db_path: str, project: str | None = None) -> dict[str, Any]:
     return {"rows": rows, "levels": levels, "rules": LEVELS, "auto_kinds": list(AUTO_KINDS)}
 
 
-_CACHE: dict[tuple[str, int, int], dict[str, int]] = {}
+_CACHE: dict[str, tuple[float, int, dict[str, int]]] = {}
+EVERY = float(os.environ.get("TR_LADDER_EVERY", "60"))   # seconds between recomputing the levels on a busy board
 
 
-def levels_cached(db_path: str) -> dict[str, int]:
-    """Open cards' levels, recomputed only when the ledger or the cards changed (the board asks every few seconds)."""
+def levels_cached(db_path: str, now: float | None = None) -> dict[str, int]:
+    """Open cards' levels for the inbox (it asks every few seconds). Recomputed when the ledger changed, but at most once every
+    ``EVERY`` seconds: the ladder reads the whole ledger (1.4 s for 50,000 cards on half a CPU), and on a busy board every write
+    changes the ledger, so recomputing on each change made every inbox read rebuild it while writes waited (tools/loadtest.py).
+    Levels are earned over many passes; a minute late is not wrong, and a card it has not seen yet counts as level 1."""
+    import time as _time
+    now = _time.time() if now is None else now
+    hit = _CACHE.get(db_path)
+    if hit and now - hit[0] < EVERY:
+        return hit[2]
     conn = sqlite3.connect(db_path, timeout=5)
     try:
         task_events.ensure(conn)
         top = conn.execute("SELECT coalesce(max(id), 0) FROM events").fetchone()[0]
-        n = conn.execute("SELECT count(*) FROM tasks").fetchone()[0]
     finally:
         conn.close()
-    key = (db_path, top, n)
-    if key not in _CACHE:
-        _CACHE.clear()
-        _CACHE[key] = ladder(db_path)["levels"]
-    return _CACHE[key]
+    if hit and hit[1] == top:
+        _CACHE[db_path] = (now, top, hit[2])
+        return hit[2]
+    _CACHE[db_path] = (now, top, ladder(db_path)["levels"])
+    return _CACHE[db_path][2]
