@@ -788,6 +788,30 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             return PlainTextResponse(board_export.markdown(data), media_type="text/markdown; charset=utf-8")
         return data
 
+    @app.get("/api/server", dependencies=[Depends(require_write)])
+    async def api_server():
+        """What a host checks (total-recall server-check): the mode, the tokens in force, the people and their links, the disk.
+        Never a token or a name. Not for a person's token (hive_scope.py)."""
+        import shutil as _sh
+        import time as _t
+
+        from . import __version__
+        from . import people as _people
+
+        def _people_facts():
+            rows = _people.list_people(db_path) if _people.any_people(db_path) else []
+            now = _t.time()
+            return {"people": len(rows), "admins": sum(1 for p in rows if p["role"] == _people.ADMIN),
+                    "links_never_expire": sum(1 for p in rows if p["has_link"] and not p.get("link_expires")),
+                    "links_expired": sum(1 for p in rows if p.get("link_expires") and p["link_expires"] < now),
+                    "links_expire_within_7_days": sum(1 for p in rows if p.get("link_expires") and now <= p["link_expires"] < now + 7 * 86400)}
+        u = _sh.disk_usage(os.path.dirname(os.path.abspath(db_path)) or ".")
+        return {"version": __version__, "server_mode": _people.settings()["server"],
+                "tokens": {"write": bool(os.environ.get("HIVE_SECRET") or secret), "read": bool(os.environ.get("HIVE_READ_TOKEN")),
+                           "admin": bool(os.environ.get("HIVE_ADMIN_TOKEN"))},
+                "db_bytes": os.path.getsize(db_path) if os.path.exists(db_path) else 0,
+                "disk": {"total": u.total, "free": u.free}, **(await wq.run_read(_people_facts))}
+
     @app.get("/api/people/{login}", dependencies=[Depends(require_write)])
     async def api_person(login: str):
         """One person on the board's People page: name, role and boards, never their token. For bridges (trello.py) that answer

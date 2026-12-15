@@ -630,6 +630,9 @@ def main() -> None:
     p_tre.add_argument("--once", action="store_true", help="look once and stop")
     p_tre.add_argument("--check", action="store_true", help="check the key, the token, the boards and the members; change nothing")
     p_tre.add_argument("--squad", default=None, help="a joined squad's Hive and token")
+    p_sc = sub.add_parser("server-check", help="The host's doctor: is the squad server set up safely and healthy? Changes nothing",
+                          description="Reads HIVE and HIVE_TOKEN (the operator token), TR_BOARD_URL, TR_BACKUP_DIR and TR_BACKUP_COPY_TO.")
+    p_sc.add_argument("--board", default=None, help="the board's address (default: $TR_BOARD_URL)")
     p_wh = sub.add_parser("webhooks", help="Every change on the board as a signed POST to your own tools (TR_WEBHOOKS)",
                           description="Reads the ledger from a cursor and POSTs each event to every URL in TR_WEBHOOKS, signed with\n"
                                       "TR_WEBHOOK_SECRET (X-TR-Signature: sha256=...). See docs/WEBHOOKS.md.",
@@ -2082,6 +2085,9 @@ def main() -> None:
     elif args.cmd == "trello":
         from .trello import main as _trello_main
         sys.exit(_trello_main(args))
+    elif args.cmd == "server-check":
+        from .server_check import main as _sc_main
+        sys.exit(_sc_main(args))
     elif args.cmd == "webhooks":
         from .webhooks import main as _webhooks_main
         sys.exit(_webhooks_main(args))
