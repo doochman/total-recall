@@ -209,12 +209,25 @@ it. Measured on a real backlog: 824 cards in 14 MB, about 120 MB of memory for b
 | Measure | Today (measured) | Squad server target | Limit that moves us to Postgres |
 |---|---|---|---|
 | People | 1 | up to 30 | several squads on one Hive with company sign-in |
-| Agents at once | a few | up to 50 | writes above about 50 a second |
+| Agents at once | 50 in a load test (below) | up to 50 | writes above about 50 a second |
 | Cards | 824 (14 MB) | up to 50,000 | about 200,000, or 5 GB |
 | Memory | about 120 MB | under 512 MB | - |
 
-The squad targets are not yet load-tested: a test of 50 agents claiming, heartbeating and posting evidence against one e2-micro for
-an hour is on the roadmap.
+**Measured** with `tools/loadtest.py` (15 December 2026): the server image in server mode, in a container held to half a CPU and
+1 GB (an e2-micro's sustained share), 600 cards, five minutes each run. Each agent claims a card with a lease, heartbeats, posts
+evidence, then closes it or gives it back with a question.
+
+| Run | What it models | Calls | p95, all calls | Write p95 | Errors | A card held twice |
+|---|---|---|---|---|---|---|
+| A squad | 50 agents, 20 s a card on average; 10 people with the board open (inbox every 30 s) | 3,177 | 73 ms | under 10 ms | 0 | 0 |
+| Back to back | 50 agents with no work between calls: the most the Hive can take | 4,478 | 395 ms | 478 ms (heartbeat) | 0 | 0 |
+| Stress | as above, and idle agents poll every second | 30,270 | 276 ms | 617 ms (heartbeat) | 0 | 0 |
+
+A write alone takes about 2 ms. Back to back, 50 writers wait about 250 ms each in the one writer's queue, which by Little's law
+is about 200 writes a second on half a CPU: four times the 50 a second that moves us to Postgres. At a squad's pace the queue is
+empty. The test found one cost and fixed it: a claim read the whole backlog, now it reads the first 50 cards in priority order
+and the rest only when none of those is workable. Not yet measured: an hour-long run, a board of 50,000 cards, and a real
+e2-micro rather than a capped container.
 
 | Concern | Design | Status |
 |---|---|---|
@@ -265,7 +278,7 @@ Semantic versions; a changelog entry per release; a migration never breaks the p
 |---|---|---|
 | 1. Release and dogfood (weeks 1-2) | merge `feat/squads`; the PyPI publisher; a public repository; tag v0.5.0; the squad server in use by more than one person; security scanning on; this threat model published | two weeks of daily use by at least two people, no data loss, the doctor green on both machines |
 | 2. Windows (weeks 2-4) | a Trello spike, then `trello_sync` if it wins; Slack decisions with buttons and the morning brief; the board as an installable phone app with push; the pilot report on the board | a stakeholder answers decisions from Trello or Slack for a week, and decisions wait less than before |
-| 3. Hardening (weeks 4-6) | token rotation (expiry and "last used" are built on this branch); bucket backups and a monthly restore drill; a load test at 50 agents; uptime alerts; one outside squad | the outside squad joins in under 10 minutes and keeps using it for two weeks |
+| 3. Hardening (weeks 4-6) | token rotation (expiry and "last used" are built on this branch); bucket backups and a monthly restore drill; a load test at 50 agents (built: `tools/loadtest.py`, results in Data and scale); uptime alerts; one outside squad | the outside squad joins in under 10 minutes and keeps using it for two weeks |
 | 4. Organisation (when the numbers say so) | company sign-in through a proxy; Postgres and two Hive instances; an outside security review | a written limit is crossed, or a paying team asks |
 
 How we will know it works, from the ledger: the median time decisions wait for a person (good: under 4 working hours), cards closed
