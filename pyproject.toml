@@ -2,11 +2,11 @@
 # On PyPI as total-recall-board: "totalrecall" (an unrelated profiler) blocks "total-recall" under PyPI's similar-name rule.
 name = "total-recall-board"
 version = "0.5.0"
-description = "Total Recall — local AI agent memory with neural embeddings and MCP"
+description = "The backlog where coding agents do the work and you make the calls: one inbox ranked by what it frees, leases, proof, and a board your squad can host"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-keywords = ["mcp", "memory", "agents", "llm", "neural", "total-recall"]
+keywords = ["agents", "backlog", "claude-code", "mcp", "human-in-the-loop", "kanban", "llm", "memory", "total-recall"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -78,11 +78,10 @@ tr-board = "total_recall.tr_entry:main"
 total-recall-board = "total_recall.__main__:main"   # the same as total-recall, so `uvx total-recall-board join <link>` works   # not "tr": that is the Unix character translator
 
 [project.urls]
-Homepage      = "https://github.com/doochman/total-recall"
+Homepage      = "https://doochman.github.io/total-recall/"
 Repository    = "https://github.com/doochman/total-recall"
-Documentation = "https://github.com/doochman/total-recall#readme"
+Documentation = "https://github.com/doochman/total-recall/blob/main/docs/README.md"
 Issues        = "https://github.com/doochman/total-recall/issues"
-Discussions   = "https://github.com/doochman/total-recall/discussions"
 Changelog     = "https://github.com/doochman/total-recall/blob/main/CHANGELOG.md"
 Security      = "https://github.com/doochman/total-recall/blob/main/SECURITY.md"
 
