@@ -1,0 +1,51 @@
+# Night shift: the suites tools/nightshift.py runs, one at a time, cheapest first. An example: copy it to
+# ~/.config/total-recall/nightshift.toml (or point TR_NIGHTSHIFT_CONFIG at your own file) and list your own repositories there.
+# tools/nightshift.py reads TR_NIGHTSHIFT_CONFIG, then ~/.config/total-recall/nightshift.toml, then this file.
+# parser: exit-code | pytest-summary | regress-tsv | junit | verify-summary.   Each suite runs in a throwaway worktree of <repo> at <ref> (default origin/main).
+# project: the Hive project a "Night red" card for this suite goes to (default: from the repo folder name).
+# repro: the command a card tells the fixer to run; {id} {stage} {test} {product} {step} come from the failing test's id (default: the suite's command).
+# rotate: the suite is a long list run a part at a time (see docs/NIGHT-SHIFT.md, "Rotation"): tonight's slice plus every product that changed since its
+#         last green night or was not green last time, passed to the command as the variable named by `env` (default ONLY).
+[nightshift]
+min_free_gb = 15            # preflight refuses the whole night below this
+hive_url = "http://127.0.0.1:8000"
+scratch_dir = "~/tr-ns-scratch/wt"   # under $HOME: a snap-packaged docker cannot mount /tmp
+max_night_minutes = 225     # 01:30 to 05:15; a suite that would pass this is skipped and the night is "partial"
+
+[[suite]]
+id = "tr-tests"             # Total Recall's own suite
+repo = "~/src/total-recall"
+ref = "origin/main"
+command = "scripts/test.sh -rfE"   # not -q: pyproject already has -q, two of them hide the summary line
+repro = "scripts/test.sh {id}"
+timeout = 1200
+parser = "pytest-summary"
+rerun_on_red = true
+needs_docker = true
+
+[[suite]]
+id = "app-tests"            # an example: your application's unit tests
+repo = "~/src/my-app"
+command = "make test"
+repro = "make test"
+timeout = 1800
+parser = "exit-code"
+rerun_on_red = true
+
+[[suite]]
+id = "app-regress"          # an example of a long list run a part each night (rotate), with its own environment
+repo = "~/src/my-app"
+command = "bin/regress.sh"
+repro = "ONLY={product} bin/regress.sh"
+timeout = 5400
+parser = "regress-tsv"
+rerun_on_red = true          # reruns only the products that failed
+needs_docker = true
+rotate = { parts = 4, env = "ONLY" }
+
+# Known failures that happen only on one host: reported in summary.json (known_host_only), never carded, and they do not turn the night red.
+# `match` is a substring of the failure id; a test that is not listed is carded as usual. Remove an entry when its cause is fixed.
+[[host_only]]
+suite = "app-tests"
+match = "test_needs_a_real_gpu"
+reason = "an example: this machine has no GPU"

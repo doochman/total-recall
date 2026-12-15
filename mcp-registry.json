@@ -1,0 +1,201 @@
+{
+  "$schema": "https://modelcontextprotocol.io/registry/schema/v1.json",
+  "name": "total-recall",
+  "display_name": "Total Recall",
+  "description": "Local-first shared memory for AI coding agents. Runs on your laptop; scales to a whole team via a self-hosted Hive server. MIT-licensed, SQLite-backed, no cloud account required.",
+  "version": "0.4.0",
+  "homepage": "https://github.com/doochman/total-recall",
+  "repository": "https://github.com/doochman/total-recall",
+  "license": "MIT",
+  "author": {
+    "name": "Christopher Ducci",
+    "url": "https://github.com/doochman"
+  },
+  "keywords": [
+    "memory",
+    "agent",
+    "coding",
+    "local-first",
+    "hive",
+    "team",
+    "sqlite",
+    "neural",
+    "embeddings",
+    "rag"
+  ],
+  "categories": [
+    "memory",
+    "knowledge-management",
+    "productivity"
+  ],
+  "runtime": {
+    "type": "python",
+    "min_version": "3.10"
+  },
+  "install": {
+    "pip": "total-recall",
+    "extras": {
+      "neural": "Sentence-transformer embedder (better semantic search)",
+      "hive": "FastAPI-based multi-user team memory server",
+      "hnsw": "Approximate nearest neighbour index for >10k memories",
+      "all": "All optional extras"
+    }
+  },
+  "server": {
+    "command": "total-recall",
+    "args": [
+      "serve"
+    ],
+    "env": {
+      "TOTAL_RECALL_DB": {
+        "description": "Path to SQLite database (default: ~/.total_recall.db)",
+        "required": false
+      },
+      "TOTAL_RECALL_HIVE": {
+        "description": "URL of shared Hive server (e.g. http://teamserver:7777); enables team memory",
+        "required": false
+      },
+      "TOTAL_RECALL_NEURAL": {
+        "description": "Set to 1 to enable neural embedder (requires [neural] extra)",
+        "required": false
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "remember",
+      "description": "Store a memory with automatic embedding + tier assignment"
+    },
+    {
+      "name": "recall_memory",
+      "description": "Retrieve a specific memory by id"
+    },
+    {
+      "name": "search_memories",
+      "description": "Hybrid semantic + BM25 search with RRF fusion"
+    },
+    {
+      "name": "get_context",
+      "description": "Build a compact context bundle for an agent turn"
+    },
+    {
+      "name": "ask",
+      "description": "Answer a question grounded in stored memories"
+    },
+    {
+      "name": "delete_memory",
+      "description": "Delete a memory by id"
+    },
+    {
+      "name": "update_memory",
+      "description": "Update a memory's text, tags, or importance"
+    },
+    {
+      "name": "get_memory_stats",
+      "description": "Counts, tier breakdown, disk usage"
+    },
+    {
+      "name": "consolidate_memories",
+      "description": "Promote working → episodic → semantic based on importance"
+    },
+    {
+      "name": "sleep_consolidate",
+      "description": "Background consolidation pass (safe to run periodically)"
+    },
+    {
+      "name": "forget_stale",
+      "description": "Drop memories below an importance/age threshold"
+    },
+    {
+      "name": "find_conflicts",
+      "description": "Surface memories that contradict a new candidate"
+    },
+    {
+      "name": "compress_context",
+      "description": "Summarise a memory span into a single higher-tier memory"
+    },
+    {
+      "name": "store_memory",
+      "description": "Store with explicit tier + tags (advanced)"
+    },
+    {
+      "name": "store_file",
+      "description": "Ingest a file (auto-detects language, chunks appropriately)"
+    },
+    {
+      "name": "store_directory",
+      "description": "Recursively ingest a directory with .gitignore respect"
+    },
+    {
+      "name": "log_file_access",
+      "description": "Record that an agent read/wrote a file (for repo-map)"
+    },
+    {
+      "name": "get_repo_map",
+      "description": "Return the repository access map with hot files highlighted"
+    },
+    {
+      "name": "begin_session",
+      "description": "Start a coding session (groups memories + file accesses)"
+    },
+    {
+      "name": "end_session",
+      "description": "End a session and consolidate its working memory"
+    },
+    {
+      "name": "get_session_context",
+      "description": "Fetch context for the current session"
+    },
+    {
+      "name": "ingest_conversation",
+      "description": "Bulk-ingest an agent transcript"
+    },
+    {
+      "name": "get_prefetch_candidates",
+      "description": "Predict likely-next memories for warm-cache prefetch"
+    },
+    {
+      "name": "add_task",
+      "description": "Add a task to the autonomous backlog"
+    },
+    {
+      "name": "list_tasks",
+      "description": "List tasks by status / priority / tag"
+    },
+    {
+      "name": "update_task",
+      "description": "Update task state (open, in-progress, done, blocked)"
+    }
+  ],
+  "examples": [
+    {
+      "title": "Add to Claude Code / Cursor / any MCP client",
+      "config": {
+        "mcpServers": {
+          "total-recall": {
+            "command": "total-recall",
+            "args": [
+              "serve"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "title": "Team mode: point every teammate at a shared Hive",
+      "config": {
+        "mcpServers": {
+          "total-recall": {
+            "command": "total-recall",
+            "args": [
+              "serve"
+            ],
+            "env": {
+              "TOTAL_RECALL_HIVE": "http://teamserver.internal:7777"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

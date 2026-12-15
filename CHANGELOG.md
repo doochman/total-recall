@@ -1,0 +1,434 @@
+# Changelog
+
+All notable changes to **total-recall** are documented here.
+
+---
+
+## 0.5.0 — the board, shared (not yet tagged)
+
+### Added
+- **Settings** (your name, top right): You, Team & access (a grid of people and boards, saved as you tick), AI model,
+  Epics, Loop, Backups, Links. Each role sees only its sections.
+- **Your own AI key** (`llm.PROVIDERS`, `llm.for_person`, `POST /ai/test`): drafting and grooming use the board's model or
+  the person's own key for Claude, OpenAI or OpenRouter. The key stays in the browser; the server never stores or logs it.
+- **Navigation**: one header row with a board switcher (open cards and what waits on you per board, `p`), a filter row only
+  in the Board view (sprint, model, an epic picker), the phone menu as one list, `,` for Settings.
+- **The board's epics are a setting** (`board_settings.py`, `GET /settings`, `PUT /settings/epics`), no longer written into
+  the page; the demo board has its own.
+- **The loop and backups on the board** (Settings › Loop, Backups); backups keep the newest five plus weekly copies.
+- **People and roles**, personal links, and prompts sent from the board in one step (signed cards).
+
+### Changed
+- Pricing page and Team tier removed; version 0.5.0.
+- **Sharing the board** (`total_recall.people`, `BoardAccess` in the Explorer, `GET /whoami`): behind `tailscale serve`, the proxy's
+  identity headers make a caller an owner or a guest. A guest reads the shared projects, comments, attaches, and suggests an answer
+  to a decision; an owner decides. Other projects, the memory store and every change to a card are refused. Off until
+  `TR_BOARD_OWNERS` is set. Guide: `docs/SHARING-THE-BOARD.md`. Tests: `tests/test_board_sharing.py`.
+- Decisions and comments made through the proxy carry the person's name instead of a fixed one.
+
+### Fixed
+- The Hive runs every store call on one thread, so concurrent requests can no longer break its SQLite connection (HTTP 500 under load).
+
+## Unreleased — M0 Repo Readiness
+
+Business-plan Month-0 deliverables. No user-visible behaviour changes; all
+additions are project-hygiene, community, and go-to-market surface.
+
+### Added
+- **`LICENSE`** — canonical MIT license file (top-level).
+- **`PRICING.md`** — three-tier pricing (OSS free / Team $29 user/mo / Enterprise from $25k/yr), rationale, and FAQ.
+- **`CONTRIBUTING.md`** — setup, PR checklist, coding conventions, CLA notice.
+- **`CODE_OF_CONDUCT.md`** — trimmed Contributor Covenant v2.1.
+- **`SECURITY.md`** — responsible-disclosure policy, supported versions, SLAs.
+- **`CLA.md`** — Apache-style contributor license agreement enabling relicensing for enterprise deals.
+- **`mcp-registry.json`** — Model Context Protocol registry manifest (all 26 tools, install extras, example client configs).
+- **`.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`** — structured issue templates.
+- **`.github/PULL_REQUEST_TEMPLATE.md`** — PR checklist matching CONTRIBUTING.md.
+- **`.github/dependabot.yml`** — weekly pip + monthly actions/docker updates, grouped patches.
+- **`.github/CODEOWNERS`** — maintainer review routing.
+- **`.github/FUNDING.yml`** — sponsor links.
+- **`.github/workflows/cla.yml`** — CLA-assistant automation for first-time contributors.
+- **`src/total_recall/_usage.py`** — opt-in, off-by-default anonymous usage reporting scaffolding (endpoint is a stub until v0.5).
+- **`docs/telemetry.md`** — exact schema, kill-switches, and source-of-truth pointer for the above.
+
+### Changed
+- **`README.md`** — added Pricing, Community & support, and Telemetry sections; expanded Contributing pointer to `CONTRIBUTING.md`.
+- **`pyproject.toml`** — expanded `[project.urls]` (Homepage, Documentation, Discussions, Pricing, Security); sdist now includes docs, migrations, and all top-level policy files.
+
+---
+
+## v0.4.0 — CLI Consolidation  _(2026-06-03)_
+
+> **tl;dr** — 42 flat commands → organized namespaces. `dream`, `prune`, `hive` now group
+> all their related subcommands. `store` is smart (auto-detects files). `stats --health`
+> replaces the separate `status` command. All old commands still work with deprecation hints.
+
+### New: `dream` namespace
+
+All autonomous-agent workflow commands are now under `dream`:
+
+```bash
+total-recall dream backlog               # run the autonomous backlog agent  (was backlog-run)
+total-recall dream approve BRANCH        # merge a dream branch              (was approve)
+total-recall dream reject  BRANCH        # discard a dream branch            (was reject)
+total-recall dream report                # overnight briefing                (was morning-report)
+total-recall dream log show              # stream of dream events            (was dream-log show)
+total-recall dream log stats             # aggregated cycle stats            (was dream-log stats)
+total-recall dream log interpret         # AI narrative                      (was dream-log interpret)
+total-recall dream prompt "text"         # log prompt to vault               (was log-prompt)
+```
+
+Starting the daemon (`total-recall dream`, `dream --once`) is unchanged.
+
+### New: `prune` namespace
+
+One command for all memory hygiene:
+
+```bash
+total-recall prune                         # full sequence: sleep → consolidate → decay
+total-recall prune --dry-run               # preview only — nothing written
+total-recall prune sleep                   # episodic promotion              (was sleep)
+total-recall prune consolidate             # cosine dedup                    (was consolidate)
+total-recall prune consolidate --llm MODEL # LLM synthesis                  (was consolidate-llm)
+total-recall prune consolidate --dry-run   # preview dupes                  (was find-dupes)
+total-recall prune decay                   # evict cold memories             (was decay)
+total-recall prune clear [--tier TIER]     # wipe a tier                     (was clear)
+total-recall prune reset                   # zero access counts              (was reset-counts)
+```
+
+### New: `hive` namespace
+
+```bash
+total-recall hive start  [--db PATH] [--port N] [--secret TOKEN]   # was hive-server
+total-recall hive status [--url URL]                                # was hive-status
+```
+
+### Improved: `store` auto-detects paths
+
+```bash
+total-recall store "text"         # unchanged — plain text → single memory
+total-recall store ./file.py      # NEW: detected as file → ingests as chunks
+total-recall store ./src          # NEW: detected as directory → recursive ingest
+```
+`store-file` is kept as a deprecated alias pointing to `store PATH`.
+
+### Improved: `stats --health`
+
+```bash
+total-recall stats           # unchanged — tier counts and fill
+total-recall stats --health  # NEW: also runs the environment health check
+total-recall status          # deprecated — prints hint → use stats --health
+```
+
+### Backward compatibility
+
+All deprecated commands continue to work. Each prints a one-line migration hint:
+
+| Deprecated | Replacement |
+|---|---|
+| `status` | `stats --health` |
+| `hive-server` | `hive start` |
+| `hive-status` | `hive status` |
+| `backlog-run` | `dream backlog` |
+| `morning-report` | `dream report` |
+| `approve` | `dream approve` |
+| `reject` | `dream reject` |
+| `dream-log` | `dream log` |
+| `log-prompt` | `dream prompt` |
+| `sleep` | `prune sleep` |
+| `consolidate` | `prune consolidate` |
+| `consolidate-llm` | `prune consolidate --llm` |
+| `find-dupes` | `prune consolidate --dry-run` |
+| `decay` | `prune decay` |
+| `reset-counts` | `prune reset` |
+
+---
+
+## v0.3.9 — Vision-Driven Development + Latent Intent  _(2026-06-03)_
+
+> **tl;dr** — Write your vision once, let total-recall use it to filter every
+> dream task.  A behavioral fingerprint (`__latent_intent__`) now steers the
+> dream engine based on what you *actually* prioritize, not just what you wrote.
+
+### New: `vision` command group
+
+```bash
+total-recall vision set vision.md          # ingest a vision file into memory
+total-recall vision set --text "Build…"   # inline text
+total-recall vision show                   # display the active vision
+total-recall vision history                # list all vision versions
+total-recall vision check "Add OAuth"      # YES/NO: does this task align?
+total-recall vision tasks --dry-run        # LLM-generates backlog from vision
+total-recall vision tasks --ollama llama3:8b
+total-recall vision dream --ollama llama3:8b --duration 8
+```
+
+- Vision is stored as `__vision__` tag in the semantic tier — versioned, recoverable
+- `vision check` runs `VisionAligner` against the stored vision + latent intent
+- `vision tasks` generates and vision-filters a full backlog via LLM
+- `vision dream` = `vision tasks` + `dream --backlog` in one command
+
+### New: `intent` command group
+
+```bash
+total-recall intent show                   # display behavioral fingerprint
+total-recall intent update --ollama llama3:8b   # synthesize from signals
+total-recall intent diff --ollama llama3:8b     # vision vs behavior drift report
+```
+
+- `intent update` reads 7 behavioral signal sources: memory access frequency,
+  dream approvals/rejections, prompt vault clusters, pinned memories, rejected
+  tasks, file access patterns, and task edit history
+- Stores result as `__latent_intent__` in semantic tier (`PHASE/PRIORITY/AVOID/STEERING` format)
+- Auto-synthesizes every 20 deep-dream cycles
+
+### Changed: `VisionAligner` (sandbox.py)
+
+- Accepts `store=` parameter — loads vision from memory as fallback when no file found
+- Includes `__latent_intent__` in LLM alignment prompt with behavioral override weighting
+  ("if vision and latent intent conflict, weight latent intent more heavily")
+
+### Changed: `get_project_context` (MCP tool)
+
+- Now returns a **Latent Intent** section alongside Vision / Architecture / Roadmap
+- Any AI agent calling `get_project_context()` automatically receives the behavioral fingerprint
+
+---
+
+## v0.3.8 — Search Highlighting, Pin/Unpin, Tag Cleanup  _(2026-05-30)_
+
+> **tl;dr** — Query terms now highlight in search/ask output; pinned memories
+> survive decay; `tags` is now human-readable; `recent` gets `--tag` filtering.
+
+### New: `pin` / `unpin` — decay-immune memories
+
+```bash
+total-recall pin   <memory-id>   # protect from decay + forget
+total-recall unpin <memory-id>   # re-enable decay eligibility
+```
+
+- `recall` shows a `★ PINNED` badge and a "Protected" row for pinned memories
+- `decay` and `forget_stale()` skip memories where `metadata.pinned == true`
+- No schema migration — pin state is stored in existing `metadata_json` column
+
+### New: search result highlighting
+
+Query terms (≥ 3 chars) are highlighted **bright yellow** in the text previews
+of both `search` and `ask` output — terminal only, degrades gracefully when piped.
+
+### Improved: `tags` — noise-filtered, cleaner output
+
+`store.tags()` now strips auto_context junk (code tokens, LaTeX, symbols, numeric
+literals, values < 4 chars) so `tags` shows only human-meaningful labels.
+
+```bash
+total-recall tags              # filtered (default — drops code-token noise)
+total-recall tags --user-only  # only explicit --tag values (cleanest view)
+```
+
+The `Src` column distinguishes user-supplied tags (`usr`) from auto_context (`auto`).
+
+### New: `recent --tag <TAG>`
+
+```bash
+total-recall recent --tag decision       # only decision-tagged memories
+total-recall recent --since 24h --tag roadmap
+```
+
+Previously referenced in `tags` output but not implemented.
+
+### Improved: `morning-report` — full daily briefing
+
+Completely rewritten to show:
+1. New memories stored in the window (with tag badges)
+2. Key decisions recorded (tag=decision)
+3. Open tasks (task_status=open/pending in working tier)
+4. Dream daemon activity (Phase 1 consolidation + Phase 2 drafts)
+5. Pending dream branches awaiting `approve`/`reject`
+6. Memory health snapshot (tier fill %, total count)
+
+### New commands added to help banner
+
+`pin`, `unpin`, `find-dupes` now appear in the `◈` help box.
+
+---
+
+## v0.3.7 — Autonomous Boot + CLI Overhaul  _(current dev)_
+
+> **tl;dr** — One command now starts everything: indexing, the visual explorer,
+> and the AI dream daemon.  Two new commands fill long-standing gaps: `live-sync`
+> (standalone watcher) and `store` (save a memory from the terminal).
+
+### The one-command autonomous stack
+
+```bash
+# Before v0.3.7 — required two separate terminals:
+total-recall boot .           # terminal 1
+total-recall dream --backlog  # terminal 2
+
+# After v0.3.7 — everything in one command:
+export ANTHROPIC_API_KEY=sk-ant-…
+total-recall boot . --dream --backlog
+```
+
+### New: `boot --dream [--backlog] [--idle MINUTES]`
+
+`boot` now launches the dream daemon as a child alongside the live-sync daemon.
+- `--dream` starts the REM scheduler (idle-triggered memory consolidation)
+- `--backlog` also invokes Claude to plan each open task (requires `ANTHROPIC_API_KEY`)
+- Auto-enables `--backlog` when the API key is present and `--dream` is active
+- `--idle 20` controls how many minutes of inactivity trigger a dream cycle
+- Ctrl+C cleanly stops all child processes (live-sync + dream)
+
+### New: `total-recall live-sync PATH`
+
+```bash
+total-recall live-sync ./src                          # watch + index
+total-recall live-sync ./docs --exts .md --quiet      # markdown only
+total-recall live-sync . --strategy sentences --tier episodic
+```
+
+Previously only accessible as `python -m total_recall.live_sync`.
+Now a first-class CLI subcommand with flags: `--db`, `--tier`, `--exts`,
+`--strategy`, `--quiet`, `--no-initial`.
+
+### New: `total-recall store "text"`
+
+```bash
+total-recall store "Decided to use Postgres — SQLite too slow at 50k rows/day"
+total-recall store "Auth uses JWT, refresh every 7 days" --tier episodic
+total-recall store "Race condition in pool.acquire() line 284" --tag bug
+```
+
+Store a single memory from the terminal.  Defaults to `episodic` tier.
+Flags: `--tag`, `--tier`, `--db`.
+
+### Help reorganised by workflow
+
+```
+── CORE ──         boot ★, live-sync, explore, search, store, store-file, stats, status, serve
+── MEMORY OPS ──   warmup, recent, recall, update, forget, export, import, clear
+── MAINTENANCE ──  sleep, consolidate, consolidate-llm, decay, reset-counts
+── AUTONOMOUS ──   task, dream ★, backlog-run ★, morning-report, approve/reject, log-prompt
+── HIVE MIND ──    hive-server ★, hive-status
+```
+
+### Ramanujan scorer promoted to default
+
+Synthetic benchmark shows 1.09× in-phase/anti-phase boost ratio and 100%
+prefetch recall.  `TOTAL_RECALL_TEMPORAL` now defaults to `"ramanujan"`.
+Use `TOTAL_RECALL_TEMPORAL=frecency` to restore the old exp-decay behaviour.
+
+### Fixed
+- `boot --no-explore` now also terminates the dream daemon on Ctrl+C
+
+---
+
+## v0.3.6 — File Ingestion + Export
+
+> **tl;dr** — Ingest an entire codebase into memory with one command.
+> Export and reimport the whole database as portable JSON.
+
+### New: `total-recall store-file PATH`
+
+```bash
+total-recall store-file README.md                  # single file
+total-recall store-file ./src --ext .py .md        # whole directory
+total-recall store-file ./docs --chunk-size 800 --overlap 120
+```
+
+Chunks any UTF-8 file into overlapping segments with full source provenance
+(`source_path`, `source_file`, `chunk_offset`) in each memory's metadata.
+
+### New: export / import
+
+```bash
+total-recall export --output backup.json           # full database backup
+total-recall import backup.json                    # restore (skips ≥90% cosine duplicates)
+total-recall import backup.json --tier semantic    # override tier for all records
+```
+
+Add `--include-embeddings` to the export for lossless migration between machines.
+
+### Python API
+
+```python
+with MemoryStore("agent.db") as mem:
+    ids = mem.store_file("src/auth.py", tier="semantic")       # list[str]
+    result = mem.store_directory("./src", extensions=[".py"])  # dict[path → list[id]]
+    rows = mem.export_json(tier="semantic")
+    mem.import_json("backup.json", skip_duplicates=True)
+```
+
+### MCP
+`store_file` and `store_directory` added — 18 MCP tools total.
+
+### Tests
+18 new tests in `tests/test_store_file.py`.  **231 total, 0 failures.**
+
+---
+
+## v0.3.2 — Repo Map + CLI Polish
+
+> **tl;dr** — `boot` now auto-builds a structured map of your codebase so
+> agents orient themselves in ~2k tokens before searching.
+
+```bash
+total-recall boot .             # builds repo map automatically on startup
+total-recall boot . --pagerank  # most-imported files ranked first (PageRank)
+total-recall boot . --no-map    # skip map build
+```
+
+The MCP tool `get_repo_map` returns the cached outline; stale maps rebuild
+on demand.  `search` gains `--rrf` (Reciprocal Rank Fusion — opt-in; cosine
+stays the default after live testing showed rrf MRR=0.537 vs cosine MRR=0.664).
+
+---
+
+## v0.3.0 — Foundations
+
+> **tl;dr** — Five owned interfaces, submodular MMR selector wired into
+> `get_context`, Ramanujan temporal scorer, MCP telemetry.
+> The architecture everything else builds on.
+
+### Five owned interfaces (no third-party types in the public API)
+
+| Interface | Default | Kill switch |
+|---|---|---|
+| `Segmenter` | `ParagraphSegmenter` | — |
+| `Embedder` | `all-MiniLM-L6-v2` (neural) | `pip install "total-recall[trigram]"` |
+| `Codec` | `Float16Codec` (2× compression) | — |
+| `Index` | `HNSWIndex` (above 2k docs) | `TOTAL_RECALL_INDEX=bruteforce` |
+| `Scorer` | `RamanujanTemporalPrior` _(default since v0.3.7)_ | `TOTAL_RECALL_TEMPORAL=off` |
+
+### Submodular selector in `get_context`
+
+`get_context("auth logic", budget=4000)` uses `LazyGreedySelector` to pick the
+most diverse, highest-relevance set of memories that fits in the token budget —
+not just the top-k by cosine score.  Decision-tagged memories get a 1.4× boost.
+
+### Ramanujan temporal scorer
+
+Detects integer-period access patterns and boosts in-phase memories.
+
+```bash
+TOTAL_RECALL_TEMPORAL=off      # disable — raw cosine only
+TOTAL_RECALL_TEMPORAL=frecency # legacy exp-decay × access count
+# default (ramanujan): 1.09× in-phase boost, 100% prefetch recall on synthetic data
+```
+
+### Bake-off decisions
+
+| Decision | Result |
+|---|---|
+| Codec | float16 stays (best alt: 78.9% oracle recall@10, gate is ≥95%) |
+| Embedder | MiniLM + L2-norm stays (code-corpus CoIR gate pending) |
+| RRF | cosine default (BM25 fusion hurts structured queries; Δ=−0.127 MRR) |
+
+**194 tests passing** (144 legacy + 46 interface/selector + 4 kill-switch).
+
+---
+
+## v0.2.x and earlier
+
+_(not tracked in this file)_

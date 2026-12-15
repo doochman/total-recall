@@ -1,0 +1,255 @@
+{
+ "id": "20261212-141335-529a",
+ "tier": "full",
+ "exit": 1,
+ "seconds": 2645.2,
+ "branch": "integrate/cc-train-2026-12-12",
+ "sha": "da0ed8dc1",
+ "stages": [
+  {
+   "name": "preflight",
+   "status": "pass",
+   "seconds": 0.6,
+   "summary": "docker, node, image and disk ready",
+   "failures": []
+  },
+  {
+   "name": "guardrails",
+   "status": "pass",
+   "seconds": 43.4,
+   "summary": "product terminology, claims, cross-suite routing",
+   "failures": []
+  },
+  {
+   "name": "secrets",
+   "status": "skip",
+   "seconds": 0.0,
+   "summary": "gitleaks is not installed (brew install gitleaks / see make ci-local-secrets)",
+   "failures": []
+  },
+  {
+   "name": "lint-backend",
+   "status": "pass",
+   "seconds": 103.0,
+   "summary": "ruff, black, isort",
+   "failures": []
+  },
+  {
+   "name": "pyright",
+   "status": "pass",
+   "seconds": 220.0,
+   "summary": "543 errors vs 543 on cf3e39a \u00b7 0 new",
+   "failures": []
+  },
+  {
+   "name": "codegen",
+   "status": "pass",
+   "seconds": 52.1,
+   "summary": "openapi.json, api.gen.ts, ui-features.json",
+   "failures": []
+  },
+  {
+   "name": "fe-lint",
+   "status": "pass",
+   "seconds": 71.4,
+   "summary": "0 errors \u00b7 141 warnings (budget enforced)",
+   "failures": []
+  },
+  {
+   "name": "fe-types",
+   "status": "pass",
+   "seconds": 138.4,
+   "summary": "tsc --noEmit, strict",
+   "failures": []
+  },
+  {
+   "name": "fe-test",
+   "status": "fail",
+   "seconds": 343.9,
+   "summary": "8,292 passed \u00b7 4 failed in 745 files",
+   "failures": [
+    [
+     "saves a warehouse from the modal and pins it in ?cred= 1886ms",
+     ""
+    ],
+    [
+     "shows the newest readings of a series past MAX_READINGS, and says how many of how many (UX-S5-4) 6074ms",
+     ""
+    ],
+    [
+     "opens both pages, named Outcome Optimiser, when the flag is on 1040ms",
+     ""
+    ],
+    [
+     "lands /optimizer on the portfolio overview when the flag is on 1010ms",
+     ""
+    ],
+    [
+     "src/App.test.tsx > App \u2014 the Outcome Optimiser exists only with its opt-in flag > opens both pages, named Outcome Optimiser, when the flag is on",
+     ""
+    ],
+    [
+     "src/App.test.tsx > App \u2014 the Outcome Optimiser exists only with its opt-in flag > lands /optimizer on the portfolio overview when the flag is on",
+     ""
+    ],
+    [
+     "src/pages/ChatDataPage.test.tsx > warehouse credential picker > saves a warehouse from the modal and pins it in ?cred=",
+     ""
+    ],
+    [
+     "src/pages/optimizer/RealisedTab.test.tsx > the Realised tab > shows the newest readings of a series past MAX_READINGS, and says how many of how many (UX-S5-4)",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "fe-lib-test",
+   "status": "pass",
+   "seconds": 56.3,
+   "summary": "682 passed",
+   "failures": []
+  },
+  {
+   "name": "fe-audit",
+   "status": "pass",
+   "seconds": 0.7,
+   "summary": "every backend audit event type is in the filter",
+   "failures": []
+  },
+  {
+   "name": "fe-build",
+   "status": "pass",
+   "seconds": 178.6,
+   "summary": "4,995 modules \u00b7 bundle budgets within limits",
+   "failures": []
+  },
+  {
+   "name": "infra",
+   "status": "pass",
+   "seconds": 19.4,
+   "summary": "Postgres 16 (tmpfs, fsync off) \u00b7 Redis \u00b7 pinned test toolchain",
+   "failures": []
+  },
+  {
+   "name": "backend-tests",
+   "status": "fail",
+   "seconds": 861.7,
+   "summary": "17,739 passed \u00b7 14 failed \u00b7 761 skipped",
+   "failures": [
+    [
+     "tests/test_flux_worker_supervisor.py::test_a_run_past_its_deadline_is_killed_with_everything_it_started",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_supervisor.py::test_a_run_that_starts_too_many_processes_is_ended",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_supervisor.py::test_a_client_that_closes_mid_run_ends_every_process_of_the_run",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_supervisor.py::test_sigterm_during_a_run_ends_the_run_and_the_supervisor_exits_cleanly",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_canary.py::test_a_cancelled_check_raises_cancelled_error",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_supervisor.py::test_exited_orphans_waiting_to_be_reaped_do_not_count_toward_the_process_cap",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_confinement.py::test_a_confined_child_still_starts_threads_and_processes",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_confinement.py::test_a_child_can_signal_its_own_descendants",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_supervisor.py::test_a_reset_connection_ends_the_run_and_frees_the_slot",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_confinement.py::test_orphans_of_the_program_come_back_to_the_program",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_end_to_end.py::test_a_run_that_forks_daemonizes_and_writes_files_leaves_nothing_behind",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_isolation.py::test_a_kill_ends_every_process_the_child_started_including_setsid",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_isolation.py::test_a_client_that_leaves_ends_every_process_including_setsid",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_kill.py::test_a_deep_tree_is_wiped_with_a_small_constant_number_of_descriptors[chain]",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "rls-flip",
+   "status": "fail",
+   "seconds": 1119.7,
+   "summary": "17,529 passed \u00b7 14 failed \u00b7 763 skipped \u00b7 208 expected-fail",
+   "failures": [
+    [
+     "tests/test_flux_worker_confinement.py::test_orphans_of_the_program_come_back_to_the_program",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_canary.py::test_a_cancelled_check_raises_cancelled_error",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_end_to_end.py::test_a_run_that_forks_daemonizes_and_writes_files_leaves_nothing_behind",
+     ""
+    ],
+    [
+     "tests/test_flux_worker_isolation.py::test_a_kill_ends_every_process_the_child_started_including_setsid",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "migration-gate",
+   "status": "pass",
+   "seconds": 72.0,
+   "summary": "136 migrations applied \u00b7 40 passed",
+   "failures": []
+  },
+  {
+   "name": "e2e-backend",
+   "status": "pass",
+   "seconds": 37.5,
+   "summary": "scratch backend on :40423 with a seeded admin",
+   "failures": []
+  },
+  {
+   "name": "e2e-api",
+   "status": "pass",
+   "seconds": 62.4,
+   "summary": "39 passed \u00b7 0 failed \u00b7 2 skipped",
+   "failures": []
+  },
+  {
+   "name": "e2e-browser",
+   "status": "fail",
+   "seconds": 2300.1,
+   "summary": "Playwright produced no report",
+   "failures": [
+    [
+     "playwright",
+     "(node:3995863) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.; (Use `node --trace-warnings ...` to show where the warning was created); [265/313] (retries) [chromium] \u203a"
+    ]
+   ]
+  }
+ ]
+}

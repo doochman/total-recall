@@ -1,0 +1,1473 @@
+"""
+total_recall/hive_server.py — Hive Mind Server
+===============================================
+FastAPI server that turns a local Total Recall database into a shared
+network service for multi-agent / multi-developer hive-mind workflows.
+
+Architecture
+------------
+  ┌──────────────────────────────────────────────────────┐
+  │  Hive Mind Server  (this file)                       │
+  │                                                      │
+  │  FastAPI app  ──►  AsyncWriteQueue ──►  SQLite WAL  │
+  │                    (single writer)                   │
+  │                                                      │
+  │  /health           liveness probe                    │
+  │  /api/stats        memory statistics                 │
+  │  /api/search       hybrid semantic + keyword search  │
+  │  /api/store        store a memory (queued write)     │
+  │  /api/sync         receive file diff from thin client│
+  │  /api/memories/{id}  recall / delete                 │
+  │  /api/stream       SSE live-update feed              │
+  │  /mcp/sse          MCP protocol over SSE             │
+  │  /mcp/messages     MCP JSON-RPC (POST)               │
+  └──────────────────────────────────────────────────────┘
+
+Authentication
+--------------
+  Bearer token via ``Authorization: Bearer <token>`` header.
+  Configure with env vars:
+    HIVE_SECRET      — single shared read-write token
+    HIVE_READ_TOKEN  — optional read-only token (search/recall only)
+    HIVE_ADMIN_TOKEN — optional admin token (can also clear tiers)
+  Set HIVE_SECRET="" to disable auth (local dev only).
+
+Quick start
+-----------
+  # Start the server:
+  total-recall hive-server --db ~/.total_recall_self.db --port 8000
+
+  # From any machine on the LAN:
+  total-recall live-sync ./myproject --hive-url http://hive.local:8000
+
+  # In .cursor/mcp.json or VS Code settings:
+  { "url": "http://hive.local:8000/mcp/sse" }
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import secrets
+import sqlite3
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, AsyncGenerator, Dict, List, Optional
+
+log = logging.getLogger("total_recall.hive")
+
+# ── Optional dependency guard ─────────────────────────────────────────────────
+
+def _require_fastapi():
+    try:
+        import fastapi
+        return fastapi
+    except ImportError:
+        raise ImportError(
+            "fastapi is required for the Hive Mind server.\n"
+            "  pip install total-recall[hive]"
+        )
+
+
+# ── Token tiers ───────────────────────────────────────────────────────────────
+
+class _TokenTier:
+    READ  = "read"
+    WRITE = "write"
+    ADMIN = "admin"
+
+_TIER_RANK = {_TokenTier.READ: 0, _TokenTier.WRITE: 1, _TokenTier.ADMIN: 2}
+
+# The tier each MCP tool needs, matching the REST route for the same act. A tool not listed needs write.
+_MCP_TOOL_TIER = {
+    "search": _TokenTier.READ, "get_context": _TokenTier.READ, "stats": _TokenTier.READ, "get_recent": _TokenTier.READ,
+    "spectral_stats": _TokenTier.READ, "get_project_context": _TokenTier.READ,
+    "remember": _TokenTier.WRITE, "delete": _TokenTier.WRITE,
+}
+
+
+def _build_token_table() -> dict[str, str]:
+    """Build {token: tier} from env vars.  Empty dict = auth disabled."""
+    table: dict[str, str] = {}
+    secret = os.environ.get("HIVE_SECRET", "")
+    if secret:
+        table[secret] = _TokenTier.WRITE
+    read_tok = os.environ.get("HIVE_READ_TOKEN", "")
+    if read_tok:
+        table[read_tok] = _TokenTier.READ
+    admin_tok = os.environ.get("HIVE_ADMIN_TOKEN", "")
+    if admin_tok:
+        table[admin_tok] = _TokenTier.ADMIN
+    return table
+
+
+# ── Async write queue ─────────────────────────────────────────────────────────
+
+class _WriteQueue:
+    """
+    Serialises all write operations to the MemoryStore through a single
+    asyncio task.  This prevents SQLite write contention when many clients
+    hit /api/store or /api/sync simultaneously.
+
+    Usage::
+
+        wq = _WriteQueue(store)
+        await wq.start()
+        result = await wq.submit(store.store, text, metadata=meta, tier="episodic")
+        await wq.stop()
+    """
+
+    def __init__(self, store) -> None:
+        self._store    = store
+        self._q: asyncio.Queue | None = None
+        self._task:    asyncio.Task | None = None
+        self._started: bool = False
+
+    async def start(self) -> None:
+        if self._started:
+            return
+        self._started = True
+        self._q = asyncio.Queue()
+        self._task = asyncio.create_task(self._worker(), name="hive_write_queue")
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+
+    async def _worker(self) -> None:
+        while True:
+            fut, fn, args, kwargs = await self._q.get()
+            try:
+                # Run synchronous store methods in a thread pool
+                loop = asyncio.get_event_loop()
+                result = await loop.run_in_executor(_DB_THREAD, lambda: fn(*args, **kwargs))
+                if not fut.done():
+                    fut.set_result(result)
+            except Exception as exc:
+                if not fut.done():
+                    fut.set_exception(exc)
+            finally:
+                self._q.task_done()
+
+    async def submit(self, fn, *args, **kwargs):
+        """Queue a synchronous store method and await its result."""
+        loop  = asyncio.get_event_loop()
+        fut   = loop.create_future()
+        await self._q.put((fut, fn, args, kwargs))
+        return await fut
+
+    async def run_read(self, fn, *args, **kwargs):
+        """Run a read-only store method in a thread pool (no queue needed)."""
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(_DB_THREAD, lambda: fn(*args, **kwargs))
+
+
+# Every store call runs on this one thread. The store keeps one sqlite3 connection; reads used the default thread pool
+# while the write worker ran on another thread, and under several agents at once the shared connection broke
+# ("another row available", "bad parameter or other API misuse": every PATCH answered 500 until a restart).
+_DB_THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hive-db")
+
+
+# ── SSE event bus ─────────────────────────────────────────────────────────────
+
+class _EventBus:
+    """Broadcast events to all connected SSE clients."""
+
+    def __init__(self) -> None:
+        self._listeners: list[asyncio.Queue] = []
+
+    def publish(self, event: str, data: Any) -> None:
+        msg = json.dumps({"event": event, "data": data, "ts": time.time()})
+        dead = []
+        for q in self._listeners:
+            try:
+                q.put_nowait(msg)
+            except asyncio.QueueFull:
+                dead.append(q)
+        for q in dead:
+            self._listeners.remove(q)
+
+    def subscribe_queue(self) -> asyncio.Queue:
+        """Register a new listener queue and return it (eager registration)."""
+        q: asyncio.Queue = asyncio.Queue(maxsize=256)
+        self._listeners.append(q)
+        return q
+
+    @property
+    def client_count(self) -> int:
+        """Number of currently connected SSE subscribers."""
+        return len(self._listeners)
+
+    def unsubscribe_queue(self, q: asyncio.Queue) -> None:
+        try:
+            self._listeners.remove(q)
+        except ValueError:
+            pass
+
+    async def subscribe(self) -> AsyncGenerator[str, None]:
+        q = self.subscribe_queue()
+        try:
+            while True:
+                msg = await q.get()
+                yield msg
+        finally:
+            self.unsubscribe_queue(q)
+
+
+# ── Module-level FastAPI / Pydantic imports (deferred to avoid hard dep) ──────
+
+try:
+    from fastapi import Depends, FastAPI, HTTPException, Request, status
+    from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.responses import JSONResponse, StreamingResponse
+    from pydantic import BaseModel as _BaseModel
+
+    class StoreRequest(_BaseModel):
+        text:      str
+        tier:      str                       = "episodic"
+        metadata:  dict[str, Any] | None  = None
+        agent_id:  str | None             = None
+
+    class SyncRequest(_BaseModel):
+        """File diff payload sent by thin client."""
+        path:      str
+        content:   str | None  = None
+        strategy:  str            = "functions"
+        tier:      str            = "semantic"
+        client_id: str | None  = None
+
+    class SearchRequest(_BaseModel):
+        query:    str
+        k:        int           = 10
+        tier:     str | None = None
+        hybrid:   bool          = True
+        agent_id: str | None = None
+
+    class UpdateRequest(_BaseModel):
+        text: str
+
+    class PromoteRequest(_BaseModel):
+        to_tier: str
+
+    class BulkStoreItem(_BaseModel):
+        text:     str
+        tier:     str                      = "episodic"
+        metadata: dict[str, Any] | None = None
+
+    class TaskCreateRequest(_BaseModel):
+        # An unknown key is refused: {"sprint": "S1"} beside the title used to be dropped without a word (it belongs in metadata).
+        model_config = {"extra": "forbid"}
+        title:       str
+        description: str                     = ""
+        priority:    int                     = 10
+        project:     str | None           = None
+        metadata:    dict[str, Any] | None = None
+
+    class TaskUpdateRequest(_BaseModel):
+        # An unknown key is refused: PATCH {"project": "x"} used to answer 200 and change nothing (the project is metadata.project).
+        model_config = {"extra": "forbid"}
+        status:      str | None = None
+        branch:      str | None = None
+        priority:    int | None = None
+        description: str | None = None
+        title:       str | None = None
+        # Merged key by key into the task's metadata; a null value removes the key.
+        metadata:    dict | None = None
+
+    _FASTAPI_AVAILABLE = True
+except ImportError:
+    _FASTAPI_AVAILABLE = False
+
+
+def _delete_by_source_path(store, source_path: str) -> int:
+    """Delete all memory chunks whose metadata.source_path matches source_path.
+    Also cleans up the FTS index.  Called through the write queue."""
+    cursor = store._conn.execute(
+        "DELETE FROM memories WHERE json_extract(metadata_json,'$.source_path')=?",
+        (source_path,)
+    )
+    count = cursor.rowcount
+    # Keep FTS index consistent
+    store._conn.execute(
+        "DELETE FROM memories_fts WHERE id NOT IN (SELECT id FROM memories)"
+    )
+    store._conn.commit()
+    return count
+
+
+# ── App factory ───────────────────────────────────────────────────────────────
+
+def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
+    """
+    Build and return the FastAPI application.
+
+    Parameters
+    ----------
+    db_path   Path to the SQLite database.
+    secret    Override auth secret (takes precedence over HIVE_SECRET env var).
+    debug     Enable FastAPI debug mode.
+    """
+    if not _FASTAPI_AVAILABLE:
+        raise ImportError("fastapi is required for the Hive Mind server.\n  pip install total-recall[hive]")
+
+    from .live_sync import _DEFAULT_EXTS, _DEFAULT_IGNORE_DIRS, _auto_context, chunk_file
+    from .store import MemoryStore
+
+    # Build token table from env, then inject the programmatic secret
+    _tokens = _build_token_table()
+    if secret and secret not in _tokens:
+        _tokens[secret] = _TokenTier.WRITE
+    _auth_enabled = bool(_tokens)
+
+    store = MemoryStore(db_path, background_sleep=True)
+    wq    = _WriteQueue(store)
+    bus   = _EventBus()
+    _server_start: list[float] = []  # mutable cell so lifespan closure can write
+
+    # ── Lifecycle (modern lifespan pattern) ──────────────────────────────────
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def _lifespan(a):
+        _server_start.append(time.time())
+        await wq.start()
+        log.info("Hive Mind write queue started")
+        try:
+            from . import task_events
+            n = await wq.submit(task_events.backfill, db_path)
+            if n:
+                log.info("ledger: %d events rebuilt from the timeline (once)", n)
+        except Exception as exc:   # the ledger must never keep the Hive from starting
+            log.warning("ledger backfill skipped: %s", exc)
+        yield
+        await wq.stop()
+        store.close()
+
+    app = FastAPI(
+        title="Total Recall Hive Mind",
+        version="0.2.0",
+        description="Centralised arithmetic memory for multi-agent engineering teams.",
+        debug=debug,
+        docs_url="/docs",
+        redoc_url="/redoc",
+        lifespan=_lifespan,
+    )
+
+    from .task_ops import ShortIdPaths
+    app.add_middleware(ShortIdPaths, db_path=db_path, prefix="/api/tasks/")
+    app.add_middleware(
+        CORSMiddleware,
+        # Pages on this computer may call the Hive from a browser; others only when HIVE_CORS_ORIGINS names them (comma list, or *).
+        allow_origins=[o.strip() for o in os.environ.get("HIVE_CORS_ORIGINS", "").split(",") if o.strip()],
+        allow_origin_regex=None if os.environ.get("HIVE_CORS_ORIGINS") else r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # ── Auth ──────────────────────────────────────────────────────────────────
+    def _check_auth(request: Request, required_tier: str = _TokenTier.READ) -> str:
+        """Verify Bearer token.  Returns the token's tier string."""
+        if not _auth_enabled:
+            return _TokenTier.ADMIN
+
+        header = request.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing Authorization: Bearer <token> header",
+            )
+        token = header[len("Bearer "):]
+        tier  = _tokens.get(token)
+        if tier is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid token",
+            )
+        if _TIER_RANK.get(tier, 0) < _TIER_RANK.get(required_tier, 0):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Token tier '{tier}' insufficient — need '{required_tier}'",
+            )
+        return tier
+
+    def require_read(request: Request)  -> str: return _check_auth(request, _TokenTier.READ)
+    def require_write(request: Request) -> str: return _check_auth(request, _TokenTier.WRITE)
+    def require_admin(request: Request) -> str: return _check_auth(request, _TokenTier.ADMIN)
+
+    # ── Routes ────────────────────────────────────────────────────────────────
+
+    @app.get("/health")
+    async def health():
+        """Liveness probe — no auth required."""
+        return {"status": "ok", "ts": time.time()}
+
+    @app.get("/api/stats", dependencies=[Depends(require_read)])
+    async def api_stats():
+        stats = await wq.run_read(store.stats)
+        stats["connected_clients"] = bus.client_count
+        stats["uptime_s"] = round(time.time() - (_server_start[0] if _server_start else time.time()), 1)
+        return stats
+
+    @app.post("/api/store", dependencies=[Depends(require_write)])
+    async def api_store(body: StoreRequest):
+        _agent = body.agent_id or store.agent_id
+
+        def _store_with_agent():
+            _prev = store.agent_id
+            store.agent_id = _agent
+            try:
+                return store.store(body.text, metadata=body.metadata, tier=body.tier)
+            finally:
+                store.agent_id = _prev
+
+        mem_id = await wq.submit(_store_with_agent)
+        bus.publish("store", {"id": mem_id, "tier": body.tier, "agent_id": _agent})
+        return {"id": mem_id}
+
+    @app.get("/api/search")
+    async def api_search(
+        q: str,
+        k: int = 10,
+        tier: str | None = None,
+        hybrid: bool = True,
+        project: str | None = None,
+        _auth: str = Depends(require_read),
+    ):
+        results = await wq.run_read(
+            store.search, q, k=k, tier=tier, hybrid=hybrid, project=project,
+        )
+        # Strip numpy arrays from metadata for JSON serialisation
+        clean = []
+        for r in results:
+            r2 = dict(r)
+            r2.pop("embedding", None)
+            clean.append(r2)
+        return {"results": clean, "count": len(clean)}
+
+    @app.post("/api/search")
+    async def api_search_post(
+        body: SearchRequest,
+        _auth: str = Depends(require_read),
+    ):
+        _agent = body.agent_id or store.agent_id
+
+        def _search_with_agent():
+            _prev = store.agent_id
+            store.agent_id = _agent
+            try:
+                return store.search(body.query, k=body.k, tier=body.tier, hybrid=body.hybrid)
+            finally:
+                store.agent_id = _prev
+
+        results = await wq.run_read(_search_with_agent)
+        clean = []
+        for r in results:
+            r2 = dict(r)
+            r2.pop("embedding", None)
+            clean.append(r2)
+        return {"results": clean, "count": len(clean)}
+
+    @app.get("/api/memories/{mem_id}", dependencies=[Depends(require_read)])
+    async def api_recall(mem_id: str):
+        entry = await wq.run_read(store.recall, mem_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        entry.pop("embedding", None)
+        return entry
+
+    @app.delete("/api/memories/{mem_id}", dependencies=[Depends(require_write)])
+    async def api_delete(mem_id: str):
+        ok = await wq.submit(store.delete, mem_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        bus.publish("delete", {"id": mem_id})
+        return {"deleted": mem_id}
+
+    @app.patch("/api/memories/{mem_id}", dependencies=[Depends(require_write)])
+    async def api_update(mem_id: str, body: UpdateRequest):
+        """Replace the text of an existing memory (re-embeds it)."""
+        try:
+            new_id = await wq.submit(store.update_memory, mem_id, body.text)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        if new_id is None:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        bus.publish("update", {"old_id": mem_id, "new_id": new_id})
+        return {"old_id": mem_id, "new_id": new_id}
+
+    @app.post("/api/memories/{mem_id}/promote", dependencies=[Depends(require_write)])
+    async def api_promote(mem_id: str, body: PromoteRequest):
+        """Move a memory to a different tier."""
+        valid_tiers = {"working", "episodic", "semantic"}
+        if body.to_tier not in valid_tiers:
+            raise HTTPException(status_code=422, detail=f"to_tier must be one of {sorted(valid_tiers)}")
+        ok = await wq.submit(store.promote, mem_id, body.to_tier)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        bus.publish("promote", {"id": mem_id, "to_tier": body.to_tier})
+        return {"id": mem_id, "to_tier": body.to_tier}
+
+    @app.get("/api/context", dependencies=[Depends(require_read)])
+    async def api_context(task: str, max_chars: int = 2000, project: str | None = None):
+        """Return a formatted context string ready for prompt injection."""
+        ctx = await wq.run_read(store.get_context, task, max_chars, project)
+        return {"context": ctx, "task": task, "max_chars": max_chars, "project": project}
+
+    @app.get("/api/recent", dependencies=[Depends(require_read)])
+    async def api_recent(k: int = 20, tier: str | None = None, project: str | None = None):
+        """List the k most recently stored memories."""
+        results = await wq.run_read(store.recent, k=k, tier=tier, project=project)
+        clean = [{k2: v for k2, v in r.items() if k2 != "embedding"} for r in results]
+        return {"results": clean, "count": len(clean)}
+
+    @app.get("/api/tagged/{tag:path}", dependencies=[Depends(require_read)])
+    async def api_by_tag(tag: str):
+        """Return all memories whose metadata.__tag__ equals *tag*, newest first."""
+        import json as _json
+
+        def _fetch():
+            rows = store._conn.execute(
+                "SELECT id, text, tier, metadata_json, created_at "
+                "FROM memories "
+                "WHERE json_extract(metadata_json,'$.__tag__')=? "
+                "ORDER BY created_at DESC",
+                (tag,),
+            ).fetchall()
+            out = []
+            for row in rows:
+                meta = _json.loads(row[3] or "{}")
+                out.append({
+                    "id":         row[0],
+                    "text":       row[1],
+                    "tier":       row[2],
+                    "metadata":   meta,
+                    "created_at": row[4],
+                })
+            return out
+
+        results = await wq.run_read(_fetch)
+        return {"results": results, "count": len(results)}
+
+    # ── Task backlog (project-scoped; the single "what's next" board — see
+    # TARGET_ARCHITECTURE.html ADR-12. Consolidates what used to be a
+    # separate dust_framework/monitor kanban SQLite store.) ─────────────────
+
+    @app.post("/api/tasks", dependencies=[Depends(require_write)])
+    async def api_task_create(body: TaskCreateRequest):
+        metadata = dict(body.metadata or {})
+        if body.project:
+            metadata["project"] = body.project
+        if metadata.get("options") is not None:
+            from . import task_decisions
+            try:
+                task_decisions.check_options(metadata.get("options"), metadata.get("recommended"))
+            except task_decisions.DecisionError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+        try:
+            task_id = await wq.submit(store.add_task, body.title, body.description, body.priority, metadata)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        task = await wq.run_read(store.get_task, task_id)
+        bus.publish("task_create", {"id": task_id})
+        return task
+
+    @app.get("/api/tasks", dependencies=[Depends(require_read)])
+    async def api_task_list(status: str | None = None, project: str | None = None, limit: int = 100):
+        from . import task_schema
+        if status is not None and status not in task_schema.STATUSES:
+            raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(task_schema.STATUSES)}")
+        if not 1 <= limit <= 10_000:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 10000")
+        # One more than asked for, so the answer can say when it is not the whole list: the default of 100 used to look like "all".
+        results = await wq.run_read(store.list_tasks, status, limit + 1, project)
+        truncated = len(results) > limit
+        results = results[:limit]
+        return {"results": results, "count": len(results), "truncated": truncated}
+
+    @app.get("/api/tasks/{task_id}", dependencies=[Depends(require_read)])
+    async def api_task_get(task_id: str):
+        task = await wq.run_read(store.get_task, task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        task.update(await wq.run_read(store.task_links, task_id))
+        return task
+
+    @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
+    async def api_task_update(task_id: str, body: TaskUpdateRequest):
+        try:
+            ok = await wq.submit(
+                store.update_task, task_id, body.status, body.branch, body.priority, body.description,
+                body.title, body.metadata,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        if not ok:
+            raise HTTPException(status_code=404, detail="Task not found")
+        task = await wq.run_read(store.get_task, task_id)
+        if body.status:
+            from . import task_notes
+            waiting = (await wq.run_read(store.task_links, task_id)).get("open_blockers") or [] if body.status == "done" else []
+            note = f" while still waiting for {', '.join(w[:8] for w in waiting)}" if waiting else ""
+            task_notes.event(db_path, task_id, f"Moved to **{body.status}**{note}.")
+            if waiting:
+                task = {**task, "closed_with_open_blockers": waiting}
+        bus.publish("task_update", {"id": task_id, "status": body.status})
+        return task
+
+    @app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
+    async def api_task_delete(task_id: str):
+        ok = await wq.submit(store.delete_task, task_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Task not found")
+        from . import task_files
+        task_files.remove_for_task(db_path, task_id)
+        from . import task_notes
+        task_notes.remove_for_task(db_path, task_id)
+        bus.publish("task_delete", {"id": task_id})
+        return {"deleted": task_id}
+
+    # ── Attachments on a task: screenshots and documents (see task_files.py). The body is the file itself; its name is a query
+    # parameter, so an agent needs nothing but curl:  curl --data-binary @shot.png ".../api/tasks/<id>/attachments?name=shot.png"
+
+    @app.post("/api/tasks/{task_id}/attachments", dependencies=[Depends(require_write)])
+    async def api_task_attach(task_id: str, request: Request, name: str, caption: str = "", by: str = "api"):
+        from starlette.concurrency import run_in_threadpool
+
+        from . import task_files
+        data = await request.body()
+        try:
+            att = await run_in_threadpool(task_files.add, db_path, task_id, name, data, caption, by)
+        except task_files.AttachmentError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "no such task" else 422, detail=str(exc))
+        bus.publish("task_update", {"id": task_id, "attachment": att["id"]})
+        return att
+
+    @app.get("/api/tasks/{task_id}/attachments", dependencies=[Depends(require_read)])
+    async def api_task_attachments(task_id: str):
+        from . import task_files
+        if await wq.run_read(store.get_task, task_id) is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        results = task_files.list_for(db_path, task_id)
+        return {"results": results, "count": len(results)}
+
+    @app.get("/api/attachments/{att_id}", dependencies=[Depends(require_read)])
+    async def api_attachment_get(att_id: str):
+        from fastapi.responses import Response as _Response
+
+        from . import task_files
+        hit = task_files.read(db_path, att_id)
+        if hit is None:
+            raise HTTPException(status_code=404, detail="Attachment not found")
+        meta, data = hit
+        return _Response(content=data, media_type=meta["content_type"],
+                         headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
+
+    @app.delete("/api/attachments/{att_id}", dependencies=[Depends(require_write)])
+    async def api_attachment_delete(att_id: str):
+        from . import task_files
+        if not task_files.remove(db_path, att_id):
+            raise HTTPException(status_code=404, detail="Attachment not found")
+        return {"deleted": att_id}
+
+    # ── Comments: the task's timeline. Evidence, questions and decisions go here; the description stays the specification.
+
+    @app.post("/api/tasks/{task_id}/comments", dependencies=[Depends(require_write)])
+    async def api_task_comment(task_id: str, body: dict):
+        from . import task_notes
+        try:
+            c = task_notes.add(db_path, task_id, body.get("body", ""), body.get("author", "api"), body.get("kind", "note"))
+        except task_notes.CommentError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "no such task" else 422, detail=str(exc))
+        bus.publish("task_update", {"id": task_id, "comment": c["id"]})
+        return c
+
+    @app.get("/api/tasks/{task_id}/comments", dependencies=[Depends(require_read)])
+    async def api_task_comments(task_id: str):
+        from . import task_notes
+        if await wq.run_read(store.get_task, task_id) is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        results = task_notes.list_for(db_path, task_id)
+        return {"results": results, "count": len(results)}
+
+    @app.post("/api/tasks/draft", dependencies=[Depends(require_write)])
+    async def api_task_draft(body: dict):
+        """A card drafted from one sentence (nothing is saved): ``{card, problems, model, needs_work}``. See task_draft.py."""
+        from starlette.concurrency import run_in_threadpool
+
+        from . import task_draft
+        try:
+            return await run_in_threadpool(task_draft.draft, str(body.get("sentence", "")), str(body.get("project") or "default"))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    @app.post("/api/tasks/reorder", dependencies=[Depends(require_write)])
+    async def api_task_reorder(body: dict):
+        """Put the cards in ``ids`` in that order, using the priorities they already hold (see task_ops.reorder)."""
+        import sqlite3 as _sq
+
+        from . import task_ops
+
+        def _go():
+            conn = _sq.connect(db_path, timeout=5)
+            try:
+                return task_ops.reorder(conn, [str(i) for i in (body.get("ids") or [])])
+            finally:
+                conn.close()
+        changed = await wq.submit(_go)
+        bus.publish("task_update", {"reorder": len(changed)})
+        return {"changed": changed}
+
+    @app.post("/api/tasks/next", dependencies=[Depends(require_write)])
+    async def api_task_next(project: str | None = None, agent: str | None = None, lease_seconds: float | None = None,
+                            tier: str | None = None):
+        """Claim (and return) the highest-priority 'todo' task an agent may work, marking it
+        in-progress. With ?agent= the claim has an owner and a lease. Returns {"task": null}
+        when nothing is workable. Writes are serialised, so two callers never get one task."""
+        from . import task_schema
+        if tier is not None and tier not in task_schema.TIERS:
+            raise HTTPException(status_code=422, detail=f"tier must be one of {', '.join(task_schema.TIERS)}")
+        if not (project or "").strip():
+            # Without this the soonest card of any backlog was claimed: an audit probe took a Command Centre card that way (2026-12-09).
+            raise HTTPException(status_code=422, detail="say which backlog: project=<name>")
+        task = await wq.submit(store.pick_next_task, project, agent, lease_seconds, tier)
+        if task:
+            from . import task_clock, task_notes
+            task_notes.event(db_path, task["id"], f"Claimed by **{agent or 'an agent'}**.", agent or "hive")
+            bus.publish("task_claim", {"id": task["id"], "agent": agent})
+            return {"task": task, **task_clock.now()}
+        return {"task": task}
+
+    # ── The schema, and a linter over the backlog (see task_schema.py): what a card must look like, and which cards do not.
+
+    # ── A board's links (board_settings.py): its architecture, target UI/UX, docs, repository and environments.
+    @app.get("/api/projects/{project}/links", dependencies=[Depends(require_read)])
+    async def api_board_links(project: str):
+        from . import board_settings
+        return {"project": project, "links": board_settings.board_links(db_path, project), "kinds": board_settings.LINK_KINDS}
+
+    @app.get("/api/links", dependencies=[Depends(require_read)])
+    async def api_all_board_links():
+        from . import board_settings
+        return {"boards": board_settings.all_board_links(db_path), "kinds": board_settings.LINK_KINDS}
+
+    @app.get("/api/schema", dependencies=[Depends(require_read)])
+    async def api_schema():
+        from . import task_schema
+        return task_schema.schema()
+
+    @app.get("/api/lint", dependencies=[Depends(require_read)])
+    async def api_lint(project: str | None = None, open_only: bool = True):
+        from . import task_schema
+        tasks = await wq.run_read(store.list_tasks, None, 10_000, project)
+        every = await wq.run_read(store.list_tasks, None, 10_000, None)
+        report = task_schema.lint_all([t for t in tasks if not open_only or t["status"] not in ("done", "rejected")], {t["id"] for t in every})
+        return report
+
+    @app.post("/api/tasks/{task_id}/heartbeat", dependencies=[Depends(require_write)])
+    async def api_task_heartbeat(task_id: str, agent: str, lease_seconds: float | None = None):
+        if not await wq.submit(store.heartbeat_task, task_id, agent, lease_seconds):
+            raise HTTPException(status_code=409, detail="This task is not held by that agent")
+        return await wq.run_read(store.get_task, task_id)
+
+    @app.post("/api/tasks/{task_id}/release", dependencies=[Depends(require_write)])
+    async def api_task_release(task_id: str, agent: str, reason: str):
+        if not await wq.submit(store.release_task, task_id, agent, reason):
+            raise HTTPException(status_code=409, detail="This task is not held by that agent")
+        from . import task_notes
+        task_notes.add(db_path, task_id, f"**Given back.** {reason}", agent, "question")
+        bus.publish("task_update", {"id": task_id, "status": "todo"})
+        return await wq.run_read(store.get_task, task_id)
+
+    # ── The person on the loop: one inbox, the later shelf, and the grooming queue (see task_inbox.py).
+
+    @app.get("/api/events", dependencies=[Depends(require_read)])
+    async def api_events(card: str | None = None, kind: str | None = None, since: int = 0, limit: int = 500):
+        """The ledger: every state change, in order (task_events.py). card may be a short id; since is an event id."""
+        from . import task_events, task_ops
+        if card:
+            conn = sqlite3.connect(db_path, timeout=5)
+            try:
+                full = task_ops.resolve_id(conn, card)
+            except task_ops.Ambiguous as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+            finally:
+                conn.close()
+            if full is None:
+                raise HTTPException(status_code=404, detail="Task not found")
+            card = full
+        if not 1 <= limit <= 10_000:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 10000")
+        return {"events": await wq.run_read(task_events.list_, db_path, card, kind, since, limit)}
+
+    @app.get("/api/ladder", dependencies=[Depends(require_read)])
+    async def api_ladder(project: str | None = None):
+        """The trust ladder: the level each kind of work has earned from the ledger (task_trust.py). A person merges at every level."""
+        from . import task_trust
+        return await wq.run_read(task_trust.ladder, db_path, project)
+
+    @app.post("/api/events", dependencies=[Depends(require_write)])
+    async def api_event_post(body: dict):
+        """A line from a tool: {kind: 'source.action', card?, actor, data}."""
+        from . import task_events
+        try:
+            return await wq.submit(task_events.post, db_path, str(body.get("kind") or ""), body.get("card"), str(body.get("actor") or "tool"),
+                                   body.get("data") if isinstance(body.get("data"), dict) else {})
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/inbox", dependencies=[Depends(require_read)])
+    async def api_inbox(project: str | None = None):
+        from . import task_inbox
+        return await wq.run_read(task_inbox.inbox, db_path, project)
+
+    @app.get("/api/groom", dependencies=[Depends(require_read)])
+    async def api_groom(project: str | None = None, limit: int = 50):
+        from . import task_inbox
+        if not 1 <= limit <= 500:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
+        return {"queue": await wq.run_read(task_inbox.groom_queue, db_path, project, None, limit), "lenses": task_inbox.LENSES}
+
+    @app.get("/api/tasks/{task_id}/context", dependencies=[Depends(require_read)])
+    async def api_task_context(task_id: str, budget: int = 16000):
+        """The context pack: what an agent should read before it starts this card, inside a character budget (task_context.py)."""
+        from . import task_context
+        if not 1000 <= budget <= 200_000:
+            raise HTTPException(status_code=422, detail="budget must be between 1000 and 200000 characters")
+        got = await wq.run_read(task_context.pack, db_path, task_id, budget)
+        if got is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return got
+
+    @app.get("/api/nightshift", dependencies=[Depends(require_read)])
+    async def api_nightshift(nights: int = 14):
+        """The night shift's latest summary.json and the last nights' statuses (the folder is TR_NIGHTSHIFT_DIR; see docs/NIGHT-SHIFT.md)."""
+        from . import nightshift_state
+        return await wq.run_read(nightshift_state.read_state, None, max(1, min(nights, 60)))
+
+    @app.get("/api/insights", dependencies=[Depends(require_read)])
+    async def api_insights(project: str | None = None, days: int = 14):
+        """How work flows, from the timeline: decision wait, lead and cycle time, give-backs, per agent (task_insights.py)."""
+        import time as _t
+
+        from . import task_insights
+        if not 1 <= days <= 365:
+            raise HTTPException(status_code=422, detail="days must be between 1 and 365")
+        return await wq.run_read(task_insights.insights, db_path, project, _t.time() - days * 86400)
+
+    @app.get("/api/prs", dependencies=[Depends(require_read)])
+    async def api_prs(project: str | None = None):
+        """The merge queue: every open pull request linked from a card, in the order to merge (stacks in order)."""
+        from . import task_prs
+        cards = await wq.run_read(store.list_tasks, None, 10_000, project)
+        return {"queue": task_prs.queue([c for c in cards if c.get("status") != "rejected"])}
+
+    @app.post("/api/shelf", dependencies=[Depends(require_write)])
+    async def api_shelf(days: int = 30, project: str | None = None, apply: bool = False, by: str = "groom"):
+        """Which open cards nobody touched for ``days``; with apply=true they move to the later shelf (reversible)."""
+        from . import task_inbox
+        try:
+            moved = await wq.submit(task_inbox.shelve, db_path, days, project, apply, None, by)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        if apply and moved:
+            bus.publish("task_update", {"shelved": len(moved)})
+        return {"applied": apply, "count": len(moved), "cards": moved}
+
+    @app.post("/api/tasks/{task_id}/unshelve", dependencies=[Depends(require_write)])
+    async def api_unshelve(task_id: str, by: str = "the host"):
+        from . import task_inbox
+        if not await wq.submit(task_inbox.unshelve, db_path, task_id, by):
+            raise HTTPException(status_code=404, detail="Task not found")
+        bus.publish("task_update", {"id": task_id})
+        return await wq.run_read(store.get_task, task_id)
+
+    # ── Decisions: answered by picking one of the card's options, or by saying what instead (see task_decisions.py).
+
+    @app.post("/api/tasks/{task_id}/decide", dependencies=[Depends(require_write)])
+    async def api_task_decide(task_id: str, body: dict):
+        from . import task_decisions
+        try:
+            decision = task_decisions.decide(db_path, task_id, body.get("choice", ""), body.get("text", ""), body.get("by", "the host"))
+        except task_decisions.DecisionError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "no such task" else 422, detail=str(exc))
+        bus.publish("task_update", {"id": task_id, "status": "done"})
+        return {"decision": decision, "task": await wq.run_read(store.get_task, task_id)}
+
+    # ── The shared clock, and named timers for loops ("work for 50 minutes"): see task_clock.py.
+
+    @app.get("/api/clock")
+    async def api_clock():
+        from . import task_clock
+        return {**task_clock.now(), "timers": task_clock.running(db_path)}
+
+    @app.post("/api/timers/{name}", dependencies=[Depends(require_write)])
+    async def api_timer_start(name: str, minutes: float, owner: str = "", note: str = ""):
+        from . import task_clock
+        try:
+            return task_clock.start(db_path, name, minutes, owner, note)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/timers/{name}", dependencies=[Depends(require_read)])
+    async def api_timer_get(name: str):
+        from . import task_clock
+        timer = task_clock.get(db_path, name)
+        if timer is None:
+            raise HTTPException(status_code=404, detail="No such timer")
+        return timer
+
+    @app.get("/api/timers/{name}/report", dependencies=[Depends(require_read)])
+    async def api_timer_report(name: str, project: str | None = None, fmt: str = "json"):
+        """What the loop that ran under this timer did: done, given back, decisions raised and answered, cards discovered, cards still held."""
+        import sqlite3 as _sq
+
+        from . import task_report
+
+        def _build():
+            conn = _sq.connect(db_path, timeout=5)
+            try:
+                return task_report.for_timer(conn, db_path, name, project)
+            finally:
+                conn.close()
+        rep = await wq.run_read(_build)
+        if rep is None:
+            raise HTTPException(status_code=404, detail="No such timer")
+        if fmt == "markdown":
+            return {"markdown": task_report.markdown(rep, f"Loop report: {name}"), **rep}
+        return rep
+
+    @app.post("/api/timers/{name}/report", dependencies=[Depends(require_write)])
+    async def api_timer_report_post(name: str, card: str, project: str | None = None, author: str = "hive"):
+        """Write the loop's report as a handover comment on a card (usually the sprint's map card)."""
+        import sqlite3 as _sq
+
+        from . import task_notes, task_report
+
+        def _build():
+            conn = _sq.connect(db_path, timeout=5)
+            try:
+                return task_report.for_timer(conn, db_path, name, project)
+            finally:
+                conn.close()
+        rep = await wq.run_read(_build)
+        if rep is None:
+            raise HTTPException(status_code=404, detail="No such timer")
+        try:
+            c = task_notes.add(db_path, card, task_report.markdown(rep, f"Loop report: {name}"), author, "handover")
+        except task_notes.CommentError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "no such task" else 422, detail=str(exc))
+        return {"comment": c["id"], **rep}
+
+    @app.delete("/api/timers/{name}", dependencies=[Depends(require_write)])
+    async def api_timer_stop(name: str):
+        from . import task_clock
+        return {"stopped": task_clock.stop(db_path, name)}
+
+    @app.post("/api/bulk-store", dependencies=[Depends(require_write)])
+    async def api_bulk_store(items: list[BulkStoreItem]):
+        """Store multiple memories in a single request."""
+        if not items:
+            return {"ids": [], "count": 0}
+        ids = []
+        for item in items:
+            mem_id = await wq.submit(
+                store.store, item.text,
+                metadata=item.metadata,
+                tier=item.tier,
+            )
+            ids.append(mem_id)
+        bus.publish("bulk_store", {"count": len(ids)})
+        return {"ids": ids, "count": len(ids)}
+
+    @app.post("/api/sync", dependencies=[Depends(require_write)])
+    async def api_sync(body: SyncRequest):
+        """
+        Receive a file update from a thin-client live_sync daemon.
+
+        The server chunks, embeds, and stores the file content — the client
+        sends only a raw file payload, no local SQLite required.
+        """
+        path_obj = Path(body.path)
+
+        # Deletion
+        if body.content is None:
+            deleted = await wq.submit(_delete_by_source_path, store, str(body.path))
+            bus.publish("sync_delete", {"path": body.path, "chunks_removed": deleted})
+            return {"path": body.path, "action": "deleted", "chunks_removed": deleted}
+
+        # Write file to temp location, chunk it, then remove temp file
+        import hashlib
+        import tempfile
+        content_bytes = body.content.encode("utf-8", errors="replace")
+        content_hash  = hashlib.md5(content_bytes).hexdigest()
+
+        with tempfile.NamedTemporaryFile(
+            suffix=path_obj.suffix, delete=False, mode="w", encoding="utf-8"
+        ) as tf:
+            tf.write(body.content)
+            tmp_path = Path(tf.name)
+
+        try:
+            chunks   = chunk_file(tmp_path, strategy=body.strategy)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+        if not chunks:
+            return {"path": body.path, "action": "skipped", "chunks_added": 0}
+
+        # Remove stale chunks for this path (via write queue so it's serialised)
+        await wq.submit(_delete_by_source_path, store, str(body.path))
+
+        # Store new chunks
+        stored = 0
+        client_tag = f" [{body.client_id}]" if body.client_id else ""
+        for chunk in chunks:
+            ctx  = _auto_context(chunk, path_obj)
+            meta = {
+                "source_path":   str(body.path),
+                "source_hash":   content_hash,
+                "auto_context":  ctx,
+                "client_id":     body.client_id or "",
+                "__live_sync__": True,
+            }
+            await wq.submit(store.store, chunk, metadata=meta, tier=body.tier)
+            stored += 1
+
+        bus.publish("sync_update", {
+            "path":         body.path,
+            "chunks_added": stored,
+            "client_id":    body.client_id,
+        })
+        log.info("sync%s %s → %d chunks", client_tag, body.path, stored)
+        return {"path": body.path, "action": "updated", "chunks_added": stored}
+
+    @app.get("/api/stream")
+    async def api_stream(
+        request: Request,
+        _auth: str = Depends(require_read),
+    ):
+        """Server-Sent Events stream — clients receive live memory updates."""
+        q = bus.subscribe_queue()
+
+        async def generator():
+            yield 'data: {"event":"connected"}\n\n'
+            try:
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        msg = await asyncio.wait_for(q.get(), timeout=15.0)
+                        yield f"data: {msg}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"  # keep connection alive through proxies
+            finally:
+                bus.unsubscribe_queue(q)
+
+        return StreamingResponse(
+            generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control":     "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    # ── MCP over SSE ──────────────────────────────────────────────────────────
+    # Implements the MCP HTTP+SSE transport so VS Code / Cursor / Claude Desktop
+    # can point directly at this server instead of running a local stdio process.
+
+    # In-flight MCP sessions: session_id → asyncio.Queue of JSON-RPC responses
+    _mcp_sessions: dict[str, asyncio.Queue] = {}
+    app.state.mcp_sessions = _mcp_sessions  # open MCP sessions by id; a test registers one without holding an SSE stream open
+
+    @app.get("/mcp/sse")
+    async def mcp_sse(request: Request, _auth: str = Depends(require_read)):
+        """
+        MCP SSE transport endpoint.
+
+        Clients connect here (GET) and receive a `endpoint` event that tells
+        them where to POST JSON-RPC messages.  Subsequent tool call results
+        are pushed back over this SSE connection.
+        """
+        session_id = str(uuid.uuid4())
+        q: asyncio.Queue = asyncio.Queue(maxsize=512)
+        _mcp_sessions[session_id] = q
+
+        async def _stream():
+            # First event: tell the client where to POST messages
+            endpoint_url = f"/mcp/messages?session_id={session_id}"
+            yield f"event: endpoint\ndata: {json.dumps({'uri': endpoint_url})}\n\n"
+            try:
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        msg = await asyncio.wait_for(q.get(), timeout=15.0)
+                        yield f"data: {msg}\n\n"
+                    except asyncio.TimeoutError:
+                        # heartbeat
+                        yield ": ping\n\n"
+            finally:
+                _mcp_sessions.pop(session_id, None)
+
+        return StreamingResponse(
+            _stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/mcp/messages")
+    async def mcp_messages(
+        request: Request,
+        session_id: str,
+        _auth: str = Depends(require_read),
+    ):
+        """Receive a JSON-RPC request from an MCP client and process it.
+
+        The connection needs a read token; a tool that changes memory needs the tier the REST route for the same act needs (write),
+        so a read-only token can search and recall over MCP and can no longer remember or delete."""
+        q = _mcp_sessions.get(session_id)
+        if q is None:
+            raise HTTPException(status_code=404, detail="Unknown MCP session")
+
+        body = await request.json()
+        method = body.get("method", "")
+        params = body.get("params", {})
+        req_id = body.get("id")
+        if method == "tools/call":
+            needed = _MCP_TOOL_TIER.get(str(params.get("name", "")), _TokenTier.WRITE)  # an unlisted tool is not trusted with less than write
+            if _TIER_RANK.get(_auth, 0) < _TIER_RANK[needed]:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                    detail=f"Token tier '{_auth}' insufficient for tool '{params.get('name', '')}': need '{needed}'")
+
+        result = await _dispatch_mcp(method, params, store, wq)
+        response = {"jsonrpc": "2.0", "id": req_id, "result": result}
+        await q.put(json.dumps(response))
+        return JSONResponse({"status": "queued"})
+
+    # ── Mount Memory Explorer dashboard at root ───────────────────────────────
+    # The explorer Starlette app provides:
+    #   /          → 3D force-graph dashboard (memory_explorer.html)
+    #   /api/graph  → graph JSON for the visualisation
+    #   /api/query  → RFT period query
+    #   /api/events → SSE live-update stream
+    #   /tasks      → task backlog CRUD
+    #   /dream-*    → dream/REM reports
+    # FastAPI's own routes (/health, /api/store, /api/search, /api/stream,
+    # /mcp/*, /docs) are matched first, so there are no conflicts.
+    try:
+        import sys as _sys
+        # a checkout's tools/, else the copy a wheel ships inside the package
+        _here = Path(__file__).parent
+        _tools_dir = str(next((d for d in (_here.parent.parent / "tools", _here / "_explorer") if (d / "memory_explorer.py").exists()),
+                              _here.parent.parent / "tools"))
+        if _tools_dir not in _sys.path:
+            _sys.path.insert(0, _tools_dir)
+        import memory_explorer as _me
+        # The dashboard and the board write cards and memories, so when the Hive has tokens the dashboard needs one too: the
+        # shared read-write token, or the admin one. (A read-only token can use the API's read routes and nothing here.)
+        _writer = next((t for t, tier in _tokens.items() if tier in (_TokenTier.WRITE, _TokenTier.ADMIN)), "")
+        _explorer_app = _me.make_app(db_path, _writer if _auth_enabled else None)
+        app.mount("/", _explorer_app, name="explorer")
+        log.info("Memory Explorer dashboard mounted at /")
+    except Exception as _exc:
+        log.warning("Memory Explorer could not be mounted: %s", _exc)
+
+    return app
+
+
+async def _dispatch_mcp(
+    method: str,
+    params: dict[str, Any],
+    store,
+    wq: _WriteQueue,
+) -> Any:
+    """Route an MCP JSON-RPC method to the appropriate store operation."""
+
+    if method == "tools/list":
+        return {
+            "tools": [
+                {
+                    "name": "remember",
+                    "description": "Store a memory in the hive mind.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "text":       {"type": "string"},
+                            "tier":       {"type": "string", "enum": ["working","episodic","semantic"]},
+                            "importance": {"type": "number"},
+                        },
+                        "required": ["text"],
+                    },
+                },
+                {
+                    "name": "search",
+                    "description": "Search the hive mind for relevant memories.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string"},
+                            "k":     {"type": "integer", "default": 10},
+                        },
+                        "required": ["query"],
+                    },
+                },
+                {
+                    "name": "get_context",
+                    "description": "Get formatted context string for prompt injection.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "task":      {"type": "string"},
+                            "max_chars": {"type": "integer", "default": 2000},
+                        },
+                        "required": ["task"],
+                    },
+                },
+                {
+                    "name": "stats",
+                    "description": "Get hive mind memory statistics.",
+                    "inputSchema": {"type": "object", "properties": {}},
+                },
+                {
+                    "name": "get_recent",
+                    "description": "List the most recently stored memories.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "k":    {"type": "integer", "default": 10},
+                            "tier": {"type": "string", "enum": ["working", "episodic", "semantic"]},
+                        },
+                    },
+                },
+                {
+                    "name": "delete",
+                    "description": "Delete a specific memory by ID.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "memory_id": {"type": "string"},
+                        },
+                        "required": ["memory_id"],
+                    },
+                },
+                {
+                    "name": "spectral_stats",
+                    "description": (
+                        "Return the Ramanujan period distribution across stored memories. "
+                        "Shows which Ramanujan periods dominate the corpus, entropy of "
+                        "the distribution, and a per-tier breakdown. Used to test whether "
+                        "semantic domains cluster in Ramanujan period space (DUST H1)."
+                    ),
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "tier":  {"type": "string", "enum": ["working", "episodic", "semantic"]},
+                            "top_n": {"type": "integer", "default": 20},
+                        },
+                    },
+                },
+                {
+                    "name": "get_project_context",
+                    "description": (
+                        "Return the project's Vision Statement, Architecture diagram, and Roadmap "
+                        "in a single formatted block ready for prompt injection. "
+                        "Call this at the start of any session to orient yourself in the project. "
+                        "Returns a markdown string with ## Vision, ## Architecture (Mermaid), "
+                        "and ## Roadmap sections. Empty sections are marked '(not set)'."
+                    ),
+                    "inputSchema": {"type": "object", "properties": {}},
+                },
+            ]
+        }
+
+    if method == "tools/call":
+        tool_name = params.get("name", "")
+        args      = params.get("arguments", {})
+
+        if tool_name == "remember":
+            # Use store() directly so the tier param is respected
+            tier   = args.get("tier", "episodic")
+            mem_id = await wq.submit(
+                store.store, args["text"],
+                metadata={"importance": float(args.get("importance", 0.5))},
+                tier=tier,
+            )
+            return {"content": [{"type": "text", "text": f"Stored memory: {mem_id}"}]}
+
+        if tool_name == "search":
+            results = await wq.run_read(
+                store.search, args["query"],
+                k=int(args.get("k", 10)),
+                tier=args.get("tier"),
+            )
+            texts = [
+                {"id": r["id"], "text": r["text"], "score": r.get("score", 0)}
+                for r in results
+            ]
+            return {"content": [{"type": "text", "text": json.dumps(texts, indent=2)}]}
+
+        if tool_name == "get_context":
+            ctx = await wq.run_read(
+                store.get_context,
+                args["task"],
+                int(args.get("max_chars", 2000)),
+            )
+            return {"content": [{"type": "text", "text": ctx}]}
+
+        if tool_name == "stats":
+            s = await wq.run_read(store.stats)
+            return {"content": [{"type": "text", "text": json.dumps(s, indent=2)}]}
+
+        if tool_name == "get_recent":
+            results = await wq.run_read(
+                store.recent,
+                k=int(args.get("k", 10)),
+                tier=args.get("tier"),
+            )
+            items = [
+                {"id": r["id"], "text": r["text"][:200], "tier": r.get("tier")}
+                for r in results
+            ]
+            return {"content": [{"type": "text", "text": json.dumps(items, indent=2)}]}
+
+        if tool_name == "delete":
+            ok = await wq.submit(store.delete, args["memory_id"])
+            if not ok:
+                return {"content": [{"type": "text", "text": f"Memory not found: {args['memory_id']}"}]}
+            return {"content": [{"type": "text", "text": f"Deleted: {args['memory_id']}"}]}
+
+        if tool_name == "spectral_stats":
+            ss = await wq.run_read(
+                store.spectral_stats,
+                tier=args.get("tier"),
+                top_n=int(args.get("top_n", 20)),
+            )
+            return {"content": [{"type": "text", "text": json.dumps(ss, indent=2)}]}
+
+        if tool_name == "get_project_context":
+            import json as _json
+
+            def _fetch_tag(tag):
+                rows = store._conn.execute(
+                    "SELECT text, created_at FROM memories "
+                    "WHERE json_extract(metadata_json,'$.__tag__')=? "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    (tag,),
+                ).fetchall()
+                return rows[0][0] if rows else None
+
+            def _load_project():
+                v = _fetch_tag("__vision__")
+                a = _fetch_tag("__architecture__")
+                r = _fetch_tag("__roadmap__")
+                i = _fetch_tag("__latent_intent__")
+                vision  = v.replace("__vision__ ", "", 1).strip()       if v else "(not set)"
+                arch    = (a.replace("__architecture__ ", "", 1)
+                            .strip()
+                            .removeprefix("```mermaid").removesuffix("```").strip()) if a else "(not set)"
+                roadmap = r.replace("__roadmap__ ", "", 1).strip()      if r else "(not set)"
+                intent  = i.strip()                                      if i else "(not set — run `total-recall intent update`)"
+                arch_block = f"```mermaid\n{arch}\n```" if a else "(not set)"
+                return (
+                    f"## Vision Statement\n\n{vision}\n\n"
+                    f"## Architecture\n\n{arch_block}\n\n"
+                    f"## Roadmap\n\n{roadmap}\n\n"
+                    f"## Latent Intent (behavioral fingerprint)\n\n{intent}\n\n"
+                    f"## MCP Retrieval\n"
+                    f"- All: `get_project_context()`\n"
+                    f"- Individual: `search_memories(tier=\"semantic\", query=\"__vision__\")`\n"
+                    f"- Intent update: `total-recall intent update --ollama <model>`\n"
+                )
+
+            ctx = await wq.run_read(_load_project)
+            return {"content": [{"type": "text", "text": ctx}]}
+
+        raise ValueError(f"Unknown tool: {tool_name}")
+
+    if method == "initialize":
+        return {
+            "protocolVersion": "2024-11-05",
+            "capabilities":    {"tools": {}},
+            "serverInfo":      {"name": "total-recall-hive", "version": "1.0.0"},
+        }
+
+    if method == "ping":
+        return {}
+
+    raise ValueError(f"Unsupported method: {method}")
+
+
+# ── Server entrypoint ─────────────────────────────────────────────────────────
+
+def serve(
+    db_path:    str,
+    host:       str  = "0.0.0.0",
+    port:       int  = 8000,
+    secret:     str  = "",
+    workers:    int  = 1,
+    log_level:  str  = "info",
+    no_browser: bool = False,
+) -> None:
+    """Start the Hive Mind server (blocking)."""
+    import uvicorn
+
+    # Resolve and validate the DB path
+    db_abs = str(Path(db_path).expanduser().resolve())
+    if not os.path.exists(db_abs):
+        # Auto-create if parent dir exists
+        parent = Path(db_abs).parent
+        if not parent.exists():
+            raise FileNotFoundError(f"Database directory not found: {parent}")
+
+    app = make_hive_app(db_abs, secret=secret)
+
+    tty  = __import__("sys").stdout.isatty()
+    R    = "\033[0m"  if tty else ""
+    B    = "\033[1m"  if tty else ""
+    C    = "\033[36m" if tty else ""
+    G    = "\033[32m" if tty else ""
+    Y    = "\033[33m" if tty else ""
+    D    = "\033[90m" if tty else ""
+    M    = "\033[95m" if tty else ""
+    sep  = f"  {D}{'─' * 58}{R}"
+
+    auth_status = (
+        f"{G}enabled{R}  {D}(HIVE_SECRET / HIVE_READ_TOKEN / HIVE_ADMIN_TOKEN){R}"
+        if secret or os.environ.get("HIVE_SECRET")
+        else f"{Y}disabled{R}  {D}— set HIVE_SECRET to enable{R}"
+    )
+
+    url  = f"http://{host}:{port}"
+    link = f"\033]8;;{url}\033\\{url}\033]8;;\033\\" if tty else url
+
+    print(f"\n  {C}{B}◈  T O T A L   R E C A L L  ·  H I V E   M I N D{R}")
+    print(sep)
+    print(f"  {G}▸{R}  {D}DATABASE   {R}  {B}{db_abs}{R}")
+    print(f"  {G}▸{R}  {D}LISTEN     {R}  {B}{link}{R}")
+    print(f"  {M}▸{R}  {D}DASHBOARD  {R}  {B}{link}/{R}  {D}← open this{R}")
+    print(f"  {G}▸{R}  {D}API DOCS   {R}  {B}{link}/docs{R}")
+    print(f"  {G}▸{R}  {D}MCP SSE    {R}  {B}{link}/mcp/sse{R}")
+    print(f"  {G}▸{R}  {D}AUTH       {R}  {auth_status}")
+    print(sep)
+    print(f"  {D}Connect thin clients:{R}")
+    print(f"  {D}  total-recall live-sync ./src --hive-url {url}{R}")
+    print(f"  {D}MCP config for VS Code / Cursor:{R}")
+    print(f'  {D}  {{ "url": "{url}/mcp/sse" }}{R}')
+    print(sep)
+    print(f"  {D}Stop → Ctrl-C{R}\n")
+
+    if tty and not no_browser:
+        import threading
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open_new_tab(f"{url}/")).start()
+
+    uvicorn.run(app, host=host, port=port, log_level=log_level, workers=workers)

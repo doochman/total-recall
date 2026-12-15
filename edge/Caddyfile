@@ -1,0 +1,59 @@
+# The front door: one hostname per app, each to one container on a private network. Anything else is a 404.
+# A static list on purpose: no Docker socket (a router that can talk to the Docker API can start containers as root), and a change is a reviewed edit.
+# HOST_A / HOST_B are plain "http://a.test" in the rehearsal and "a.example.com" in production (a bare name makes Caddy fetch a certificate itself).
+{
+	admin off
+}
+
+# When this computer is off or an app is down, visitors see a page and a Retry-After, not a browser error.
+(maintenance) {
+	handle_errors {
+		@down expression {http.error.status_code} in [502, 503, 504]
+		handle @down {
+			header Content-Type "text/html; charset=utf-8"
+			header Retry-After 120
+			respond <<HTML
+				<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+				<title>Back soon</title>
+				<body style="font:18px system-ui;max-width:32rem;margin:20vh auto;padding:0 1rem;color:#222">
+				<h1>We'll be right back</h1><p>This service is briefly unavailable. Please try again in a couple of minutes.</p></body>
+				HTML 503
+		}
+	}
+}
+
+(hardening) {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	request_body {
+		max_size 10MB
+	}
+}
+
+{$HOST_A:http://a.test} {
+	import hardening
+	import maintenance
+	reverse_proxy app-a:80 {
+		health_uri /
+		health_interval 10s
+		fail_duration 10s
+	}
+}
+
+{$HOST_B:http://b.test} {
+	import hardening
+	import maintenance
+	reverse_proxy app-b:80 {
+		health_uri /
+		health_interval 10s
+		fail_duration 10s
+	}
+}
+
+# What is not named above: the board, the loop page, the Hive, the vision site and every guess at a hostname all end here.
+:80 {
+	respond "no such site" 404
+}

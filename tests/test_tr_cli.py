@@ -1,0 +1,680 @@
+"""scripts/tr end to end: every command run in-process against a real Hive (uvicorn on a free port), checked on the Hive afterwards.
+
+The Hive is make_hive_app on a temporary database; tr reaches it over HTTP exactly as it does from a shell. HOME, the work folder,
+the repos file and the trust file all point into tmp_path, so nothing here reads or writes the real home directory.
+"""
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import socket
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+TR = str(Path(__file__).resolve().parent.parent / "scripts" / "tr")
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def hive(tmp_path_factory):
+    uvicorn = pytest.importorskip("uvicorn")
+    from total_recall.hive_server import make_hive_app
+
+    for k in ("HIVE_SECRET", "HIVE_READ_TOKEN", "HIVE_ADMIN_TOKEN"):
+        os.environ.pop(k, None)
+    db = tmp_path_factory.mktemp("hive") / "hive.db"
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(make_hive_app(str(db)), host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.05)
+    assert server.started, "the Hive did not start"
+    yield {"url": f"http://127.0.0.1:{port}", "db": str(db)}
+    server.should_exit = True
+    thread.join(timeout=10)
+
+
+class Env:
+    """The loaded tr module, a runner for its main(), and a small client for checking the Hive."""
+
+    def __init__(self, tr, url, db, tmp, project):
+        self.tr, self.url, self.db, self.tmp, self.p = tr, url, db, tmp, project
+
+    def run(self, *argv, stdin=None):
+        """Run `tr *argv` in-process: (exit code, stdout, the exit message or '')."""
+        out = io.StringIO()
+        old = sys.argv, sys.stdout
+        sys.argv, sys.stdout = ["tr", *argv], out
+        code, msg = 0, ""
+        try:
+            self.tr.main()
+        except SystemExit as e:
+            code, msg = (e.code, "") if isinstance(e.code, int) or e.code is None else (1, str(e.code))
+            code = code or 0
+        finally:
+            sys.argv, sys.stdout = old
+        return code, out.getvalue(), msg
+
+    def api(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url + path, data=data, method=method, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+
+    def card(self, title, project=None, **kw):
+        body = {"title": title, "project": project or self.p, "description": kw.pop("description", "**Accept.** it works."),
+                "priority": kw.pop("priority", 100), "metadata": kw}
+        return self.api("POST", "/api/tasks", body)["id"]
+
+    def get(self, tid):
+        return self.api("GET", f"/api/tasks/{tid}")
+
+    def comments(self, tid):
+        return self.api("GET", f"/api/tasks/{tid}/comments")["results"]
+
+
+_n = [0]
+
+
+@pytest.fixture()
+def env(hive, tmp_path, monkeypatch):
+    for k in list(os.environ):
+        if k.startswith("TR_REPO_"):
+            monkeypatch.delenv(k)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("HIVE", hive["url"])
+    monkeypatch.setenv("TR_AGENT", "tester")
+    monkeypatch.setenv("TR_WORK", str(tmp_path / "work"))
+    monkeypatch.setenv("TR_REPOS_FILE", str(tmp_path / "repos.json"))
+    monkeypatch.setenv("TR_TRUST_FILE", str(tmp_path / "trust" / "trusted-checks"))
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t")):
+        monkeypatch.setenv(k, v)
+    loader = importlib.machinery.SourceFileLoader("tr_cli_under_test", TR)
+    tr = importlib.util.module_from_spec(importlib.util.spec_from_loader("tr_cli_under_test", loader))
+    loader.exec_module(tr)
+    _n[0] += 1
+    return Env(tr, hive["url"], hive["db"], tmp_path, f"proj{_n[0]}")
+
+
+def sh(*args):
+    subprocess.run(args, check=True, capture_output=True)
+
+
+@pytest.fixture()
+def repo(env, monkeypatch):
+    origin, checkout = env.tmp / "origin.git", env.tmp / "repo"
+    sh("git", "init", "-q", "--bare", "-b", "main", str(origin))
+    sh("git", "clone", "-q", str(origin), str(checkout))
+    (checkout / "README.md").write_text("hello\n")
+    sh("git", "-C", str(checkout), "add", ".")
+    sh("git", "-C", str(checkout), "commit", "-qm", "first")
+    sh("git", "-C", str(checkout), "push", "-q", "origin", "HEAD:main")
+    (env.tmp / "repos.json").write_text(json.dumps({env.p: {"path": str(checkout), "base": "origin/main"}}))
+    return checkout
+
+
+# ── help, unknown commands, a Hive that is down ────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("argv", [[], ["help"], ["-h"], ["--help"], ["no-such-command"]])
+def test_help_and_unknown_commands_print_the_usage(env, argv):
+    code, _, msg = env.run(*argv)
+    assert code == 1 and "tr next <project>" in msg and "tr timer <name>" in msg
+
+
+@pytest.mark.parametrize("argv", [["next", "p"], ["show", "abcdef12"], ["list"], ["inbox"], ["note", "abcdef12", "x"], ["timer", "t"]])
+def test_a_hive_that_is_down_gives_a_clear_message(env, argv):
+    env.tr.H = f"http://127.0.0.1:{_free_port()}"
+    code, out, msg = env.run(*argv)
+    assert code == 1 and "is not answering" in msg and "Nothing was changed" in msg and out == ""
+
+
+def test_the_script_turns_missing_arguments_into_the_usage_not_a_traceback(env):
+    for argv, want in ((["next"], "tr next <project>"), (["show"], "tr show <id>")):
+        r = subprocess.run([sys.executable, TR, *argv], capture_output=True, text=True, env={**os.environ, "HIVE": env.url})
+        assert r.returncode == 1 and want in r.stderr and "Traceback" not in r.stderr
+    r = subprocess.run([sys.executable, TR, "inbox"], capture_output=True, text=True, env={**os.environ, "HIVE": f"http://127.0.0.1:{_free_port()}"})
+    assert r.returncode == 1 and "is not answering" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_usage_for_a_command_and_the_fallback(env):
+    assert env.tr.usage_for("opinion").startswith("usage:\n") and "tr opinion <id> <lens> <text>" in env.tr.usage_for("opinion")
+    assert env.tr.usage_for("zzz") == env.tr.__doc__
+
+
+def test_opts_reads_flags_and_booleans(env):
+    flags, rest = env.tr.opts(["a", "--agent", "x", "--open", "b", "--budget", "--apply"])
+    assert flags == {"agent": "x", "open": True, "budget": True, "apply": True} and rest == ["a", "b"]
+
+
+# ── claiming and working a card ────────────────────────────────────────────────────────────────────────────────
+
+
+def test_next_claims_the_card_and_shows_it(env):
+    t = env.card("Export the ledger", priority=10, sprint="S1", model_tier="local", model_why="a small edit", accept_cmd="true", size="S")
+    code, out, _ = env.run("next", env.p, "--agent", "bot", "--tier", "local")
+    assert code == 0 and "# Export the ledger" in out and "model: local: a small edit" in out
+    card = env.get(t)
+    assert card["status"] == "in-progress" and card["metadata"]["claimed_by"] == "bot"
+    code, _, msg = env.run("next", env.p)
+    assert code == 1 and "nothing workable" in msg
+
+
+def test_next_without_a_project_or_with_a_bad_tier(env):
+    with pytest.raises(IndexError):
+        env.run("next")
+    code, _, msg = env.run("next", env.p, "--tier", "galactic")
+    assert code == 1 and msg.startswith("422 POST /api/tasks/next") and "tier must be one of" in msg
+
+
+def test_note_writes_to_the_timeline_with_a_kind(env):
+    t = env.card("Note me")
+    assert env.run("note", t[:8], "first", "words") == (0, "noted\n", "")
+    assert env.run("note", t[:8], "proof", "--kind", "evidence")[0] == 0
+    got = [(c["kind"], c["body"], c["author"]) for c in env.comments(t) if c["kind"] != "event"]
+    assert ("note", "first words", "tester") in got and ("evidence", "proof", "tester") in got
+
+
+def test_note_on_an_unknown_card(env):
+    code, _, msg = env.run("note", "ffffffff", "hello")
+    assert code == 1 and msg.startswith("404 GET /api/tasks/ffffffff")
+
+
+def test_done_with_evidence_and_with_an_open_blocker(env):
+    t = env.card("Finish me")
+    code, out, _ = env.run("done", t[:8], "tests", "pass")
+    assert code == 0 and out == "done\n" and env.get(t)["status"] == "done"
+    assert any(c["kind"] == "evidence" and c["body"] == "tests pass" for c in env.comments(t))
+    blocker = env.card("Still open")
+    waits = env.card("Waits", blocked_by=[blocker])
+    code, out, _ = env.run("done", waits[:8])
+    assert code == 0 and f"it still waits for {blocker[:8]}" in out and env.get(waits)["status"] == "done"
+
+
+def test_done_on_a_full_unknown_id(env):
+    code, _, msg = env.run("done", "f" * 36)
+    assert code == 1 and msg.startswith("404 PATCH")
+
+
+def test_release_gives_the_card_back_with_the_reason(env):
+    t = env.card("Hand back")
+    env.run("next", env.p, "--agent", "bot")
+    code, out, _ = env.run("release", t[:8], "needs", "a", "decision", "--agent", "bot")
+    assert code == 0 and out == "released\n"
+    card = env.get(t)
+    assert card["status"] == "todo" and not card["metadata"].get("claimed_by")
+    assert any(c["kind"] == "question" and "needs a decision" in c["body"] for c in env.comments(t))
+
+
+def test_release_by_someone_who_does_not_hold_it(env):
+    t = env.card("Held by bot")
+    env.run("next", env.p, "--agent", "bot")
+    code, _, msg = env.run("release", t[:8], "not mine", "--agent", "other")
+    assert code == 1 and msg.startswith("409 POST") and env.get(t)["status"] == "in-progress"
+
+
+# ── reading the backlog ────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_list_and_its_filters(env):
+    a = env.card("Alpha", priority=1, sprint="S1", badge="no-regret", model_tier="local")
+    b = env.card("Bravo", priority=2)
+    c = env.card("Charlie blocked", priority=3, blocked_by=[b])
+    d = env.card("DECIDE the thing", priority=4)
+    e = env.card("Echo done", priority=5)
+    env.api("PATCH", f"/api/tasks/{e}", {"status": "done"})
+    ids = lambda out: {ln.split()[0] for ln in out.splitlines()}  # noqa: E731
+    _, out, _ = env.run("list", env.p)
+    assert ids(out) == {x[:8] for x in (a, b, c, d, e)} and out.splitlines()[0].startswith(a[:8]) and "S1 no-regret" in out
+    assert ids(env.run("list", env.p, "--sprint", "S1")[1]) == {a[:8]}
+    assert ids(env.run("list", env.p, "--badge", "no-regret")[1]) == {a[:8]}
+    assert ids(env.run("list", env.p, "--tier", "local")[1]) == {a[:8]}
+    assert ids(env.run("list", env.p, "--open")[1]) == {x[:8] for x in (a, b, c, d)}
+    assert ids(env.run("list", env.p, "--workable")[1]) == {a[:8], b[:8]}
+    assert {a[:8], b[:8]} <= ids(env.run("list")[1])
+
+
+def test_find_matches_every_word_in_the_title(env):
+    t = env.card("Zebra crossing lights")
+    env.card("Zebra stripes")
+    _, out, _ = env.run("find", "zebra", "LIGHTS")
+    assert out.split()[0] == t[:8] and f"[{env.p}]" in out
+
+
+def test_show_prints_the_whole_card(env, tmp_path):
+    blocker = env.card("The blocker")
+    t = env.card("Show everything", sprint="S2", epic="E", kind="decide", blocked_by=[blocker],
+                 vision=[{"label": "target", "url": "http://v/x.html"}],
+                 options=[{"key": "a", "label": "Option A"}, {"key": "b", "label": "Option B"}], recommended="a")
+    after = env.card("After it", blocked_by=[t])
+    env.api("POST", f"/api/tasks/{t}/comments", {"author": "ann", "kind": "question", "body": "Which one?"})
+    shot = tmp_path / "s.png"
+    shot.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+    env.run("attach", t[:8], str(shot), "the screen")
+    code, out, _ = env.run("show", t[:8])
+    assert code == 0 and out.startswith(f"# Show everything\n{t}  todo  priority 100")
+    assert "sprint=S2" in out and "kind=decide" in out
+    assert f"waits for: {blocker[:8]} The blocker" in out and f"unblocks: {after[:8]} After it" in out
+    assert "vision: target  http://v/x.html" in out and "option a (recommended): Option A" in out and "option b: Option B" in out
+    assert "--- question by ann\nWhich one?" in out and "attached: s.png  the screen" in out
+    env.api("POST", f"/api/tasks/{t}/decide", {"choice": "b", "text": "cheaper", "by": "ann"})
+    assert "DECIDED: Option B  cheaper" in env.run("show", t)[1]
+
+
+def test_show_an_unknown_or_too_short_id(env):
+    code, _, msg = env.run("show", "ffffffff")
+    assert code == 1 and "404" in msg
+    code, _, msg = env.run("show", "ab")
+    assert code == 1 and msg[:3] in ("404", "422")
+
+
+def test_events_lists_the_ledger_of_a_card(env):
+    t = env.card("Ledger me")
+    env.run("next", env.p, "--agent", "bot")
+    env.run("done", t[:8])
+    code, out, _ = env.run("events", t[:8])
+    assert code == 0 and out.strip() and all(len(ln.split()) >= 4 for ln in out.splitlines())
+    code, _, msg = env.run("events", "ffffffff")
+    assert code == 1 and "404" in msg
+
+
+def test_context_prints_the_pack_inside_the_budget(env):
+    t = env.card("Pack me", description="**Accept.** the pack names this line.")
+    code, out, _ = env.run("context", t[:8], "--budget", "4000")
+    assert code == 0 and "the pack names this line" in out
+    code, _, msg = env.run("context")
+    assert code == 1 and "tr context <id>" in msg
+    code, _, msg = env.run("context", t[:8], "--budget", "10")
+    assert code == 1 and "budget must be between" in msg
+
+
+def test_context_with_a_budget_that_is_not_a_number(env):
+    t = env.card("Pack me badly")
+    code, _, msg = env.run("context", t[:8], "--budget", "lots")
+    assert code == 1 and "--budget" in msg
+
+
+def test_schema_prints_json(env):
+    code, out, _ = env.run("schema")
+    assert code == 0 and isinstance(json.loads(out), dict)
+
+
+def test_lint_reports_problems_and_exits_by_errors(env, monkeypatch):
+    env.card("Fine card")
+    env.card("Bad card", blocked_by=["f" * 36])
+    want = env.api("GET", f"/api/lint?project={env.p}")
+    code, out, _ = env.run("lint", env.p)
+    assert f"{want['cards']} cards, {want['with_problems']} with problems: {want['errors']} errors" in out
+    assert code == (1 if want["errors"] else 0) and want["with_problems"] >= 1
+    first = want["problems"][0]
+    assert f"{first['id'][:8]} [{env.p}]" in out and first["problems"][0]["field"] in out
+    monkeypatch.setenv("TR_PROJECTS", "nobody-here")
+    assert env.run("lint") == (0, "0 cards, 0 with problems: 0 errors, 0 warnings\n", "")
+
+
+# ── editing and creating ───────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_set_edits_top_fields_and_metadata(env):
+    t = env.card("Old title", sprint="S1")
+    code, out, _ = env.run("set", t[:8], "title=New title", "priority=7", "sprint=null", 'tags=["a","b"]', "size=M", "note={bad")
+    assert code == 0 and "New title" in out
+    card = env.get(t)
+    assert card["title"] == "New title" and card["priority"] == 7 and card["metadata"]["tags"] == ["a", "b"]
+    assert card["metadata"]["size"] == "M" and card["metadata"]["note"] == "{bad" and not card["metadata"].get("sprint")
+
+
+def test_set_with_a_priority_that_is_not_a_number(env):
+    t = env.card("Priority words")
+    code, _, msg = env.run("set", t[:8], "priority=high")
+    assert code == 1 and "priority" in msg and env.get(t)["priority"] == 100
+
+
+def test_set_an_invalid_status_is_refused(env):
+    t = env.card("Bad status")
+    code, _, msg = env.run("set", t[:8], "status=nonsense")
+    assert code == 1 and msg.startswith("422 PATCH") and env.get(t)["status"] == "todo"
+
+
+def test_new_creates_a_card(env):
+    code, out, _ = env.run("new", env.p, "A brand new card", "sprint=S1", "priority=42", "description=**Accept.** yes")
+    assert code == 0 and "A brand new card" in out
+    card = env.get(out.split()[0])
+    assert card["priority"] == 42 and card["description"] == "**Accept.** yes"
+    assert card["metadata"] == {**card["metadata"], "project": env.p, "sprint": "S1", "created_by": "tester"}
+    code, out, _ = env.run("new", env.p, "Default priority", "--agent", "bot")
+    assert env.get(out.split()[0])["priority"] == 260 and env.get(out.split()[0])["metadata"]["created_by"] == "bot"
+
+
+def test_attach_uploads_the_file(env, tmp_path):
+    t = env.card("Attach here")
+    f = tmp_path / "notes.txt"
+    f.write_text("hello")
+    code, out, _ = env.run("attach", t[:8], str(f), "a", "caption")
+    assert code == 0 and out.startswith("attached notes.txt: ![a caption](/attachments/")
+    got = env.api("GET", f"/api/tasks/{t}/attachments")["results"]
+    assert [(a["name"], a["caption"]) for a in got] == [("notes.txt", "a caption")]
+
+
+def test_attach_a_file_that_does_not_exist(env, tmp_path):
+    t = env.card("Attach nothing")
+    code, _, msg = env.run("attach", t[:8], str(tmp_path / "missing.png"))
+    assert code == 1 and "missing.png" in msg
+    assert env.api("GET", f"/api/tasks/{t}/attachments")["results"] == []
+
+
+# ── the person on the loop ─────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_decisions_lists_waiting_and_decided(env):
+    w = env.card("Pick a colour", kind="decide", options=[{"key": "r", "label": "Red"}, {"key": "g", "label": "Green"}], recommended="g")
+    d = env.card("DECIDE the font")
+    env.card("Not a decision")
+    dd = env.card("Pick a size", kind="decide", options=[{"key": "s", "label": "Small"}, {"key": "l", "label": "Large"}], recommended="s")
+    env.api("POST", f"/api/tasks/{dd}/decide", {"choice": "l", "text": "readable"})
+    _, out, _ = env.run("decisions", env.p)
+    assert f"WAITING  {w[:8]} Pick a colour" in out and "(recommended: g)" in out
+    assert f"WAITING  {d[:8]} DECIDE the font" in out and "(recommended: no options yet)" in out
+    assert f"decided  {dd[:8]} Pick a size" in out and "->  Large  readable" in out and "Not a decision" not in out
+
+
+def test_inbox_shows_what_waits_and_who_works(env):
+    env.card("Pick one", kind="decide", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
+    w = env.card("Being worked", priority=1)
+    env.run("next", env.p, "--agent", "bot")
+    code, out, _ = env.run("inbox", env.p)
+    want = env.api("GET", f"/api/inbox?project={env.p}")
+    assert code == 0 and out.startswith(f"{len(want['items'])} waiting on you") and len(want["items"]) >= 1
+    assert "Pick one" in out and f"WORKING  {w[:8]} Being worked" in out and "bot" in out
+    assert env.run("inbox")[0] == 0
+
+
+def test_groom_lists_the_queue(env):
+    env.card("Needs refining", description="")
+    want = env.api("GET", f"/api/groom?project={env.p}")["queue"]
+    code, out, _ = env.run("groom", env.p)
+    assert code == 0 and len(out.splitlines()) == len(want)
+    assert all(i["id"][:8] in out for i in want)
+    assert env.run("groom")[0] == 0
+
+
+def test_opinion_posts_through_a_lens(env):
+    t = env.card("Opine")
+    assert env.run("opinion", t[:8], "UX", "too", "many", "tabs") == (0, "opinion posted\n", "")
+    assert any(c["kind"] == "opinion" and c["body"] == "Lens: ux\n\ntoo many tabs" for c in env.comments(t))
+    code, _, msg = env.run("opinion", t[:8], "ux")
+    assert code == 1 and "tr opinion <id> <lens> <text>" in msg
+
+
+def _age(env, tid, days):
+    conn = sqlite3.connect(env.db)
+    conn.execute("UPDATE tasks SET updated_at = ? WHERE id = ?", (time.time() - days * 86400, tid))
+    conn.commit()
+    conn.close()
+
+
+def test_shelf_dry_then_apply_and_unshelve(env):
+    old = env.card("Forgotten work")
+    env.card("Fresh work")
+    _age(env, old, 90)
+    code, out, _ = env.run("shelf", env.p, "--days", "30")
+    assert code == 0 and "would move 1 card(s) to the later shelf (add --apply)" in out and old[:8] in out
+    assert not env.get(old)["metadata"].get("shelf")
+    code, out, _ = env.run("shelf", env.p, "--apply")
+    assert "moved 1 card(s)" in out and env.get(old)["metadata"]["shelf"] == "later"
+    assert env.run("unshelve", old[:8]) == (0, "back from the shelf\n", "")
+    assert not env.get(old)["metadata"].get("shelf")
+    code, _, msg = env.run("shelf", env.p, "--days", "0")
+    assert code == 1 and "days must be at least 1" in msg
+
+
+def test_unshelve_an_unknown_card(env):
+    code, _, msg = env.run("unshelve", "ffffffff")
+    assert code == 1 and "404" in msg
+
+
+def test_ladder_prints_levels(env):
+    t = env.card("Climb")
+    env.run("next", env.p, "--agent", "bot")
+    env.run("done", t[:8], "ok")
+    code, out, _ = env.run("ladder", env.p)
+    want = env.api("GET", f"/api/ladder?project={env.p}")
+    assert code == 0 and out.splitlines()[-1].startswith("Levels: ") and len(out.splitlines()) == 2 * len(want["rows"]) + 1
+    assert env.run("ladder")[0] == 0
+
+
+# ── pull requests ──────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_link_and_prs(env):
+    t = env.card("Has a PR")
+    assert env.run("prs", env.p)[1] == "No open pull request is linked to a card.\n"
+    code, out, _ = env.run("link", t[:8], "acme/widgets#12")
+    assert code == 0 and out == f"linked: 1 pull request(s) on {t[:8]}\n"
+    env.run("link", t[:8], "https://github.com/acme/widgets/pull/13")
+    prs = env.get(t)["metadata"]["prs"]
+    assert [(p["repo"], p["number"]) for p in prs] == [("acme/widgets", 12), ("acme/widgets", 13)]
+    code, out, _ = env.run("prs", env.p)
+    assert out.startswith("2 open pull request(s) on cards") and "acme/widgets#12" in out and f"card {t[:8]}" in out
+    code, _, msg = env.run("link", t[:8])
+    assert code == 1 and "tr link <id>" in msg
+
+
+# ── timers and reports ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_timer_start_ask_and_report(env):
+    name = f"loop-{env.p}"
+    code, out, _ = env.run("timer", name, "50")
+    assert code == 0 and out.startswith(f"{name}: 0") and "min left" in out and "EXPIRED" not in out
+    assert env.run("timer", name)[1].startswith(f"{name}: ")
+    t = env.card("Worked in the loop")
+    env.run("next", env.p, "--agent", "tester")
+    env.run("done", t[:8])
+    code, out, _ = env.run("report", name)
+    assert code == 0 and f"Loop report: {name}" in out
+    sprint = env.card("Sprint map")
+    code, out, _ = env.run("report", name, sprint[:8])
+    assert code == 0 and out.startswith("handover written: ") and "done" in out
+    assert any(c["kind"] == "handover" and name in c["body"] for c in env.comments(sprint))
+
+
+def test_timer_that_ran_out_says_stop(env):
+    name = f"short-{env.p}"
+    env.run("timer", name, "0.0001")
+    time.sleep(0.05)
+    assert "EXPIRED, stop" in env.run("timer", name)[1]
+
+
+def test_timer_and_report_failures(env):
+    code, _, msg = env.run("timer", "never-started")
+    assert code == 1 and msg.startswith("404 GET /api/timers/never-started")
+    code, _, msg = env.run("timer", "x", "lots")
+    assert code == 1 and msg.startswith("422 POST")
+    code, _, msg = env.run("report", "never-started")
+    assert code == 1 and "404" in msg
+
+
+def test_timer_names_with_spaces(env):
+    code, out, msg = env.run("timer", "night loop", "30")
+    assert code == 0 and out.startswith("night loop: "), msg
+    assert env.run("timer", "night loop")[1].startswith("night loop: ")
+
+
+# ── trust: a person at a terminal ──────────────────────────────────────────────────────────────────────────────
+
+
+class _Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_trust_list_when_nothing_is_trusted(env):
+    assert env.run("trust", "--list") == (0, "nothing trusted yet\n", "")
+    assert env.run("trust")[1] == "nothing trusted yet\n"
+
+
+def test_trust_refuses_a_card_without_a_check_and_a_pipe(env, monkeypatch):
+    bare = env.card("No check")
+    code, _, msg = env.run("trust", bare[:8])
+    assert code == 1 and "names no check" in msg
+    t = env.card("Has a check", accept_cmd="pytest -q tests/x.py")
+    monkeypatch.setattr(sys, "stdin", io.StringIO("yes\n"))
+    code, out, msg = env.run("trust", t[:8])
+    assert code == 1 and "pytest -q tests/x.py" in out and "trust needs a person" in msg
+    assert not Path(os.environ["TR_TRUST_FILE"]).exists()
+
+
+def test_trust_at_a_terminal(env, monkeypatch):
+    t = env.card("Trust me", accept_cmd="make check")
+    monkeypatch.setattr(sys, "stdin", _Tty())
+    monkeypatch.setattr("builtins.input", lambda prompt="": "no")
+    code, _, msg = env.run("trust", t[:8])
+    assert code == 1 and msg == "Not trusted." and not Path(os.environ["TR_TRUST_FILE"]).exists()
+    monkeypatch.setattr("builtins.input", lambda prompt="": " YES ")
+    code, out, _ = env.run("trust", t[:8])
+    assert code == 0 and out.endswith("trusted\n") and "    make check" in out
+    path = Path(os.environ["TR_TRUST_FILE"])
+    lines = path.read_text().splitlines()
+    assert len(lines) == 1 and lines[0].endswith("  make check") and oct(path.stat().st_mode)[-3:] == "600"
+    assert any(c["author"] == "tr trust" and "make check" in c["body"] for c in env.comments(t))
+    assert "make check" in env.run("trust", "--list")[1]
+
+
+# ── start, where, clean: worktrees ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_start_dry_run_makes_the_tree_and_claims(env, repo):
+    t = env.card("Add the export button", description="**Accept.** the button exports a CSV.")
+    code, out, _ = env.run("start", t[:8], "--dry-run", "--headless", "--model", "sonnet", "--agent", "bot")
+    tree = str(env.tmp / "work" / env.p / f"{t[:8]}-add-the-export-button")
+    assert code == 0 and out.startswith(f"made {tree} on tr/{t[:8]}-add-the-export-button; claimed for bot")
+    assert 'would run: claude -p --model sonnet "<first message' in out
+    card = env.get(t)
+    assert card["status"] == "in-progress" and card["metadata"]["worktree"] == tree and card["branch"] == f"tr/{t[:8]}-add-the-export-button"
+    assert "exports a CSV" in Path(tree, ".tr", "context.md").read_text()
+    assert env.run("where", t[:8]) == (0, tree + "\n", "")
+    code, out, _ = env.run("start", t[:8], "--dry-run")
+    assert out.startswith(f"reusing {tree}") and "would run: claude \"<first" in out
+    assert (repo / ".git" / "info" / "exclude").read_text().count(".tr/") == 1
+
+
+def test_start_opens_claude_in_the_tree(env, repo, monkeypatch):
+    t = env.card("Open claude")
+    seen = {}
+    here = os.getcwd()
+    monkeypatch.setattr(env.tr.os, "chdir", lambda p: seen.setdefault("cwd", p))
+    monkeypatch.setattr(env.tr.os, "execvp", lambda f, args: seen.setdefault("exec", args))
+    try:
+        code, _, _ = env.run("start", t[:8], "--model", "opus")
+    finally:
+        os.chdir(here)
+    assert code == 0 and seen["cwd"] == env.get(t)["metadata"]["worktree"]
+    assert seen["exec"][:3] == ["claude", "--model", "opus"] and seen["exec"][3].startswith(f"You are working card {t[:8]}")
+
+
+def test_start_reuses_an_existing_branch(env, repo):
+    t = env.card("Branch exists")
+    sh("git", "-C", str(repo), "branch", f"tr/{t[:8]}-branch-exists")
+    (repo / ".git" / "info" / "exclude").unlink(missing_ok=True)
+    code, out, _ = env.run("start", t[:8], "--dry-run")
+    assert code == 0 and out.startswith("made ") and env.get(t)["branch"] == f"tr/{t[:8]}-branch-exists"
+    assert (repo / ".git" / "info" / "exclude").read_text().split() == [".tr/"]
+
+
+def test_start_refusals(env, repo):
+    code, _, msg = env.run("start")
+    assert code == 1 and "tr start <id>" in msg
+    d = env.card("Decide it", kind="decide", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
+    code, _, msg = env.run("start", d[:8], "--dry-run")
+    assert code == 1 and "a decision or a person step" in msg and env.get(d)["status"] == "todo"
+    done = env.card("Already done")
+    env.api("PATCH", f"/api/tasks/{done}", {"status": "done"})
+    code, _, msg = env.run("start", done[:8], "--dry-run")
+    assert code == 1 and "is done" in msg
+    other = env.card("Elsewhere", project="nowhere-" + env.p)
+    code, _, msg = env.run("start", other[:8], "--dry-run")
+    assert code == 1 and "No repository is set for project" in msg and env.get(other)["status"] == "todo"
+
+
+def test_repo_lookup_from_the_environment_and_a_plain_path(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("TR_REPO_MY_PROJ", "~/x")
+    assert env.tr.repo_and_base("my-proj") == (os.path.expanduser("~/x"), "origin/main")
+    (tmp_path / "repos.json").write_text(json.dumps({"plain": "/some/where"}))
+    assert env.tr.repo_of("plain") == "/some/where"
+    (tmp_path / "repos.json").write_text("{not json")
+    with pytest.raises(SystemExit):
+        env.tr.repo_of("plain")
+
+
+def test_where_without_a_tree(env):
+    t = env.card("No tree")
+    assert env.run("where", t[:8]) == (0, "no worktree\n", "")
+
+
+def test_clean_removes_done_and_merged_trees_only(env, repo):
+    done, open_ = env.card("Done and merged"), env.card("Still open")
+    env.run("start", done[:8], "--dry-run")
+    env.run("start", open_[:8], "--dry-run")
+    (env.tmp / "work" / env.p / "not-a-card").mkdir()
+    (env.tmp / "work" / env.p / "deadbeef-unknown" / ".tr").mkdir(parents=True)
+    env.run("done", done[:8])
+    tree = env.get(done)["metadata"]["worktree"]
+    code, out, _ = env.run("clean", "--dry-run")
+    assert code == 0 and out == f"would remove 1 worktree(s)\n  {tree}\n" and os.path.isdir(tree)
+    code, out, _ = env.run("clean")
+    assert out.startswith("removed 1 worktree(s)") and not os.path.isdir(tree)
+    assert os.path.isdir(env.get(open_)["metadata"]["worktree"])
+
+
+def test_git_failure_is_a_message(env, tmp_path):
+    with pytest.raises(SystemExit) as e:
+        env.tr.git(str(tmp_path), "log")
+    assert str(e.value).startswith("git log:")
+
+
+# ── compile-memory ─────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_compile_memory_dry_run_check_and_write(env, tmp_path):
+    d = env.card("Pick a store", kind="decide", options=[{"key": "s", "label": "SQLite"}, {"key": "p", "label": "Postgres"}], recommended="s")
+    env.api("POST", f"/api/tasks/{d}/decide", {"choice": "s", "text": "one file is enough"})
+    t = env.card("Shipped work")
+    env.api("POST", f"/api/tasks/{t}/comments", {"author": "bot", "kind": "handover", "body": "Lesson: run the suite in Docker."})
+    env.api("PATCH", f"/api/tasks/{t}", {"status": "done"})
+    agents = tmp_path / "AGENTS.md"
+    agents.write_text("# Rules\n")
+    code, out, _ = env.run("compile-memory", env.p, "--file", str(agents), "--dry-run")
+    assert code == 0 and "SQLite" in out and "--- diff ---" in out and agents.read_text() == "# Rules\n"
+    code, out, _ = env.run("compile-memory", env.p, "--file", str(agents), "--check")
+    assert code == 1 and "out of date" in out
+    code, out, _ = env.run("compile-memory", env.p, "--file", str(agents))
+    assert code == 0 and out.endswith("updated\n") and "SQLite" in agents.read_text() and agents.read_text().startswith("# Rules")
+    assert env.run("compile-memory", env.p, "--file", str(agents))[1].endswith("unchanged\n")
+    assert env.run("compile-memory", env.p, "--file", str(agents), "--check") == (0, f"{agents}: up to date\n", "")
+    assert env.run("compile-memory", env.p, "--file", str(agents), "--dry-run")[1].endswith("no change\n")
+
+
+def test_compile_memory_into_the_repo_and_without_one(env, repo):
+    code, out, _ = env.run("compile-memory", env.p)
+    assert code == 0 and out.startswith(str(repo / "AGENTS.md")) and (repo / "AGENTS.md").exists()
+    code, _, msg = env.run("compile-memory", "no-repo-" + env.p)
+    assert code == 1 and "No repository is set" in msg

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions & discussion
+    url: https://github.com/doochman/total-recall/discussions
+    about: Ask a question, share a use case, propose an idea before filing a formal request.
+  - name: 🔐 Security vulnerability
+    url: https://github.com/doochman/total-recall/security/advisories/new
+    about: Report it privately through GitHub instead of filing a public issue.

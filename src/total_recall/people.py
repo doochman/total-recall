@@ -1,0 +1,270 @@
+"""Who is at the board, and what they may do there: a small permission system with a host who is always admin.
+
+Four roles, each with the rights of the one before it:
+
+* **viewer**      reads the board of the projects they are given.
+* **guest**       also comments, attaches a file, and *suggests* an answer to a decision (kept as a comment: someone who
+                  may decide still decides).
+* **maintainer**  also creates and edits cards, answers decisions, grooms, shelves and reorders.
+* **admin**       everything: also deletes cards, manages people, sends prompts to this computer, and opens the memory store.
+
+How a person is known, in this order:
+
+1. **A personal link.** An admin adds a person on the board's People page and gets a link (``/login?t=...``) to send them. Opening
+   it once sets a cookie; agents and scripts can send the same token as ``Authorization: Bearer``. Works on any network.
+2. **The private network.** Behind ``tailscale serve`` the proxy names the caller (``Tailscale-User-Login``): a login on the
+   People page gets that person's role; a login in ``TR_BOARD_OWNERS`` is an admin.
+3. **The desk.** A request that came through no proxy (this computer itself) is the **host**, and the host is always admin.
+4. Anyone else who came through a proxy is a guest of ``TR_BOARD_GUEST_PROJECTS``, or sees nothing when that is empty.
+
+Nothing changes until the board is shared: with no one on the People page and no ``TR_BOARD_OWNERS``, every caller is an
+admin, as before. Publish the Explorer only on this computer (127.0.0.1) or behind a proxy that sets the headers above.
+
+Settings (environment): TR_BOARD_OWNERS, TR_BOARD_GUEST_PROJECTS, TR_BOARD_DESK_NAME (the host's name, default "Owner").
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from email.header import decode_header, make_header
+from typing import Any, Mapping
+
+ADMIN, MAINTAINER, GUEST, VIEWER = "admin", "maintainer", "guest", "viewer"
+OWNER = ADMIN                      # the old name for the top role
+ROLES = (VIEWER, GUEST, MAINTAINER, ADMIN)
+CAPS = {
+    VIEWER: {"read"},
+    GUEST: {"read", "comment", "suggest"},
+    MAINTAINER: {"read", "comment", "suggest", "decide", "edit"},
+    ADMIN: {"read", "comment", "suggest", "decide", "edit", "delete", "people", "prompt", "memory", "loop"},
+}
+
+REFUSAL = "Your role on this board does not allow that. Ask the host to change it on the People page."
+
+
+def _list(value: str | None) -> list[str]:
+    return [p.strip() for p in (value or "").split(",") if p.strip()]
+
+
+def _clean(name: str, limit: int = 40) -> str:
+    """A display name: one line, no markup, at most ``limit`` characters."""
+    return re.sub(r"[\x00-\x1f<>]", "", name).strip()[:limit]
+
+
+def _decoded(value: str) -> str:
+    """The proxy sends a non-ASCII name as an RFC 2047 encoded word."""
+    try:
+        return str(make_header(decode_header(value)))
+    except Exception:
+        return value
+
+
+def settings(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    env = os.environ if env is None else env
+    return {"owners": {o.lower() for o in _list(env.get("TR_BOARD_OWNERS"))}, "guest_projects": _list(env.get("TR_BOARD_GUEST_PROJECTS")),
+            "desk_name": _clean(env.get("TR_BOARD_DESK_NAME") or "Owner")}
+
+
+# ── the People store (in the backlog's SQLite file) ────────────────────────────────────────────────────────────────────
+def _db(db_path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path, timeout=5)
+    conn.execute("CREATE TABLE IF NOT EXISTS board_people (login TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, projects TEXT NOT NULL, "
+                 "token_hash TEXT, created_at REAL NOT NULL, added_by TEXT)")
+    return conn
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+_COLS = "login, name, role, projects, token_hash, created_at, added_by"
+
+
+def _row(r) -> dict[str, Any]:
+    projects = json.loads(r[3]) if r[3] else []
+    return {"login": r[0], "name": r[1], "role": r[2], "projects": None if projects == ["*"] else projects, "has_link": bool(r[4]),
+            "created_at": r[5], "added_by": r[6]}
+
+
+def list_people(db_path: str) -> list[dict[str, Any]]:
+    conn = _db(db_path)
+    try:
+        return [_row(r) for r in conn.execute(f"SELECT {_COLS} FROM board_people ORDER BY name")]
+    finally:
+        conn.close()
+
+
+def any_people(db_path: str | None) -> bool:
+    if not db_path:
+        return False
+    try:
+        conn = _db(db_path)
+        try:
+            return conn.execute("SELECT 1 FROM board_people LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def _check(role: str, projects: Any) -> list[str]:
+    if role not in ROLES:
+        raise ValueError(f"role is one of {', '.join(ROLES)}")
+    if projects in (None, "*", ["*"]):
+        return ["*"]
+    if isinstance(projects, str):
+        projects = _list(projects)
+    if not isinstance(projects, list) or not all(isinstance(p, str) and p for p in projects):
+        raise ValueError("projects is a list of project names, or '*' for all of them")
+    return sorted(set(projects))
+
+
+def add_person(db_path: str, name: str, role: str, projects: Any = None, login: str | None = None, by: str = "host") -> tuple[dict[str, Any], str]:
+    """Add someone. Returns the person and a token for their personal link (shown once; only its hash is kept)."""
+    name = _clean(name or "")
+    if not name:
+        raise ValueError("a person needs a name")
+    projs = _check(role, projects)
+    login = (login or "").strip().lower() or "link:" + secrets.token_hex(4)
+    token = secrets.token_urlsafe(24)
+    conn = _db(db_path)
+    try:
+        if conn.execute("SELECT 1 FROM board_people WHERE login = ?", (login,)).fetchone():
+            raise ValueError(f"{login} is already on the board")
+        conn.execute("INSERT INTO board_people VALUES (?,?,?,?,?,?,?)", (login, name, role, json.dumps(projs), _hash(token), time.time(), by[:80]))
+        conn.commit()
+    finally:
+        conn.close()
+    return next(p for p in list_people(db_path) if p["login"] == login), token
+
+
+def update_person(db_path: str, login: str, role: str | None = None, projects: Any = "keep", name: str | None = None) -> dict[str, Any]:
+    conn = _db(db_path)
+    try:
+        r = conn.execute("SELECT login, name, role, projects FROM board_people WHERE login = ?", (login,)).fetchone()
+        if r is None:
+            raise KeyError(login)
+        new_role = role or r[2]
+        projs = json.loads(r[3]) if projects == "keep" else _check(new_role, projects)
+        _check(new_role, projs)
+        conn.execute("UPDATE board_people SET role = ?, projects = ?, name = ? WHERE login = ?", (new_role, json.dumps(projs), _clean(name or r[1]), login))
+        conn.commit()
+    finally:
+        conn.close()
+    return next(p for p in list_people(db_path) if p["login"] == login)
+
+
+def remove_person(db_path: str, login: str) -> bool:
+    conn = _db(db_path)
+    try:
+        n = conn.execute("DELETE FROM board_people WHERE login = ?", (login,)).rowcount
+        conn.commit()
+        return n > 0
+    finally:
+        conn.close()
+
+
+def new_link(db_path: str, login: str) -> str:
+    """A fresh token for someone's personal link; the old link stops working."""
+    token = secrets.token_urlsafe(24)
+    conn = _db(db_path)
+    try:
+        if conn.execute("UPDATE board_people SET token_hash = ? WHERE login = ?", (_hash(token), login)).rowcount == 0:
+            raise KeyError(login)
+        conn.commit()
+    finally:
+        conn.close()
+    return token
+
+
+def _one(db_path: str | None, where: str, value: str) -> dict[str, Any] | None:
+    if not (db_path and value):
+        return None
+    conn = _db(db_path)
+    try:
+        r = conn.execute(f"SELECT {_COLS} FROM board_people WHERE {where} = ?", (value,)).fetchone()
+    finally:
+        conn.close()
+    return _row(r) if r else None
+
+
+def by_token(db_path: str | None, token: str | None) -> dict[str, Any] | None:
+    return _one(db_path, "token_hash", _hash(token)) if token else None
+
+
+def by_login(db_path: str | None, login: str) -> dict[str, Any] | None:
+    return _one(db_path, "login", login)
+
+
+# ── who is calling ─────────────────────────────────────────────────────────────────────────────────────────────────────
+def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_path: str | None = None, token: str | None = None) -> dict[str, Any]:
+    """The person behind a request. ``headers`` has lower-case names; ``token`` is the personal link's token (cookie or Bearer).
+    Returns name, login, role and projects (None: every project)."""
+    s = settings(env)
+    login = (headers.get("tailscale-user-login") or "").strip().lower()
+    name = _clean(_decoded(headers.get("tailscale-user-name") or ""))
+    forwarded = bool(headers.get("x-forwarded-for") or headers.get("x-forwarded-host"))
+    person = by_token(db_path, token)
+    if person:
+        return {"name": person["name"], "login": person["login"], "role": person["role"], "projects": person["projects"], "sharing": True}
+    if not (s["owners"] or any_people(db_path)):
+        # Sharing is off: one board, one kind of person. A name from the proxy is still used for attribution.
+        return {"name": name or s["desk_name"], "login": login, "role": ADMIN, "projects": None, "sharing": False, "host": not forwarded}
+    if login:
+        person = by_login(db_path, login)
+        if person:
+            return {"name": person["name"] or name, "login": login, "role": person["role"], "projects": person["projects"], "sharing": True}
+        if login in s["owners"]:
+            return {"name": name or login.split("@")[0], "login": login, "role": ADMIN, "projects": None, "sharing": True}
+    if not login and not forwarded:
+        return {"name": s["desk_name"], "login": "", "role": ADMIN, "projects": None, "sharing": True, "host": True}
+    typed = _clean(headers.get("x-board-name") or "")
+    return {"name": name or typed or (login.split("@")[0] if login else ""), "login": login, "role": GUEST,
+            "projects": list(s["guest_projects"]), "sharing": True}
+
+
+def can(person: Mapping[str, Any], cap: str) -> bool:
+    return cap in CAPS.get(person.get("role") or "", set())
+
+
+# What each call needs. Paths are matched in order; anything not listed is the memory store: admin only.
+_RULES: list[tuple[str, re.Pattern, str]] = [
+    ("GET", re.compile(r"^/(vision|proposals/[^/]+|nightshift)$"), "edit"),       # the plan and the night shift: people who run the board
+    ("GET", re.compile(r"^/(board|whoami|settings|health|favicon\.(ico|svg)|clock|login|logout|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|ladder"
+                       r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
+    ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
+    ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
+    ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve))$"), "edit"),
+    ("PATCH", re.compile(r"^/tasks/[^/]+$"), "edit"),
+    ("DELETE", re.compile(r"^/attachments/[^/]+$"), "edit"),
+    ("DELETE", re.compile(r"^/tasks/[^/]+$"), "delete"),
+    ("POST", re.compile(r"^/ai/test$"), "edit"),                       # asking a model: the people who may draft and groom cards
+    ("POST", re.compile(r"^/prompts$"), "prompt"),
+    ("*", re.compile(r"^/(loop|backups)(/[a-z]+)?$"), "loop"),        # the loop service and backups: they act on the host's computer
+    ("*", re.compile(r"^/people(/.*)?$"), "people"),
+    ("PUT", re.compile(r"^/settings/[a-z]+(/[A-Za-z0-9._-]+)?$"), "people"),              # the board's settings: the host
+]
+
+
+def needs(method: str, path: str) -> str:
+    """The capability a call needs: read, comment, suggest, edit, delete, prompt, people, or memory (everything else)."""
+    m = "GET" if method == "HEAD" else method
+    for meth, pat, cap in _RULES:
+        if meth in (m, "*") and pat.match(path):
+            return cap
+    return "memory"
+
+
+def may(person: Mapping[str, Any], method: str, path: str) -> bool:
+    """May this person make this call at all? (Which project a card belongs to is checked separately.)"""
+    return can(person, needs(method, path))
+
+
+def sees(person: Mapping[str, Any], project: str | None) -> bool:
+    """May this person see a card of this project?"""
+    return person.get("projects") is None or (project or "") in (person.get("projects") or [])

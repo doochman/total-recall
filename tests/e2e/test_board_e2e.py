@@ -1,0 +1,136 @@
+"""The board in a real browser, against the demo backlog: what a person does first must work and raise no page error.
+
+Skipped unless Playwright and its Chromium are installed (CI's `board` job installs them):
+    pip install playwright && playwright install --with-deps chromium && pytest tests/e2e -q
+"""
+from __future__ import annotations
+
+import importlib.util
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+uvicorn = pytest.importorskip("uvicorn")
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def board(tmp_path_factory):
+    """The demo backlog behind a real Explorer on a free port."""
+    from total_recall.demo import seed
+
+    db = str(tmp_path_factory.mktemp("e2e") / "demo.db")
+    seed(db)
+    spec = importlib.util.spec_from_file_location("memory_explorer_e2e", ROOT / "tools" / "memory_explorer.py")
+    me = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(me)  # type: ignore[union-attr]
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(me.make_app(db, None), host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except Exception as exc:  # the package is there but its browser is not
+            pytest.skip(f"Chromium is not installed: {exc}")
+        yield b
+        b.close()
+
+
+def page_at(browser, url, width=1360, height=860, mode="inbox"):
+    ctx = browser.new_context(viewport={"width": width, "height": height})
+    ctx.add_init_script(f"localStorage.setItem('tr-mode', '{mode}'); localStorage.setItem('tr-project', 'all'); localStorage.setItem('tr-scope', 'all');")
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url + "/board")
+    page.wait_for_selector(".ix-line, .col", timeout=10000)
+    return page, errors
+
+
+def waiting(page) -> int:
+    return int(page.locator(".ix-line b").first.inner_text())
+
+
+def test_the_inbox_opens_and_a_decision_takes_one_click(board, browser):
+    page, errors = page_at(browser, board)
+    before = waiting(page)
+    assert before > 0 and page.locator(".ix .opt input:checked").count() >= 1      # the recommended option is picked already
+    page.locator("[data-decide]").first.click()
+    page.wait_for_function(f"Number(document.querySelector('.ix-line b')?.textContent) < {before}", timeout=10000)
+    assert errors == []
+
+
+def test_the_board_switcher_shows_one_board(board, browser):
+    page, errors = page_at(browser, board, mode="board")
+    page.click("#bsw")
+    page.click('#boards [data-board="api"]')
+    assert page.inner_text("#bsw-name") == "api"
+    projects = page.eval_on_selector_all("#board .card", "cs => cs.map(c => c.textContent)")
+    assert projects and all("web-app" not in t for t in projects)
+    page.click("#epbtn")
+    assert page.locator("#epics .epic").count() >= 1                                   # the demo's own epics
+    assert errors == []
+
+
+def test_every_settings_section_opens(board, browser):
+    page, errors = page_at(browser, board)
+    page.keyboard.press(",")
+    page.wait_for_selector("#settings:not([hidden])")
+    tabs = page.eval_on_selector_all("#set-nav button", "bs => bs.map(b => b.dataset.tab)")
+    assert {"you", "team", "ai", "epics", "links"} <= set(tabs)
+    for tab in tabs:
+        page.click(f'#set-nav [data-tab="{tab}"]')
+        page.wait_for_function("!document.querySelector('#set-body').textContent.includes('Loading')", timeout=10000)
+        if tab not in ("loop", "backups"):        # these say plainly that no loop service is connected here
+            assert page.locator("#set-body .set__err").count() == 0, tab
+    page.keyboard.press("Escape")
+    assert page.locator("#settings").is_hidden()
+    assert errors == []
+
+
+def test_a_viewer_sees_only_their_section_and_their_board(board, browser):
+    import json
+    import urllib.request
+
+    req = urllib.request.Request(board + "/people", method="POST", data=json.dumps({"name": "Vi", "role": "viewer", "projects": ["api"]}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    link = json.load(urllib.request.urlopen(req))["link"]
+    ctx = browser.new_context(viewport={"width": 1360, "height": 860})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(board + "/join?t=" + link.split("t=", 1)[1])
+    page.wait_for_selector(".ix-line, .col")
+    assert page.locator("#new").is_hidden() and page.locator("#prompt").is_hidden()
+    page.click("#me")
+    assert page.eval_on_selector_all("#set-nav button", "bs => bs.map(b => b.dataset.tab)") == ["you", "links"]
+    assert errors == []
+
+
+def test_the_phone_menu_is_one_list(board, browser):
+    page, errors = page_at(browser, board, width=390, height=844)
+    page.click("#filters")
+    for sel in ("#q", "#boards", "#me"):
+        assert page.locator(sel).is_visible(), sel
+    assert errors == []

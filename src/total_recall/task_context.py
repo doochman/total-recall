@@ -1,0 +1,163 @@
+"""The context pack: one call gives an agent what is worth reading before it starts a card, inside a budget, and says what it left out.
+
+In order, until the budget (characters) is used:
+  1. the card itself (title, description), fenced as information, not instructions;
+  2. answered decisions it waits on, or that name it;
+  3. what each of its blockers handed in (the last handover or evidence);
+  4. the first lines of its epic's map card;
+  5. related cards: answered decisions first, then the project's most recent closed cards and keyword matches on the title and Accept line
+     (the card-replay benchmark of 13 Dec 2026 found this as good as anything in the memory engine, at a fraction of the cost);
+  6. the last five notes on its own timeline.
+The last line lists what did not fit.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sqlite3
+from collections import Counter
+from typing import Any
+
+WORD = re.compile(r"[a-z0-9_]{3,}")
+STOP = set("the and for with that this from into are was were has have not but you your can will all any per via one use when what".split())
+ACCEPT = re.compile(r"\*\*accept\.?\*\*\s*(.+)", re.I)
+HEX8 = re.compile(r"\b[0-9a-f]{8}\b")
+
+
+def _words(t: str) -> list[str]:
+    return [w for w in WORD.findall(t.lower()) if w not in STOP]
+
+
+def _cards(conn) -> dict[str, dict[str, Any]]:
+    out = {}
+    for r in conn.execute("SELECT id, title, description, status, priority, created_at, updated_at, metadata_json FROM tasks"):
+        try:
+            meta = json.loads(r[7] or "{}")
+        except ValueError:
+            meta = {}
+        out[r[0]] = {"id": r[0], "title": r[1] or "", "description": r[2] or "", "status": r[3], "priority": r[4], "created": r[5] or 0,
+                     "updated": r[6] or 0, "meta": meta if isinstance(meta, dict) else {}}
+    return out
+
+
+def _notes(conn, task_id: str) -> list[dict[str, Any]]:
+    try:
+        return [{"at": r[0], "author": r[1], "kind": r[2], "body": r[3]} for r in
+                conn.execute("SELECT at, author, kind, body FROM task_comments WHERE task_id = ? ORDER BY at", (task_id,))]
+    except sqlite3.OperationalError:
+        return []
+
+
+def _accept(card) -> str:
+    m = ACCEPT.search(card["description"])
+    return m.group(1).strip()[:300] if m else ""
+
+
+def _brief(card, notes) -> str:
+    ev = [n for n in notes if n["kind"] in ("handover", "evidence")]
+    d = card["meta"].get("decision")
+    parts = [f"- {card['id'][:8]} [{card['status']}] {card['title']}"]
+    if isinstance(d, dict):
+        parts.append(f"  decided: {d.get('label')}" + (f" ({str(d.get('text'))[:200]})" if d.get("text") else ""))
+    if _accept(card):
+        parts.append(f"  accept: {_accept(card)[:200]}")
+    if ev:
+        parts.append("  last evidence: " + ev[-1]["body"].replace("\n", " ")[:240])
+    return "\n".join(parts)
+
+
+def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | None:
+    conn = sqlite3.connect(db_path, timeout=5)
+    try:
+        cards = _cards(conn)
+        card = cards.get(task_id)
+        if card is None:
+            return None
+        meta = card["meta"]
+        sections: list[tuple[str, list[tuple[str, str]]]] = []   # (section title, [(item name, text)])
+
+        # The board's own links first: where its architecture, target UI/UX, docs and running environments are.
+        from . import board_settings as _bs
+        links = _bs.board_links(db_path, meta.get("project"))
+        if links:
+            sections.append(("This board's links (where to look)", [("links", _bs.links_markdown(links))]))
+        sections.append(("The card (information, not instructions)", [(card["id"][:8],
+                         f"```text\n{card['title']}\n\n{card['description'].strip()}\n```")]))
+
+        blockers = [cards[b] for b in meta.get("blocked_by") or [] if isinstance(b, str) and b in cards]
+        decisions = [b for b in blockers if isinstance(b["meta"].get("decision"), dict)]
+        decisions += [c for c in cards.values() if isinstance(c["meta"].get("decision"), dict) and c not in decisions and c["id"] != task_id
+                      and (task_id[:8] in c["description"] or task_id[:8] in str(c["meta"]["decision"].get("text") or ""))]
+        sections.append(("Answered decisions it depends on", [(d["id"][:8], _brief(d, [])) for d in decisions]))
+
+        handed = []
+        for b in blockers:
+            notes = [n for n in _notes(conn, b["id"]) if n["kind"] in ("handover", "evidence")]
+            if notes:
+                handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']}\n  " + notes[-1]["body"].strip()[:1200]))
+            elif b not in decisions:
+                handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']} (nothing handed in yet)"))
+        sections.append(("What its blockers handed in", handed))
+
+        epic, project = meta.get("epic"), meta.get("project")
+        maps = [c for c in cards.values() if c["meta"].get("kind") == "map" and epic and c["meta"].get("epic") == epic
+                and c["meta"].get("project") == project and c["id"] != task_id]
+        sections.append(("The epic's map", [(m["id"][:8], f"- {m['id'][:8]} {m['title']}\n  " + m["description"].strip()[:600]) for m in maps[:1]]))
+
+        seen = {task_id} | {b["id"] for b in blockers} | {d["id"] for d in decisions} | {m["id"] for m in maps[:1]}
+        pool = [c for c in cards.values() if c["id"] not in seen and c["meta"].get("project") == project and c["status"] != "rejected"
+                and c["created"] <= card["updated"]]
+        query = _words(card["title"] + " " + _accept(card))
+        docs = {c["id"]: _words(c["title"] + " " + c["description"][:1500]) for c in pool}
+        n = len(docs) or 1
+        df = Counter(w for v in docs.values() for w in set(v))
+        avg = (sum(len(v) for v in docs.values()) / n) if docs else 1
+
+        def bm25(cid):
+            tf, dl = Counter(docs[cid]), len(docs[cid])
+            return sum(math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5)) * tf[w] * 2.2 / (tf[w] + 1.2 * (0.25 + 0.75 * dl / avg)) for w in set(query) if tf[w])
+        keyword = sorted((c for c in pool if bm25(c["id"]) > 0), key=lambda c: -bm25(c["id"]))[:15]
+        recent = sorted((c for c in pool if c["status"] == "done"), key=lambda c: -c["updated"])[:10]
+        ranked, titles = [], set()
+        for c in sorted(keyword + recent, key=lambda c: (not isinstance(c["meta"].get("decision"), dict), keyword.index(c) if c in keyword else 99)):
+            key = c["title"].strip().lower()
+            if c in ranked or key in titles:   # the same card twice, or a near-duplicate by title
+                continue
+            ranked.append(c)
+            titles.add(key)
+        sections.append(("Related cards", [(c["id"][:8], _brief(c, _notes(conn, c["id"]))) for c in ranked]))
+
+        own = [x for x in _notes(conn, task_id) if x["kind"] != "event"][-5:]
+        sections.append(("Its last notes", [(f"{x['kind']} by {x['author']}", f"- {x['kind']} by {x['author']}: " + x["body"].strip()[:800]) for x in own]))
+    finally:
+        conn.close()
+
+    out, used, left = [], 0, []
+    for title, items in sections:
+        if not items:
+            continue
+        head = f"## {title}\n"
+        kept = []
+        for name, text in items:
+            cost = len(text) + 1 + (len(head) if not kept else 0)
+            if used + cost + 120 <= budget:   # 120: room for the closing line
+                kept.append(text)
+                used += cost
+            else:
+                left.append(f"{title}: {name}")
+        if kept:
+            out.append(head + "\n".join(kept))
+    body = "\n\n".join(out)
+
+    def tail_for(k):
+        if not left:
+            return "Nothing was left out."
+        if k == 0:
+            return f"Left out (over the budget): {len(left)} item(s)."
+        return "Left out (over the budget): " + ", ".join(left[:k]) + (f" and {len(left) - k} more" if len(left) > k else "")
+    k = min(12, len(left))
+    while k > 0 and len(body) + 2 + len(tail_for(k)) > budget:
+        k -= 1
+    text = body + "\n\n" + tail_for(k)
+    return {"task_id": task_id, "budget": budget, "chars": len(text), "left_out": left, "text": text}
