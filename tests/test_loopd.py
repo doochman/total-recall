@@ -14,6 +14,13 @@ import pytest
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
 
 
+@pytest.fixture(autouse=True)
+def _no_real_squad(tmp_path, monkeypatch):
+    """loopd reads the joined squad; a test must never see the one on this computer."""
+    monkeypatch.setenv("TR_CONFIG_DIR", str(tmp_path / "no-config"))
+    monkeypatch.delenv("TR_SQUAD", raising=False)
+
+
 class StubHive(BaseHTTPRequestHandler):
     """Just enough Hive: timers, a held card, release, a decision card."""
     held = {"id": "card1"}
@@ -512,6 +519,44 @@ def test_repositories_come_from_the_shared_repos_file(tmp_path, monkeypatch):
     mod = importlib.import_module("loopd")
     assert mod.REPOS == {"alpha": str(tmp_path / "a"), "beta": str(Path.home() / "beta"), "gamma": "/g"}
     assert mod.PROJECTS == ["alpha", "beta", "gamma"]
+
+
+def test_the_joined_squad_wins_over_a_stale_repos_file(tmp_path, monkeypatch):
+    (tmp_path / "old").mkdir()
+    (tmp_path / "new").mkdir()
+    (tmp_path / "other").mkdir()
+    f = tmp_path / "repos.json"
+    f.write_text(json.dumps({"total-recall": str(tmp_path / "old"), "tower-products": str(tmp_path / "other")}))
+    cfg = tmp_path / "cfg"
+    (cfg / "squads").mkdir(parents=True)
+    (cfg / "squads" / "mine.json").write_text(json.dumps({"boards": {"total-recall": {"default": "tr", "repos": {"tr": {"path": str(tmp_path / "new")}}}}}))
+    monkeypatch.setenv("TR_CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("TR_REPOS_FILE", str(f))
+    monkeypatch.delenv("LOOPD_REPOS", raising=False)
+    monkeypatch.delenv("LOOPD_PROJECTS", raising=False)
+    sys.path.insert(0, str(TOOLS))
+    sys.modules.pop("loopd", None)
+    mod = importlib.import_module("loopd")
+    # with only a squad joined, the run works in the squad's clone; repos.json still fills in boards the squad does not name
+    assert mod.REPOS == {"total-recall": str(tmp_path / "new"), "tower-products": str(tmp_path / "other")}
+    # an explicit LOOPD_REPOS still overrides
+    monkeypatch.setenv("LOOPD_REPOS", json.dumps({"total-recall": "/explicit"}))
+    sys.modules.pop("loopd", None)
+    assert importlib.import_module("loopd").REPOS["total-recall"] == "/explicit"
+
+
+def test_with_only_a_squad_joined_and_no_repos_file_the_loop_uses_its_clone(tmp_path, monkeypatch):
+    cfg = tmp_path / "cfg"
+    (cfg / "squads").mkdir(parents=True)
+    (cfg / "squads" / "mine.json").write_text(json.dumps({"boards": {"total-recall": {"repos": {"tr": {"path": "~/tr-public"}}}}}))
+    monkeypatch.setenv("TR_CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("TR_REPOS_FILE", str(tmp_path / "none.json"))
+    monkeypatch.delenv("LOOPD_REPOS", raising=False)
+    monkeypatch.delenv("LOOPD_PROJECTS", raising=False)
+    sys.path.insert(0, str(TOOLS))
+    sys.modules.pop("loopd", None)
+    mod = importlib.import_module("loopd")
+    assert mod.REPOS == {"total-recall": str(Path.home() / "tr-public")}
 
 
 def test_keep_running_has_no_end_and_still_stops_when_turned_off(lp):

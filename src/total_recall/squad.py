@@ -91,6 +91,27 @@ def repo_for(project: str | None, repo: str | None = None, squad: dict[str, Any]
     return os.path.expanduser(pick["path"]), pick.get("base") or "origin/main"
 
 
+def repos_json_path() -> Path:
+    return Path(os.environ.get("TR_REPOS_FILE", "~/.config/total-recall/repos.json")).expanduser()
+
+
+def repos_json_disagreements(sq: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """board -> (path in repos.json, path in the squad) where the two name different clones. The loop uses the squad's."""
+    try:
+        raw = json.loads(repos_json_path().read_text())
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for b in sq.get("boards") or {}:
+        mine = repo_for(b, None, sq)
+        v = raw.get(b) if isinstance(raw, dict) else None
+        theirs = v.get("path") if isinstance(v, dict) else v
+        if mine and isinstance(theirs, str) and theirs:
+            if os.path.realpath(os.path.expanduser(theirs)) != os.path.realpath(mine[0]):
+                out[b] = (os.path.expanduser(theirs), mine[0])
+    return out
+
+
 # ── talking to the board and the Hive ──────────────────────────────────────────────────────────────────────────────────
 Fetch = Callable[[str, str], Any]
 
@@ -391,6 +412,8 @@ def doctor(name: str | None = None, fetch: Fetch = http_fetch, out: Callable[[st
             check(has, f"{b}: {rn} has {base}", f"git -C {p} fetch origin")
             leak = [m for m in (p / ".mcp.json", p / ".claude" / "settings.json") if m.is_file() and sq["token"] and sq["token"] in m.read_text(errors="replace")]
             check(not leak, f"{b}: no token in {rn}'s files", f"remove it from {', '.join(map(str, leak))} and ask for a new link: it may be shared")
+    for b, (stale, mine) in repos_json_disagreements(sq).items():
+        check(False, f"{b}: repos.json says {stale} but the squad says {mine}", f"the loop uses the squad's; correct or remove {b} in {repos_json_path()}")
     work = Path(os.environ.get("TR_WORK", "~/tr-work")).expanduser()
     try:
         work.mkdir(parents=True, exist_ok=True)
