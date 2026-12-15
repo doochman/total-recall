@@ -225,7 +225,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
     <div class="grid g4">
       <div class="card reveal"><div class="num">73<small> ms</small></div><p>p95 for 50 agents working at once, with ten people on the board</p></div>
       <div class="card reveal"><div class="num">~200<small> /s</small></div><p>writes the single writer takes back to back, four times the point where we would move to Postgres</p></div>
-      <div class="card reveal"><div class="num">0</div><p>cards held by two agents at once, across every run</p></div>
+      <div class="card reveal"><div class="num">29<small> ms</small></div><p>p95 on a board of 52,000 cards, 50 agents and ten people, no errors and no card held twice</p></div>
       <div class="card reveal"><div class="num">~$4<small> /mo</small></div><p>for a squad server: one free-tier VM behind Tailscale, daily snapshots</p></div>
     </div>
     <p class="note">How: <code>tools/loadtest.py</code> claims with leases, heartbeats, posts evidence and closes or gives back cards. Results and method in <a href="https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md#data-and-scale">ARCHITECTURE.md</a>.</p>
@@ -291,6 +291,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
             <li class="b"><span>Export any board as Markdown or JSON</span></li>
             <li class="n"><span>One outside squad, joined in under ten minutes</span></li>
             <li class="n"><span>An hour-long run on a real VM</span></li>
+            <li class="n"><span>An incremental trust ladder</span></li>
           </ul>
           <p class="gate"><b>Gate:</b> the outside squad joins in under 10 minutes and keeps using it for two weeks.</p>
         </div>

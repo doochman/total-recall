@@ -198,7 +198,7 @@ Each big design choice followed a measurement on real work, and each study is in
 | Does a vector memory engine help an agent start a card? | 33 real cards, replayed at the moment they were claimed, with six ways of choosing context | Plain search did as well as anything else (55 to 57% of what was later needed), so the backlog uses plain search. [Study](docs/research/CARD-REPLAY-RESULT.md) |
 | What can local models do unattended? | 10 tasks × 3 models, judged only by checks | A 7B model made every exact edit and one-file fix, and half the two-file changes. **A tool, not a worker.** [Study](docs/research/UNATTENDED-WORK-TESTED.md) |
 | Does a full test run fit in a night? | A prototype night, plus each suite's history | Everything fits except one 3.8-hour regression, which now runs a quarter each night. [Study](docs/research/NIGHT-SHIFT-PROTOTYPE.md) |
-| Can one small server carry a squad? | 50 agents claiming, heartbeating, posting evidence and closing cards against the server image held to half a CPU and 1 GB (`tools/loadtest.py`) | At a working pace p95 is 73 ms, no errors, and no card ever held by two agents; flat out, the one writer takes about 200 writes a second. A 50,000-card board found two slow queries, now indexed. [Results](docs/ARCHITECTURE.md#data-and-scale) |
+| Can one small server carry a squad? | 50 agents claiming, heartbeating, posting evidence and closing cards against the server image held to half a CPU and 1 GB (`tools/loadtest.py`) | At a working pace p95 is 73 ms, no errors, and no card ever held by two agents; flat out, the one writer takes about 200 writes a second. On a board of 52,000 cards (50,000 done) p95 is 29 ms, after the test found four slow spots, now fixed. [Results](docs/ARCHITECTURE.md#data-and-scale) |
 
 ## Roadmap
 
@@ -209,7 +209,7 @@ Each step ends at a gate measured from real use, not a date. The whole plan, wit
 |---|---|---|
 | **1. Release and use it daily** | squads, server mode, a token per person, join in one line, the PyPI package, the image, the Claude Code plugin, the threat model and security scanning | the repository public, v0.5.0 on PyPI, two people using it daily for two weeks |
 | **2. Windows** | decisions and a morning brief in Slack, Teams, Discord and ntfy; decisions answered from Trello; the installable board; the pilot report; signed webhooks | a stakeholder deciding from Trello for a week; Slack buttons; Web Push |
-| **3. Hardening** | links that expire; backups, a create-only bucket copy and a monthly restore drill; the load test; a disk warning; `server-check`; export | an outside squad joining in under ten minutes; an hour-long run on a real VM |
+| **3. Hardening** | links that expire; backups, a create-only bucket copy and a monthly restore drill; the load test; a disk warning; `server-check`; export | an outside squad joining in under ten minutes; an hour-long run on a real VM; an incremental trust ladder |
 | **4. Organisation** | company sign-in through a proxy | verifying the proxy's signed token; Postgres and two instances; an outside security review, when a written limit is crossed |
 
 ## Questions people ask first

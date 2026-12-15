@@ -210,7 +210,7 @@ it. Measured on a real backlog: 824 cards in 14 MB, about 120 MB of memory for b
 |---|---|---|---|
 | People | 1 | up to 30 | several squads on one Hive with company sign-in |
 | Agents at once | 50 in a load test (below) | up to 50 | writes above about 50 a second |
-| Cards | 824 (14 MB) | up to 50,000 | about 200,000, or 5 GB |
+| Cards | about 52,000 in a load test, 50,000 of them done (above) | up to 50,000 | about 200,000, or 5 GB; or more than a few thousand open at once |
 | Memory | about 120 MB | under 512 MB | - |
 
 **Measured** with `tools/loadtest.py` (15 December 2026): the server image in server mode, in a container held to half a CPU and
@@ -222,12 +222,22 @@ evidence, then closes it or gives it back with a question.
 | A squad | 50 agents, 20 s a card on average; 10 people with the board open (inbox every 30 s) | 3,177 | 73 ms | under 10 ms | 0 | 0 |
 | Back to back | 50 agents with no work between calls: the most the Hive can take | 4,478 | 395 ms | 478 ms (heartbeat) | 0 | 0 |
 | Stress | as above, and idle agents poll every second | 30,270 | 276 ms | 617 ms (heartbeat) | 0 | 0 |
+| A big board | a squad's pace on a board of about 52,000 cards, 50,000 of them done | 3,276 | 29 ms | 33 ms (close) | 0 | 0 |
+| The worst big board | 20 agents and 10 people on 50,000 cards that are all open | 1,020 | 9.4 s | 12.6 s (heartbeat) | 0 | 0 |
 
 A write alone takes about 2 ms. Back to back, 50 writers wait about 250 ms each in the one writer's queue, which by Little's law
 is about 200 writes a second on half a CPU: four times the 50 a second that moves us to Postgres. At a squad's pace the queue is
-empty. The test found one cost and fixed it: a claim read the whole backlog, now it reads the first 50 cards in priority order
-and the rest only when none of those is workable. Not yet measured: an hour-long run, a board of 50,000 cards, and a real
-e2-micro rather than a capped container.
+empty. The tests found four costs, all fixed:
+
+- a claim read the whole backlog; it now reads the first 50 cards in priority order;
+- the board filter had no index; migration 12 adds one on board, status and priority;
+- the inbox read every card and every comment ever written; it now reads its board's open cards and each one's newest comment;
+- every write made the next inbox read rebuild the trust ladder from the whole ledger; that now happens at most once a minute.
+
+What remains is that rebuild itself: 1.4 s on 50,000 cards, once a minute, when the inbox's p95 and a few writes wait for it
+(an incremental ladder is to build). A board whose 50,000 cards are all open is not served well: each inbox read parses every
+open card, and ten people reading it saturate half a CPU. Not yet measured: an hour-long run, and a real e2-micro rather than
+a capped container.
 
 | Concern | Design | Status |
 |---|---|---|
@@ -278,7 +288,7 @@ Semantic versions; a changelog entry per release; a migration never breaks the p
 |---|---|---|---|
 | 1. Release and dogfood (weeks 1-2) | squads (server mode, a token per person, `join`, the doctor, `tr-board`); the PyPI package, the image and the plugin; this threat model; CodeQL, Scorecard, pip-audit, pinned actions | the PyPI publisher; a public repository; tag v0.5.0; the squad server in use by more than one person | two weeks of daily use by at least two people, no data loss, the doctor green on both machines |
 | 2. Windows (weeks 2-4) | `notify` (Slack, Teams, Discord, ntfy: decisions, the morning brief, down and up, the disk); the Trello window; the installable board; the pilot report; signed webhooks | a week of a stakeholder deciding from Trello; Slack buttons; Web Push | a stakeholder answers decisions from Trello or Slack for a week, and decisions wait less than before |
-| 3. Hardening (weeks 4-6) | link expiry and last use; nightly backups, a create-only bucket copy, a monthly restore drill; the load test (50 agents; a 50,000-card board); the disk warning; `server-check`; export | one outside squad; an hour-long run on a real e2-micro | the outside squad joins in under 10 minutes and keeps using it for two weeks |
+| 3. Hardening (weeks 4-6) | link expiry and last use; nightly backups, a create-only bucket copy, a monthly restore drill; the load test (50 agents; a 50,000-card board); the disk warning; `server-check`; export | one outside squad; an hour-long run on a real e2-micro; an incremental trust ladder | the outside squad joins in under 10 minutes and keeps using it for two weeks |
 | 4. Organisation (when the numbers say so) | company sign-in through a proxy (the header, trusted only from the proxy's address) | verifying the proxy's signed JWT; Postgres and two Hive instances; an outside security review | a written limit is crossed, or a paying team asks |
 
 How we will know it works, from the ledger: the median time decisions wait for a person (good: under 4 working hours), cards closed
