@@ -622,6 +622,14 @@ def main() -> None:
     p_ntf.add_argument("--once", action="store_true", help="look once and stop")
     p_ntf.add_argument("--test", action="store_true", help="send one test message to every channel")
     p_ntf.add_argument("--squad", default=None, help="a joined squad's Hive and token")
+    p_tre = sub.add_parser("trello", help="Decisions as Trello cards; ticks and comments there answered as the person, by their role",
+                           description="A board's decisions in a Trello list, and the answers people give there sent back as theirs.\n"
+                                       "Off until TR_TRELLO_BOARDS maps a project to a Trello board. Needs TRELLO_KEY, TRELLO_TOKEN and\n"
+                                       "TR_TRELLO_MEMBERS (trello-username=board-login). See docs/TRELLO.md.",
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_tre.add_argument("--once", action="store_true", help="look once and stop")
+    p_tre.add_argument("--check", action="store_true", help="check the key, the token, the boards and the members; change nothing")
+    p_tre.add_argument("--squad", default=None, help="a joined squad's Hive and token")
     p_doc = sub.add_parser("doctor", help="Check your squad setup: the board, the Hive, your clones, Claude Code, gh",
                            description="Every piece a teammate needs, green or red, with the fix for each red one.")
     p_doc.add_argument("squad", nargs="?", default=None, help="which squad (default: $TR_SQUAD, or the only one)")
@@ -2064,6 +2072,9 @@ def main() -> None:
     elif args.cmd == "notify":
         from .notify import main as _notify_main
         sys.exit(_notify_main(args))
+    elif args.cmd == "trello":
+        from .trello import main as _trello_main
+        sys.exit(_trello_main(args))
     elif args.cmd == "doctor":
         from .squad import doctor
         sys.exit(1 if doctor(args.squad) else 0)

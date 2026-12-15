@@ -48,7 +48,7 @@ use the person's token. See [SECURITY-MODEL.md](SECURITY-MODEL.md#what-is-not-de
 | The host | a server in minutes, nothing open to the internet, restores that work; owns the operator token, the night shift and backups | built |
 | The person on the loop (maintainer) | one inbox ranked by what an answer frees; decisions as options with a recommendation; any device | built |
 | A teammate with their own agent | one-line join, a doctor, a worktree per card, their agent limited to their boards and signed with their name | squads |
-| A stakeholder | decisions in Trello or Slack, on their phone, with enough context to decide in a minute | to build |
+| A stakeholder | decisions in Trello or Slack, on their phone, with enough context to decide in a minute | Trello built (`total-recall trello`), Slack to build |
 | Agents | the next card their model tier may take, its context pack, a lease, a clear way to hand back | built |
 | The night shift and the agent on the loop | every test suite overnight with no model; an agent that grooms and writes the morning brief within a cap | built |
 
@@ -98,7 +98,7 @@ services through bridges. The server never runs an agent and never needs a model
 | Board | People's UI: inbox, board, settings, people, invites, links, connect your agent (`tools/memory_explorer.py`, `tools/board.html`) | server | none of its own (reads the store) | built · server mode: squads |
 | Hive | The API, REST and MCP: claims, leases, decisions, evidence, ledger, scoping by person (`src/total_recall/hive_server.py`, `hive_scope.py`) | server | writes the store through one writer | built · PersonScope: squads |
 | Store | The record: SQLite and attachments | server volume | everything | built · a bucket copy: to build |
-| Bridges | Keep windows and the record in step, each with a cursor | server or the host's desk | a cursor each | `pr_sync` and `notify` built · Trello: to build |
+| Bridges | Keep windows and the record in step, each with a cursor | server or the host's desk | a cursor each | `pr_sync`, `notify` and `trello` built |
 | Client kit | `total-recall join`, `doctor`, `tr-board`, the work MCP, skills, the plugin (`src/total_recall/squad.py`) | each person's machine | squad settings and a token (mode 600) | squads |
 | Operator tools | Unattended runs (`tools/loopd.py`), the night shift, the early riser, local models | the host's desk | their own state folders | built |
 
@@ -137,12 +137,12 @@ migration until it needs an index.
 4. `pr_sync` writes CI and review state onto the card; a green pull request reaches the inbox as Review.
 5. A person merges; the card closes; the ledger counts a first-try pass for its kind of work.
 
-**C. A decision answered from Trello** (to build)
+**C. A decision answered from Trello** (built: `total-recall trello`, docs/TRELLO.md)
 
 1. An agent raises a decision card: options, recommendation, the cards it blocks.
-2. `trello_sync` puts it in the squad's Trello list Decide: options as a checklist, the recommended one starred, a link back.
+2. `total-recall trello` puts it in the squad's Trello list Decide: options as a checklist, the recommended one starred, a link back.
 3. A stakeholder ticks an option in the Trello app, or comments "something else: ...".
-4. Within a minute `trello_sync` maps the Trello member to a person and calls decide on the Hive as them; their role decides
+4. Within a minute the bridge maps the Trello member to a person and calls decide on the Hive as them; their role decides
    whether it is a decision or a suggestion.
 5. The Hive frees the blocked cards; the Trello card moves to Done.
 
@@ -186,7 +186,7 @@ Tailscale) and can be switched off without losing anything. Bridges are per boar
 |---|---|---|---|---|
 | GitHub pull requests | a card's pull requests and their CI | PR state as card events; merged closes the card | writes code or merges | built (`tools/pr_sync.py`) |
 | Cloud agents | a card as an issue for Claude in Actions or Copilot | their pull request, through `pr_sync` | a lease with no person behind it | built (`tools/dispatch.py`) |
-| Trello (optional per board) | the inbox only: Decide, Review, Answer, Do, Done | a ticked option, a comment, a move to Done | the agents' working cards, leases, evidence | to build (spike first) |
+| Trello (optional per board) | the inbox only: Decide, Review, Answer, Do, Done | a ticked option, a comment, a move to Done | the agents' working cards, leases, evidence | decisions built (Decide and Done lists); the other inbox kinds to build after the spike |
 | Slack, Teams, Discord, ntfy | each new decision with its recommendation and a link; the morning brief; down and back | nothing yet: answer on the board (buttons need a public endpoint) | the whole backlog | built (`total-recall notify`) · buttons to build |
 | GitHub Issues | a card as an issue, for people who live there | new issues become cards; comments both ways | replace the card | to build |
 | The phone | the board as an installable web app (manifest, a service worker that never caches cards) | everything the board does | a native app | built · Web Push to build (notify covers phones through ntfy) |

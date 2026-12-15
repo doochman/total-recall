@@ -64,5 +64,22 @@ services:
       TZ: ${TZ:-UTC}
     command: ["total-recall", "notify"]
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  trello:                                  # optional: docker compose --profile trello up -d (docs/TRELLO.md)
+    image: ${TR_IMAGE:-total-recall:server}
+    restart: unless-stopped
+    profiles: ["trello"]
+    depends_on: {hive: {condition: service_healthy}}
+    volumes: [data:/data]
+    environment:
+      HIVE: http://hive:8000
+      HIVE_TOKEN: ${HIVE_SECRET:?set HIVE_SECRET in .env}
+      TR_BOARD_PUBLIC_URL: ${BOARD_PUBLIC_URL:-}
+      TR_TRELLO_STATE: /data/trello.json
+      TR_TRELLO_BOARDS: ${TRELLO_BOARDS:-}
+      TR_TRELLO_MEMBERS: ${TRELLO_MEMBERS:-}
+      TRELLO_KEY: ${TRELLO_KEY:-}
+      TRELLO_TOKEN: ${TRELLO_TOKEN:-}
+    command: ["total-recall", "trello"]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
 volumes:
   data: {}
