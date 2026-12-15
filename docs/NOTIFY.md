@@ -1,13 +1,14 @@
 # Notifications
 
 `total-recall notify` tells your squad what needs a person, where the squad already is: Slack, Microsoft Teams, Discord or ntfy
-(a phone app). It sends three things:
+(a phone app). It sends four things:
 
 | What | When | What it says |
 |---|---|---|
 | **A new decision** | once, when it reaches the inbox | the question, the recommended option, how many cards an answer frees, a link to the card |
 | **The morning brief** | once a day at `TR_NOTIFY_BRIEF_AT` (local time) | what waits on a person, the top three, and two numbers from the pilot report |
 | **Down and back** | after two failed looks in a row, and when it answers again | which address stopped answering |
+| **Disk filling up** | when free space in a `TR_NOTIFY_DISK` folder falls under `TR_NOTIFY_DISK_MIN` (default 10%, or e.g. `2GB`), and when there is room again | the folder and how much is free, before writes start to fail |
 
 ## Set it up
 
@@ -26,7 +27,7 @@
    ```
 3. On a squad server, run it next to the board: set `NOTIFY_SLACK` (and the others) in `/opt/total-recall/.env`, then
    `docker compose --profile notify up -d`. It reads the Hive with the operator token, and remembers what it sent in the data
-   volume, so a restart sends nothing twice.
+   volume, so a restart sends nothing twice. There it watches the data volume's free space (`/data`) by itself.
 
 ## Watching the server from outside
 

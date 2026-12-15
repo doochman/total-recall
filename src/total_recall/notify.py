@@ -10,7 +10,9 @@ It reads the Hive with $HIVE and $HIVE_TOKEN (or the squad you joined) and sends
 * **the morning brief**, once a day at $TR_NOTIFY_BRIEF_AT (local time, e.g. 07:00): what waits on a person, the top three, and the
   pilot report's two headline numbers;
 * **down and back**, for each URL in $TR_NOTIFY_WATCH (comma-separated /health addresses): after two failed looks in a row, and
-  when it answers again.
+  when it answers again;
+* **a disk filling up**, for each folder in $TR_NOTIFY_DISK (comma-separated, e.g. /data): when free space falls under
+  $TR_NOTIFY_DISK_MIN (default 10%; or an amount such as 2GB), before writes start to fail, and when there is room again.
 
 Channels (any of them, all optional): $TR_NOTIFY_SLACK and $TR_NOTIFY_TEAMS (incoming webhook URLs), $TR_NOTIFY_DISCORD (a
 webhook URL), $TR_NOTIFY_NTFY (an ntfy topic URL). $TR_NOTIFY_DETAIL=counts sends numbers only, never a card's title (for a chat
@@ -209,6 +211,43 @@ def watch(st: dict[str, Any], fetch: Callable[[str], bool] | None = None, **kw) 
     return said
 
 
+def _min_free(total: int, env: dict | None = None) -> int:
+    raw = ((os.environ if env is None else env).get("TR_NOTIFY_DISK_MIN") or "10%").strip().upper()
+    try:
+        if raw.endswith("%"):
+            return int(total * float(raw[:-1]) / 100)
+        for unit, mult in (("TB", 1 << 40), ("GB", 1 << 30), ("MB", 1 << 20)):
+            if raw.endswith(unit):
+                return int(float(raw[:-len(unit)]) * mult)
+        return int(raw)
+    except ValueError:
+        return total // 10
+
+
+def disk(st: dict[str, Any], usage: Callable[[str], Any] | None = None, env: dict | None = None, **kw) -> list[str]:
+    """Low on space once, room again once, for each folder in TR_NOTIFY_DISK."""
+    import shutil
+    usage = usage or shutil.disk_usage
+    folders = [f.strip() for f in ((os.environ if env is None else env).get("TR_NOTIFY_DISK") or "").split(",") if f.strip()]
+    said = []
+    d = st.setdefault("disk", {})
+    for f in folders:
+        try:
+            u = usage(f)
+        except OSError:
+            continue
+        low = u.free < _min_free(u.total, env)
+        gb = u.free / (1 << 30)
+        if low and not d.get(f):
+            send("Disk filling up", f"{f} has {gb:.1f} GB free ({u.free * 100 // max(u.total, 1)}%). Grow the disk or prune before writes fail.", env=env, **kw)
+            said.append(f"low {f}")
+        elif not low and d.get(f):
+            send("Disk has room again", f"{f} has {gb:.1f} GB free.", env=env, **kw)
+            said.append(f"ok {f}")
+        d[f] = low
+    return said
+
+
 def look(st: dict[str, Any], **kw) -> None:
     try:
         new_decisions(st, **kw)
@@ -217,6 +256,7 @@ def look(st: dict[str, Any], **kw) -> None:
     except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
         print(f"notify: the Hive did not answer: {exc}", file=sys.stderr)
     watch(st, **kw)
+    disk(st, **kw)
 
 
 def main(args: Any) -> int:

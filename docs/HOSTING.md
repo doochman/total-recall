@@ -50,6 +50,17 @@ BOARD_OWNERS=you@example.com deploy/gcp/deploy.sh start    # .env with a new HIV
 tailnet), or tag it `tag:tr-server` and add the rule in [`edge/tailscale/policy.json`](../edge/tailscale/policy.json), which lets
 your members and shared users reach ports 443 and 8443 only. Then each of them joins with their own link ([JOINING.md](JOINING.md)).
 
+**Check it** at any time, on the server or from your desk over the tailnet. It changes nothing and says what to fix:
+
+```bash
+HIVE=https://total-recall.<tailnet>.ts.net:8443 HIVE_TOKEN=<HIVE_SECRET> TR_BOARD_URL=https://total-recall.<tailnet>.ts.net \
+  total-recall server-check
+```
+
+It checks that the Hive refuses a caller without a token, server mode, that someone is an admin, that every personal link
+expires and none is about to stop, the disk's free space, that the board shows nothing to a stranger, and, on the server with
+`TR_BACKUP_DIR=/opt/total-recall/backups`, that last night's backup exists and was copied off the machine.
+
 `push` takes a backup with `scripts/tr-backup` unless you name a backup folder. `start` prints the board's address,
 `https://total-recall.<your-tailnet>.ts.net`. `deploy.sh status` shows the stack, and `deploy.sh destroy` removes the VM
 (its snapshots are kept).
@@ -74,6 +85,43 @@ on a live lease is refused. Removing the person, or giving them a new link, stop
 **The operator's tools on your desk** (`loopd`, `pr_sync`, the night shift, `dispatch`) use the server's `HIVE_SECRET` from
 `/opt/total-recall/.env`: they act across every board.
 
+## Backups off the VM
+
+The VM takes a backup each night (`tr-backup`, newest five plus weekly copies) and a disk snapshot each day. Both live in the same
+project. To keep a copy that survives losing the VM or the project:
+
+```bash
+PROJECT=my-project BACKUP_PROJECT=my-backups deploy/gcp/deploy.sh bucket
+```
+
+It makes a bucket in `BACKUP_PROJECT` (another project is best; default: the same one) with public access blocked and objects
+deleted after `BACKUP_DAYS` (90). It gives the VM a service account that may only **create** objects in that bucket, so a
+compromised VM cannot read, overwrite or delete a backup. It restarts the VM once to attach the account, writes
+`TR_BACKUP_COPY_TO=gs://<bucket>/<vm>` to `/opt/total-recall/backup.env`, and takes and copies a backup to prove it. From then on
+`tr-backup check` fails until the newest backup is copied. Not yet run against a real project: run `tr-backup check` on the VM
+after the first night.
+
+Elsewhere, set `TR_BACKUP_COPY_TO` yourself: `gs://...` uses gcloud, `s3://...` the aws CLI, anything else rclone (`b2:bucket/tr`).
+
+## Company sign-in instead of Tailscale
+
+When people should sign in with the company's accounts (Google Workspace, Microsoft, GitHub, Okta), put a sign-in proxy in
+front of the board instead of Tailscale: [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), Cloudflare Access or Google
+Cloud IAP. The proxy signs people in and names them in a header; the board looks that login up on its People page, exactly as it
+does with a tailnet login.
+
+| Setting | What it is | oauth2-proxy | Cloudflare Access | Google IAP |
+|---|---|---|---|---|
+| `TR_TRUST_PROXY_HEADER` | the header with the person's email | `X-Forwarded-Email` | `Cf-Access-Authenticated-User-Email` | `X-Goog-Authenticated-User-Email` |
+| `TR_TRUST_PROXY_NAME_HEADER` | optional: their display name | `X-Forwarded-User` | - | - |
+| `TR_TRUSTED_PROXIES` | the addresses the proxy calls the board from (default `127.0.0.1/32,::1/128`) | the proxy container's network, e.g. `172.18.0.0/16` | `cloudflared`'s address | `35.191.0.0/16,130.211.0.0/22` |
+
+The header is believed **only** when the request comes from one of `TR_TRUSTED_PROXIES`, so a caller who reaches the board another
+way cannot name themselves. Keep the board's own port closed to everything but the proxy. Someone the proxy signs in who is not on
+the People page is a guest of `TR_BOARD_GUEST_PROJECTS` (nobody, when that is empty); `TR_BOARD_OWNERS` lists the admins. Agents
+still use personal tokens with the Hive, which does not read the header. Google IAP and Cloudflare also send a signed JWT; the
+board does not verify it yet, which is why the address check matters.
+
 ## Moving back
 
 The server's data is one SQLite file and an attachments folder in the Docker volume `total-recall_data`. Copy it back with
@@ -81,6 +129,4 @@ The server's data is one SQLite file and an attachments folder in the Docker vol
 
 ## Not built yet
 
-- **Backups to a bucket.** The daily disk snapshots are off-site. A copy of `tr-backup` in a Cloud Storage bucket would
-  survive deleting the project too.
 - **Loop status from the server.** Settings › Loop needs `TR_LOOPD_URL` to reach your desk's loop service over the tailnet.

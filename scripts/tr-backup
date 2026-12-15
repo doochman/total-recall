@@ -7,6 +7,12 @@
     scripts/tr-backup list [--json] every backup kept: when, what is in it, and which are the weekly copies
     scripts/tr-backup install      write and enable a systemd user timer that runs this every day at 03:40
     scripts/tr-backup restore-help print the steps to put a backup back (it never restores by itself)
+    scripts/tr-backup copy         copy the newest backup off this machine again (to $TR_BACKUP_COPY_TO)
+
+Off this machine: with $TR_BACKUP_COPY_TO set, each backup is also copied there after it is checked: gs://bucket/folder (gcloud),
+s3://bucket/folder (aws), or an rclone remote such as b2:bucket/folder. The copy is a new folder each time and never overwrites
+or deletes, so the bucket can grant this machine create-only rights. A copy that fails leaves the backup here and exits 1;
+`check` then fails too, until a copy succeeds.
 
 The store is one SQLite file in the volume of the container $HIVE_CONTAINER (default dustlabs-hive). The copy is taken with SQLite's
 online backup, so the Hive keeps running and a write in flight cannot tear it. Backups go to $TR_BACKUP_DIR
@@ -28,6 +34,7 @@ KEEP = int(os.environ.get("TR_BACKUP_KEEP", "5"))         # the newest daily cop
 WEEKS = int(os.environ.get("TR_BACKUP_WEEKS", "2"))       # the newest weekly copies: with a daily timer one is always 7 to 14 days old
 WEEK_SECONDS = 6.5 * 86400                                # a new copy is a weekly one when the last weekly is at least this old
 MAX_AGE_HOURS = 26
+COPY_TO = os.environ.get("TR_BACKUP_COPY_TO", "").strip().rstrip("/")
 DOCKER = shutil.which("docker") or "/snap/bin/docker"
 IN_CONTAINER = (
     "import sqlite3,os;"
@@ -144,8 +151,27 @@ def backup():
         shutil.rmtree(tmp, ignore_errors=True)
         raise
     kept = prune()
+    if COPY_TO:
+        copy_off(run)
     print(f"backup {run}{' (weekly)' if manifest['weekly'] else ''}: {counts['tasks']} cards, {counts['memories']} memories, "
           f"{manifest['db_bytes'] // 1024} KB store, {manifest['attachments_bytes'] // 1024} KB attachments; {kept} kept")
+
+
+def copy_command(run: Path, to: str) -> list:
+    """The command that copies one backup folder to ``to``, by its scheme."""
+    if to.startswith("gs://"):
+        return ["gcloud", "storage", "cp", "--recursive", str(run), f"{to}/"]
+    if to.startswith("s3://"):
+        return ["aws", "s3", "cp", "--recursive", "--only-show-errors", str(run), f"{to}/{run.name}"]
+    return ["rclone", "copy", str(run), f"{to}/{run.name}"]
+
+
+def copy_off(run: Path, to: str = "", runner=subprocess.run) -> None:
+    to = (to or COPY_TO).rstrip("/")
+    r = runner(copy_command(run, to), capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"backup {run.name} is here, but the copy to {to} failed: {(r.stderr or r.stdout).strip()[:300]}")
+    (run / "copied.json").write_text(json.dumps({"to": f"{to}/{run.name}", "at": time.time()}))
 
 
 def check():
@@ -162,6 +188,11 @@ def check():
     week = [(p, x) for p, x in runs() if time.time() - x.get("taken_at", 0) >= 6 * 86400]
     line += (f"; a week-old copy: {week[-1][0].name} ({(time.time() - week[-1][1]['taken_at']) / 86400:.0f} days)" if week
              else "; no copy a week old yet (one is kept once a week)")
+    if COPY_TO:
+        copied = json.loads((run / "copied.json").read_text()) if (run / "copied.json").exists() else None
+        if not copied:
+            sys.exit(line + f" — but it was not copied to {COPY_TO}. Copy it: scripts/tr-backup copy")
+        line += f"; copied to {copied['to']}"
     if hours > MAX_AGE_HOURS:
         sys.exit(line + f" — older than {MAX_AGE_HOURS} hours: is the timer running? systemctl --user list-timers total-recall-backup.timer")
     print(line)
@@ -208,4 +239,5 @@ equal to the manifest, and writes work. The first version of step 2 failed on an
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "backup"
     {"backup": backup, "check": check, "install": install, "restore-help": lambda: print(RESTORE),
-     "list": lambda: listing("--json" in sys.argv)}.get(cmd, lambda: sys.exit(__doc__))()
+     "list": lambda: listing("--json" in sys.argv),
+     "copy": lambda: copy_off(newest()) if COPY_TO and newest() else sys.exit("set TR_BACKUP_COPY_TO, and take a backup first")}.get(cmd, lambda: sys.exit(__doc__))()

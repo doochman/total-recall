@@ -73,3 +73,29 @@ def test_a_green_pr_of_a_kind_at_level_two_is_a_one_minute_merge_in_the_inbox(hi
     inbox = hive.get("/api/inbox?project=p").json()
     item = next(i for i in inbox["items"] if i["id"] == t)
     assert item["trust_level"] == 2 and "earned level 2" in item["why"] and inbox["minutes"] == 1
+
+
+def test_levels_are_recomputed_at_most_once_a_minute_on_a_busy_board(tmp_path, monkeypatch):
+    """On a busy board every write changes the ledger; the inbox must not rebuild the whole ladder on each read."""
+    from total_recall import task_events, task_trust
+    db = str(tmp_path / "l.db")
+    import sqlite3
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, description TEXT, status TEXT, priority INT, branch TEXT, "
+                 "created_at REAL, updated_at REAL, metadata_json TEXT)")
+    task_events.ensure(conn)
+    conn.commit()
+    conn.close()
+    calls = []
+    real = task_trust.ladder
+    monkeypatch.setattr(task_trust, "ladder", lambda p, project=None: calls.append(p) or real(p, project))
+    task_trust._CACHE.clear()
+    task_trust.levels_cached(db, now=1000)
+    task_events.post(db, "tool.tick", None, "test", {})                     # the ledger moved
+    task_trust.levels_cached(db, now=1030)                                  # within the minute: no rebuild
+    assert len(calls) == 1
+    task_trust.levels_cached(db, now=1061)                                  # after it: rebuilt, once
+    task_trust.levels_cached(db, now=1062)
+    assert len(calls) == 2
+    task_trust.levels_cached(db, now=1200)                                  # nothing new in the ledger: no rebuild
+    assert len(calls) == 2

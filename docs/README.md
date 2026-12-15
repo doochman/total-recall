@@ -7,6 +7,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | Page | What it covers |
 |---|---|
 | [The guide](GUIDE.md) | The inbox in depth, how people and agents share the work, roles and the trust ladder, the board's settings, the architecture, and running and sharing it |
+| [Running it for a team](TEAMS.md) | The host's checklist, from a server to a squad working it, each step linked |
 | [Sharing the board](SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
 | [Joining a squad](JOINING.md) | From your personal link to the backlog on your own clones: `total-recall join`, `tr-board`, the doctor |
 | [Hosting on a server](HOSTING.md) | Server mode, the slim image, and one free-tier Google Cloud VM behind Tailscale |
@@ -14,6 +15,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | [Leaving the desk](LEAVE-THE-DESK.md) | The loop service that runs agents unattended, and deciding from your phone |
 | [Notifications](NOTIFY.md) | New decisions, the morning brief and an uptime watch, to Slack, Teams, Discord or ntfy |
 | [Trello](TRELLO.md) | A board's decisions as Trello cards; a tick or a comment there answers as the person, by their role |
+| [Webhooks](WEBHOOKS.md) | Every change on the board as a signed POST to your own tools |
 | [Telemetry](telemetry.md) | What leaves your machine: nothing, unless you point it somewhere |
 
 ## For agents and the tools they use

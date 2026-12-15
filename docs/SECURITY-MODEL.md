@@ -110,7 +110,7 @@ last use of each link is noted (at most every five minutes) and shown in Team & 
 |---|---|---|
 | Someone on the internet reaches the board or the API | No public port; loopback binds; the cloud firewall admits SSH only from IAP | built (deploy/gcp) |
 | A request with no identity is treated as the host | Server mode: no identity is nobody; sharing-off is never "everyone is admin" | built |
-| A spoofed identity header | Tailscale headers trusted only with `TR_TRUST_TAILSCALE=1`, behind `tailscale serve` | built · a signed header from an SSO proxy: not yet |
+| A spoofed identity header | Tailscale headers trusted only with `TR_TRUST_TAILSCALE=1`, behind `tailscale serve` | built · a sign-in proxy's header (`TR_TRUST_PROXY_HEADER`), trusted only from `TR_TRUSTED_PROXIES` · verifying the proxy's signed JWT: not yet |
 | A teammate's agent reaches other boards or the memory library | `PersonScope`: role and boards on every Hive route; memory, night shift and bulk routes for admins only | built |
 | Two agents on one card; a card taken from someone | Exclusive leases; a claim over a live lease is refused (409) by the Hive and by `tr-board` | built |
 | A cross-site page posts to the board as the host or a person | Same-origin check on every board write; the Hive's CORS admits only `localhost` unless `HIVE_CORS_ORIGINS` names others | built |
@@ -122,7 +122,7 @@ last use of each link is noted (at most every five minutes) and shown in Team & 
 | Model keys leaking through the server | A person's key stays in their browser and is sent only with the request that needs it; the server does not store or log it | built |
 | A compromised dependency or release | PyPI Trusted Publishing (no stored PyPI token); the image built and pushed to GHCR by CI; every action pinned to a commit hash (Dependabot keeps them current); CodeQL; pip-audit in CI; OpenSSF Scorecard | built · secret scanning: a repository setting |
 | A Trello or Slack account misused to decide | Each outside member mapped to a person, their role applied, unknown members ignored and reported | built for Trello: a maintainer decides, a guest suggests, anyone else is refused, the tick undone and `trello.refused` written to the ledger (tests/test_trello.py); Slack: not yet |
-| Losing the record | Online SQLite backups (`scripts/tr-backup`, a daily timer with `tr-backup install`, keeps the newest five and weekly copies); daily disk snapshots kept 14 days (deploy/gcp); on the server `tr-backup` each night and `scripts/restore-drill` each month (cron, deploy/gcp/vm-setup.sh); `deploy/gcp/restore.sh` | built · a copy outside the cloud project: not yet |
+| Losing the record | Online SQLite backups (`scripts/tr-backup`, a daily timer with `tr-backup install`, keeps the newest five and weekly copies); daily disk snapshots kept 14 days (deploy/gcp); on the server `tr-backup` each night and `scripts/restore-drill` each month (cron, deploy/gcp/vm-setup.sh); `deploy/gcp/restore.sh` | built · a copy outside the machine: `TR_BACKUP_COPY_TO`, and `deploy.sh bucket` makes a bucket (another project if you choose) that the VM may only add to, never read, overwrite or delete; `server-check` fails until last night's copy is there |
 
 ## Data that leaves the machine
 
@@ -140,6 +140,11 @@ only where you point them:
 - **The Trello bridge** is per board and off by default: only the decisions of the projects named in `TR_TRELLO_BOARDS` reach
   Trello (their title, description and options), and nothing else on the board does. The key and token travel in a header, never
   in a URL. A Slack bridge, when built, follows the same rules.
+- **Webhooks** (`total-recall webhooks`) send ledger events (kind, card id, title, board, who) to the URLs the host sets, and
+  only those; each post is signed with `TR_WEBHOOK_SECRET` so a receiver can refuse a forgery, and the loop will not run
+  unsigned unless told to. Filter by board (`TR_WEBHOOK_PROJECTS`) to keep a client's board out.
+- **Export** (`/api/export`, `/export`) gives a board's whole record to whoever may read that board, and no more: a person's
+  token or link exports only their own boards.
 
 ## What is not defended
 

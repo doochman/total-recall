@@ -28,6 +28,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr trust <id> | --list                  read a card's check (metadata.accept_cmd) and trust it to run on this machine: a person, at a terminal
     tr ladder [project]                     the trust ladder: what level each kind of work has earned, with the evidence
     tr pilot [project] [--days 14]          the pilot report: decision wait, throughput, first-try passes, struggles, inbox minutes, time to join
+    tr export [project] [--markdown] [--out FILE]   a board's whole record (cards, comments, decisions, the ledger) as JSON, or as a document
     tr events <id>                          a card's ledger: every state change, in order
     tr link <id> <pull request URL or owner/repo#12>   link a pull request to the card (tools/pr_sync.py keeps its state)
     tr prs [project]                        the merge queue: open pull requests on cards, in the order to merge
@@ -225,7 +226,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check', 'markdown'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -463,6 +464,21 @@ def main():
             print(f"  L{row['level']} {row['project']:<15} {row['work_kind']:<11} {row['tier']:<9} {row['passes']:>3} pass {row['struggles']:>2} struggle {row['fails']:>2} fail {row['escapes']:>2} escape  {row['next']}")
             print(f"     {ev}")
         print('Levels: ' + ' · '.join(f"{k} {v}" for k, v in r['rules'].items()))
+    elif cmd == 'export':
+        q = {**({'project': a[0]} if a else {}), **({'fmt': 'markdown'} if flags.get('markdown') else {})}
+        headers = {'Authorization': 'Bearer ' + TOKEN} if TOKEN else {}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(H + '/api/export?' + urllib.parse.urlencode(q), headers=headers), timeout=300) as r:
+                body = r.read()
+        except urllib.error.HTTPError as e:
+            sys.exit(f'{e.code} GET /api/export: {e.read().decode("utf8", "replace")[:300]}')
+        out = flags.get('out')
+        if isinstance(out, str):
+            with open(os.path.expanduser(out), 'wb') as f:
+                f.write(body)
+            print(f'wrote {out} ({len(body) // 1024} KB)')
+        else:
+            sys.stdout.write(body.decode('utf8'))
     elif cmd == 'pilot':
         q = {'days': flags.get('days') or '14', **({'project': a[0]} if a else {})}
         r = call('GET', '/api/pilot?' + urllib.parse.urlencode(q))

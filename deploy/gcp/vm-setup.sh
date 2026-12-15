@@ -17,7 +17,7 @@ mkdir -p /opt/total-recall/backups && chmod 700 /opt/total-recall /opt/total-rec
 # A backup every night (newest five plus weekly copies) and a restore drill each month that proves the newest one restores.
 cat > /etc/cron.d/total-recall <<'CRON'
 SHELL=/bin/sh
-40 3 * * * root HIVE_CONTAINER=total-recall-hive-1 TR_BACKUP_DIR=/opt/total-recall/backups python3 /opt/total-recall/tr-backup >> /var/log/total-recall-backup.log 2>&1
+40 3 * * * root set -a; [ -f /opt/total-recall/backup.env ] && . /opt/total-recall/backup.env; HIVE_CONTAINER=total-recall-hive-1 TR_BACKUP_DIR=/opt/total-recall/backups python3 /opt/total-recall/tr-backup >> /var/log/total-recall-backup.log 2>&1
 10 4 1 * * root TR_BACKUP_DIR=/opt/total-recall/backups python3 /opt/total-recall/restore-drill >> /var/log/total-recall-drill.log 2>&1
 CRON
 chmod 644 /etc/cron.d/total-recall
