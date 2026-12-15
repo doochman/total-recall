@@ -181,6 +181,10 @@ clones the repositories their boards work on and connects their own Claude Code,
 **Decide from anywhere.** On a phone the board opens on the inbox, over a private network such as Tailscale
 ([docs/SHARING-THE-BOARD.md](docs/SHARING-THE-BOARD.md)).
 
+**Host it for a squad.** One free-tier VM, backups off the machine, company sign-in if you want it, decisions in Slack or
+Trello, webhooks to your own tools, and `total-recall server-check` to prove it is set up right: the host's checklist is
+[docs/TEAMS.md](docs/TEAMS.md).
+
 </td></tr></table>
 
 ## Measured, not guessed
@@ -239,6 +243,7 @@ is optional. The name stayed, because the record of every decision and hand-back
 | [The night shift](docs/NIGHT-SHIFT.md) | Test runs at night with no AI, and the morning brief |
 | [Leaving the desk](docs/LEAVE-THE-DESK.md) | Running agents unattended, and deciding from your phone |
 | [Sharing the board](docs/SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
+| [Running it for a team](docs/TEAMS.md) | The host's checklist: server, backups, the check, invitations, Slack and Trello, the pilot report |
 | [Joining a squad](docs/JOINING.md) | From your personal link to the backlog on your own clones, in one command |
 | [Hosting on a server](docs/HOSTING.md) | Server mode, and the board on one free-tier Google Cloud VM behind Tailscale |
 | [AGENTS.md](AGENTS.md) | For agents and contributors working on Total Recall itself |
