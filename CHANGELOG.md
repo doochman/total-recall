@@ -8,6 +8,8 @@ All notable changes to **total-recall** are documented here.
 
 ### Changed
 - **Licensed under Apache 2.0** (an explicit patent grant; releases up to 0.5.0 stay MIT). See LICENSE and NOTICE.
+- **Contributions are signed off (DCO) instead of a CLA**: `git commit -s`; a read-only check replaces the CLA bot, which needed write
+  permissions and stopped starting once the repository was public.
 - The website has a mark and a wordmark.
 
 ### Fixed

@@ -7,7 +7,7 @@ Thanks for your interest — Total Recall is a small project with an ambitious s
 1. **File an issue first** for anything larger than a typo. We'll tell you fast if it fits.
 2. **Fork, branch, PR** against `main`. Keep PRs focused and under ~400 lines when possible.
 3. **All tests pass, ruff is clean, mypy is clean.** CI enforces this.
-4. **You'll be asked to sign the CLA** on your first PR. It's one click.
+4. **Sign off each commit** (`git commit -s`): the Developer Certificate of Origin, [DCO.md](DCO.md). A check says which commit is missing it.
 5. **Be kind.** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ---
@@ -71,15 +71,17 @@ Before you open a PR:
 - [ ] Updated `CHANGELOG.md` under `## Unreleased`
 - [ ] Updated docs in `docs/` if you changed a CLI command, an MCP tool, or the pipeline shape
 - [ ] Kept the PR under ~400 lines of net change (split larger work)
-- [ ] Signed the CLA (bot will ask on first PR)
+- [ ] Every commit is signed off (`git commit -s`, see DCO.md)
 
 ---
 
-## Contributor License Agreement (CLA)
+## Developer Certificate of Origin (DCO)
 
-To keep the project relicensable (needed for enterprise agreements and dual-license support tiers), every contributor signs a lightweight CLA on their first PR. It's handled automatically by the [CLA Assistant bot](https://cla-assistant.io/) — you'll get a comment with a one-click link. See [CLA.md](CLA.md) for the full text.
-
-**In plain English:** you keep your copyright, we get a broad license to use, sublicense, and relicense your contribution. This is the same CLA model used by Apache, Google, and most enterprise-grade OSS projects.
+Total Recall is licensed under Apache 2.0, and contributions come in under the same license. Instead of a contributor
+agreement there is the Developer Certificate of Origin: by adding `Signed-off-by: Your Name <email>` to each commit
+(`git commit -s` does it), you certify that you wrote the change or otherwise have the right to submit it under the
+project's license. You keep your copyright. The full text is in [DCO.md](DCO.md); `.github/workflows/dco.yml` checks it on
+every pull request.
 
 ---
 
