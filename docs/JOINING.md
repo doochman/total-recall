@@ -12,8 +12,8 @@ uvx total-recall-board join 'https://<board>/join?t=<your token>'
 ```
 
 `uvx` (from [uv](https://docs.astral.sh/uv/)) runs it without installing anything first. With pipx: `pipx install
-total-recall-board`, then `total-recall join '<link>'`. Before the first release on PyPI, the board shows the same line with
-`--from 'git+https://github.com/doochman/total-recall'`. For `tr-board` on your PATH afterwards, install it once:
+total-recall-board`, then `total-recall join '<link>'` ([on PyPI](https://pypi.org/project/total-recall-board/)). A board
+whose host set `TR_INSTALL_SPEC` to a git URL shows that line with `--from` instead. For `tr-board` on your PATH afterwards, install it once:
 `uv tool install total-recall-board` (or pipx).
 
 `join` does five things, and asks only where your clones are:

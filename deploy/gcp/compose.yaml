@@ -32,7 +32,7 @@ services:
       TR_BOARD_OWNERS: ${BOARD_OWNERS:?set BOARD_OWNERS (your Tailscale login) in .env}
       TR_BOARD_PUBLIC_URL: ${BOARD_PUBLIC_URL:-}
       TR_HIVE_PUBLIC_URL: ${HIVE_PUBLIC_URL:-}
-      TR_INSTALL_SPEC: ${INSTALL_SPEC:-git+https://github.com/doochman/total-recall}   # the join line; total-recall-board once it is on PyPI   # shown to each person in Settings › You, Connect your agent
+      TR_INSTALL_SPEC: ${INSTALL_SPEC:-total-recall-board}   # the join line (uvx total-recall-board join), shown in invitations and Settings › You
       TR_BOARD_DESK_NAME: ${BOARD_DESK_NAME:-}
       TR_PROMPT_KEY: ${TR_PROMPT_KEY:-}
       TR_LOOPD_URL: ${TR_LOOPD_URL:-}      # your desk's loop service over the tailnet, e.g. http://<desk>:7340
