@@ -5,6 +5,7 @@
 #   PROJECT=my-project deploy/gcp/deploy.sh push [backup folder]   the image, these files and a backup (default: take one now)
 #   (then, once:  gcloud compute ssh total-recall --tunnel-through-iap -- sudo tailscale up --ssh --hostname=total-recall)
 #   PROJECT=my-project BOARD_OWNERS=you@example.com deploy/gcp/deploy.sh start   .env, the restore, and tailscale serve
+#   PROJECT=my-project [BACKUP_PROJECT=other-project] deploy/gcp/deploy.sh bucket   nightly backups copied to a bucket, create-only
 #   PROJECT=my-project deploy/gcp/deploy.sh status | destroy
 # Settings: ZONE (us-central1-a), NAME (total-recall), MACHINE (e2-micro). See docs/HOSTING.md.
 set -euo pipefail
@@ -52,6 +53,24 @@ push)
 start)
   : "${BOARD_OWNERS:?set BOARD_OWNERS to your Tailscale login, the admin of the board}"
   on_vm "sudo /opt/total-recall/start-on-vm.sh $BOARD_OWNERS" ;;
+bucket)
+  # A copy of each night's backup outside the VM, best in another project (BACKUP_PROJECT) so deleting this one cannot take it.
+  # The VM gets a service account that may only create objects in that one bucket: it cannot read, overwrite or delete a backup.
+  # Objects are deleted after BACKUP_DAYS (90). Attaching the account restarts the VM once (about a minute).
+  BP="${BACKUP_PROJECT:-$PROJECT}"; BUCKET="${BACKUP_BUCKET:-$BP-total-recall-backups}"; SA="tr-backup@$PROJECT.iam.gserviceaccount.com"
+  GB=(gcloud --project "$BP" --quiet)
+  "${GB[@]}" services enable storage.googleapis.com
+  exists iam service-accounts describe "$SA" || "${G[@]}" iam service-accounts create tr-backup --display-name "Total Recall backups (create only)"
+  "${GB[@]}" storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 || "${GB[@]}" storage buckets create "gs://$BUCKET" --location "$REGION" \
+    --uniform-bucket-level-access --public-access-prevention
+  mkdir -p "$WORK" && printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":%s}}]}' "${BACKUP_DAYS:-90}" > "$WORK/lifecycle.json"
+  "${GB[@]}" storage buckets update "gs://$BUCKET" --lifecycle-file "$WORK/lifecycle.json"
+  "${GB[@]}" storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$SA" --role roles/storage.objectCreator >/dev/null
+  "${G[@]}" compute instances stop "$NAME" --zone "$ZONE"
+  "${G[@]}" compute instances set-service-account "$NAME" --zone "$ZONE" --service-account "$SA" --scopes storage-rw
+  "${G[@]}" compute instances start "$NAME" --zone "$ZONE"
+  on_vm "echo 'TR_BACKUP_COPY_TO=gs://$BUCKET/$NAME' | sudo tee /opt/total-recall/backup.env >/dev/null && cd /opt/total-recall && sudo docker compose --env-file .env up -d && sudo sh -c 'set -a; . ./backup.env; HIVE_CONTAINER=total-recall-hive-1 TR_BACKUP_DIR=/opt/total-recall/backups python3 tr-backup && python3 tr-backup check'"
+  echo "backups now also go to gs://$BUCKET/$NAME each night (create-only; deleted after ${BACKUP_DAYS:-90} days)" ;;
 status)
   on_vm "cd /opt/total-recall && sudo docker compose --env-file .env ps && tailscale serve status" ;;
 destroy)

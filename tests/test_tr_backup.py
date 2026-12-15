@@ -110,3 +110,34 @@ def test_list_says_what_is_kept(trb, capsys):
     trb.listing(as_json=True)
     out = json.loads(capsys.readouterr().out)
     assert out["keep"] == trb.KEEP and out["backups"][0]["name"] == "hive-20260101-000000" and out["backups"][0]["tasks"] is None
+
+
+# ── a copy off this machine ($TR_BACKUP_COPY_TO) ──────────────────────────────────────────────────────────────────────
+def test_the_copy_command_follows_the_scheme(trb, tmp_path):
+    run = tmp_path / "hive-20261215-034000"
+    assert trb.copy_command(run, "gs://b/tr") == ["gcloud", "storage", "cp", "--recursive", str(run), "gs://b/tr/"]
+    assert trb.copy_command(run, "s3://b/tr")[-1] == "s3://b/tr/hive-20261215-034000"
+    assert trb.copy_command(run, "b2:b/tr") == ["rclone", "copy", str(run), "b2:b/tr/hive-20261215-034000"]
+
+
+def test_a_copied_backup_passes_check_and_an_uncopied_one_fails(trb, monkeypatch, capsys):
+    import subprocess
+    run = _run(trb.DEST, "hive-20261215-034000", 1)
+    monkeypatch.setattr(trb, "COPY_TO", "gs://b/tr")
+    with pytest.raises(SystemExit) as e:
+        trb.check()
+    assert "not copied to gs://b/tr" in str(e.value)
+    seen = []
+    trb.copy_off(run, runner=lambda cmd, **k: seen.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    assert seen[0][:3] == ["gcloud", "storage", "cp"]
+    trb.check()
+    assert "copied to gs://b/tr/hive-20261215-034000" in capsys.readouterr().out
+
+
+def test_a_failed_copy_keeps_the_backup_and_says_so(trb):
+    import subprocess
+    run = _run(trb.DEST, "hive-20261215-034000", 1)
+    with pytest.raises(SystemExit) as e:
+        trb.copy_off(run, "gs://b/tr", runner=lambda cmd, **k: subprocess.CompletedProcess(cmd, 1, "", "AccessDenied"))
+    assert "is here, but the copy to gs://b/tr failed: AccessDenied" in str(e.value)
+    assert run.exists() and not (run / "copied.json").exists()

@@ -74,6 +74,24 @@ on a live lease is refused. Removing the person, or giving them a new link, stop
 **The operator's tools on your desk** (`loopd`, `pr_sync`, the night shift, `dispatch`) use the server's `HIVE_SECRET` from
 `/opt/total-recall/.env`: they act across every board.
 
+## Backups off the VM
+
+The VM takes a backup each night (`tr-backup`, newest five plus weekly copies) and a disk snapshot each day. Both live in the same
+project. To keep a copy that survives losing the VM or the project:
+
+```bash
+PROJECT=my-project BACKUP_PROJECT=my-backups deploy/gcp/deploy.sh bucket
+```
+
+It makes a bucket in `BACKUP_PROJECT` (another project is best; default: the same one) with public access blocked and objects
+deleted after `BACKUP_DAYS` (90). It gives the VM a service account that may only **create** objects in that bucket, so a
+compromised VM cannot read, overwrite or delete a backup. It restarts the VM once to attach the account, writes
+`TR_BACKUP_COPY_TO=gs://<bucket>/<vm>` to `/opt/total-recall/backup.env`, and takes and copies a backup to prove it. From then on
+`tr-backup check` fails until the newest backup is copied. Not yet run against a real project: run `tr-backup check` on the VM
+after the first night.
+
+Elsewhere, set `TR_BACKUP_COPY_TO` yourself: `gs://...` uses gcloud, `s3://...` the aws CLI, anything else rclone (`b2:bucket/tr`).
+
 ## Company sign-in instead of Tailscale
 
 When people should sign in with the company's accounts (Google Workspace, Microsoft, GitHub, Okta), put a sign-in proxy in
@@ -100,6 +118,4 @@ The server's data is one SQLite file and an attachments folder in the Docker vol
 
 ## Not built yet
 
-- **Backups to a bucket.** The daily disk snapshots are off-site. A copy of `tr-backup` in a Cloud Storage bucket would
-  survive deleting the project too.
 - **Loop status from the server.** Settings › Loop needs `TR_LOOPD_URL` to reach your desk's loop service over the tailnet.
