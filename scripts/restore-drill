@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""restore-drill: prove the newest backup restores. Standard library only.
+
+    scripts/restore-drill [backup folder]     default: the newest under $TR_BACKUP_DIR (~/.local/state/total-recall/backups)
+
+It copies the backup's store to a scratch folder (the backup is never touched), opens it, runs SQLite's integrity check, counts the
+cards and memories and compares them with the backup's manifest, and reads every attachment out of attachments.tar. Prints one line
+per check and PASS or FAIL; the exit code is 0 only when everything passed, so a timer can alert on it (notify's down/back, or a
+cron mail). A backup nobody has restored is a hope, not a backup.
+"""
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+DEST = Path(os.environ.get("TR_BACKUP_DIR", str(Path.home() / ".local/state/total-recall/backups")))
+
+
+def newest() -> Path | None:
+    runs = sorted((p for p in DEST.glob("hive-*") if p.is_dir() and not p.name.endswith(".partial")), key=lambda p: p.name)
+    return runs[-1] if runs else None
+
+
+def drill(src: Path) -> list[tuple[bool, str]]:
+    out: list[tuple[bool, str]] = []
+    db = src / "total_recall.db"
+    if not db.is_file():
+        return [(False, f"no total_recall.db in {src}")]
+    manifest = {}
+    try:
+        manifest = json.loads((src / "manifest.json").read_text())
+    except (OSError, ValueError):
+        out.append((False, "no readable manifest.json (the counts cannot be compared)"))
+    with tempfile.TemporaryDirectory(prefix="tr-drill-") as tmp:
+        copy = Path(tmp) / "total_recall.db"
+        shutil.copy2(db, copy)
+        try:
+            conn = sqlite3.connect(copy)
+            ok = conn.execute("PRAGMA integrity_check").fetchone()[0]
+            out.append((ok == "ok", f"integrity check: {ok}"))
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            tasks = conn.execute("SELECT count(*) FROM tasks").fetchone()[0] if "tasks" in tables else None
+            mems = conn.execute("SELECT count(*) FROM memories").fetchone()[0] if "memories" in tables else None
+            conn.close()
+        except sqlite3.Error as exc:
+            return out + [(False, f"the store does not open: {exc}")]
+        out.append((tasks is not None, f"cards: {tasks}"))
+        if "tasks" in manifest:
+            out.append((tasks == manifest["tasks"], f"cards match the manifest ({manifest['tasks']})"))
+        if "memories" in manifest and mems is not None:
+            out.append((mems == manifest["memories"], f"memories match the manifest ({manifest['memories']})"))
+        tar = src / "attachments.tar"
+        if tar.is_file():
+            try:
+                with tarfile.open(tar) as t:
+                    files = [m for m in t.getmembers() if m.isfile()]
+                    for m in files:
+                        f = t.extractfile(m)
+                        if f is None or len(f.read()) != m.size:
+                            raise tarfile.TarError(f"{m.name} is short")
+                out.append((True, f"attachments: {len(files)} read back whole"))
+            except (tarfile.TarError, OSError) as exc:
+                out.append((False, f"attachments do not read back: {exc}"))
+        else:
+            out.append((True, "attachments: none in this backup"))
+    return out
+
+
+def main() -> int:
+    src = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else newest()
+    if src is None:
+        print(f"FAIL: no backup under {DEST} (run scripts/tr-backup)")
+        return 1
+    results = drill(src)
+    for ok, what in results:
+        print(f"  {'ok ' if ok else 'BAD'} {what}")
+    passed = all(ok for ok, _ in results)
+    print(f"{'PASS' if passed else 'FAIL'}: restore drill of {src}")
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

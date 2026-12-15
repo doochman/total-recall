@@ -43,10 +43,10 @@ push)
   if [ -z "$SRC" ]; then python3 "$ROOT/scripts/tr-backup" >/dev/null; SRC="$(ls -td "${TR_BACKUP_DIR:-$HOME/.local/state/total-recall/backups}"/hive-* | head -1)"; fi
   echo "== the backup: $SRC"
   rm -rf "$WORK/backup" && cp -r "$SRC" "$WORK/backup"
-  cp "$HERE/compose.yaml" "$HERE/vm-setup.sh" "$HERE/restore.sh" "$HERE/start-on-vm.sh" "$WORK/"
+  cp "$HERE/compose.yaml" "$HERE/vm-setup.sh" "$HERE/restore.sh" "$HERE/start-on-vm.sh" "$ROOT/scripts/tr-backup" "$ROOT/scripts/restore-drill" "$WORK/"
   IMG=(); [ -z "${TR_IMAGE:-}" ] && IMG=("$WORK/image.tar.gz")
-  "${G[@]}" compute scp --zone "$ZONE" --tunnel-through-iap --recurse "${IMG[@]}" "$WORK/compose.yaml" "$WORK/vm-setup.sh" "$WORK/restore.sh" "$WORK/start-on-vm.sh" "$WORK/backup" "$NAME":~/
-  on_vm "sudo bash ~/vm-setup.sh && sudo mkdir -p /opt/total-recall && sudo cp -r ~/compose.yaml ~/restore.sh ~/start-on-vm.sh ~/backup /opt/total-recall/ && if [ -n '${TR_IMAGE:-}' ]; then sudo docker pull '${TR_IMAGE:-}' && echo 'TR_IMAGE=${TR_IMAGE:-}' | sudo tee -a /opt/total-recall/image.env >/dev/null; else gunzip -c ~/image.tar.gz | sudo docker load && rm ~/image.tar.gz; fi"
+  "${G[@]}" compute scp --zone "$ZONE" --tunnel-through-iap --recurse "${IMG[@]}" "$WORK/compose.yaml" "$WORK/vm-setup.sh" "$WORK/restore.sh" "$WORK/start-on-vm.sh" "$WORK/tr-backup" "$WORK/restore-drill" "$WORK/backup" "$NAME":~/
+  on_vm "sudo bash ~/vm-setup.sh && sudo mkdir -p /opt/total-recall && sudo cp -r ~/compose.yaml ~/restore.sh ~/start-on-vm.sh ~/tr-backup ~/restore-drill ~/backup /opt/total-recall/ && if [ -n '${TR_IMAGE:-}' ]; then sudo docker pull '${TR_IMAGE:-}' && echo 'TR_IMAGE=${TR_IMAGE:-}' | sudo tee -a /opt/total-recall/image.env >/dev/null; else gunzip -c ~/image.tar.gz | sudo docker load && rm ~/image.tar.gz; fi"
   echo "pushed. Next, once: gcloud compute ssh $NAME --zone $ZONE --tunnel-through-iap -- sudo tailscale up --ssh --hostname=$NAME"
   echo "      (open the link it prints and approve the machine), then: deploy.sh start" ;;
 start)
