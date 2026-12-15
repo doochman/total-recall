@@ -81,10 +81,16 @@ def check(hive: str, token: str, board: str = "", backup_dir: str = "", copy_to:
         code, _ = fetch(board + "/health", {})
         rows.append(("The board answers", code == 200, board if code == 200 else f"no answer from {board}/health"))
         if code == 200:
-            code, _ = fetch(board + "/whoami", {"X-Forwarded-For": "203.0.113.9"})
-            rows.append(("The board shows nothing to a stranger", code in (401, 403),
-                         "a caller with no link is refused" if code in (401, 403) else
-                         "a stranger reached /whoami: set TR_SERVER_MODE=1 on the board"))
+            code, me = fetch(board + "/whoami", {"X-Forwarded-For": "203.0.113.9"})
+            known = isinstance(me, dict) and bool(me.get("login") or (me.get("name") and me.get("role")))
+            if code == 200 and known and me.get("login"):
+                # Through tailscale serve (or a sign-in proxy) this machine is someone: the check cannot act as a stranger here.
+                rows.append(("The board shows nothing to a stranger", None,
+                             f"not checked from here: this machine reaches the board as {me.get('login')}; run it from outside your network"))
+            else:
+                rows.append(("The board shows nothing to a stranger", code in (401, 403),
+                             "a caller with no link is refused" if code in (401, 403) else
+                             "a stranger reached /whoami: set TR_SERVER_MODE=1 on the board"))
     else:
         rows.append(("The board", None, "not checked: give --board or TR_BOARD_URL"))
     rows += _backups(backup_dir, copy_to, now)
