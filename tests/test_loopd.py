@@ -533,3 +533,15 @@ def test_backups_are_listed_and_taken_through_the_loop_service(lp, tmp_path, mon
     assert call(lp, "POST", "/api/backup", {})[1] == {"started": True}
     assert wait_for(lambda: (lp.BACKUP["last"] or {}).get("ok") is True)
     assert "backup done" in lp.BACKUP["last"]["out"]
+
+
+def test_the_loop_sends_the_operator_token_to_a_hive_in_server_mode(lp, monkeypatch):
+    """A hosted Hive answers only with a token: loopd's calls carry HIVE_TOKEN when it is set, and nothing when it is not."""
+    seen = []
+    real = urllib.request.urlopen
+    monkeypatch.setattr(lp.urllib.request, "urlopen", lambda req, timeout=10: seen.append(req.get_header("Authorization")) or real(req, timeout=timeout))
+    monkeypatch.setenv("HIVE_TOKEN", "op-token")
+    lp.hive("GET", "/api/timers/x")
+    monkeypatch.delenv("HIVE_TOKEN")
+    lp.hive("GET", "/api/timers/x")
+    assert seen == ["Bearer op-token", None]
