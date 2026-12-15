@@ -72,3 +72,16 @@ def test_the_memory_page_opens_no_stream_that_does_not_exist():
 def test_a_first_look_at_a_backlog_with_no_sprint_opens_on_everything():
     """Pressing b on the demo showed an empty board (the default filter was This sprint and no card had one)."""
     assert re.search(r"!localStorage\.getItem\('tr-scope'\) && S\.scope === 'S1' && !tasks\.some\(\(t\) => meta\(t\)\.sprint === 'S1'\)\) S\.scope = 'all'", HTML)
+
+
+def test_the_board_only_ever_calls_its_own_server():
+    """CodeQL js/request-forgery: api() refuses any path that is not relative to this board (no //host, no https://)."""
+    assert re.search(r"async function api\(method, path, body, raw\) \{\n  // Only this board's own server.*\n  if \(typeof path !== 'string' \|\| !/\^\\/\(\?!\\/\)/\.test\(path\)\) throw", HTML)
+
+
+def test_the_memory_page_escapes_attributes_and_pins_its_one_outside_script():
+    page = (Path(__file__).resolve().parent.parent / "tools" / "memory_explorer.html").read_text()
+    esc = page[page.index("function escHtml(s) {"): page.index("}", page.index("function escHtml(s) {"))]
+    assert "&quot;" in esc and "&#39;" in esc                                       # used inside title="..."
+    assert "mermaid@10/" not in page and re.search(r"mermaid@\d+\.\d+\.\d+/dist/mermaid\.min\.js", page)
+    assert "s.integrity = 'sha384-" in page and "securityLevel: 'strict'" in page

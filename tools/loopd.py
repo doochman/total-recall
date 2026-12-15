@@ -928,8 +928,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"runs": list_runs(30)})
         if u.path.startswith("/api/runs/") and u.path.endswith("/log"):
             rid = u.path.split("/")[3]
+            if not rid.isalnum():                                   # checked before it names a path
+                return self.send(404, {"error": "no such run"})
             f = runs_dir() / rid / "log.jsonl"
-            if not rid.isalnum() or not f.exists():
+            if not f.exists():
                 return self.send(404, {"error": "no such run"})
             return self.send(200, "\n".join(f.read_text(errors="replace").splitlines()[-200:]), "text/plain; charset=utf-8")
         if u.path == "/api/doctor":
@@ -949,7 +951,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(429, {"error": "too many wrong tokens; wait a minute"})
             if given and hmac.compare_digest(str(given), token()):
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                return self.send(200, {"ok": True}, extra=[("Set-Cookie", f"loopd={given}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000{secure}")])
+                return self.send(200, {"ok": True}, extra=[("Set-Cookie", f"loopd={token()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000{secure}")])
             FAILS.setdefault(self.who(), []).append(time.time())
             return self.send(401, {"error": "wrong token"})
         if not self.authed():

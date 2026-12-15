@@ -703,7 +703,7 @@ def test_secret_set_get_list_delete(cli, tmp_path):
     assert (tmp_path / "secrets.enc").exists()
     assert cli("secret", "get", "demo_token").out.strip() == "abcdefghijkl"
     r = cli("secret", "list")
-    assert "abcd…kl" in r.out and "abcdefghijkl" not in r.out
+    assert "DEMO_TOKEN" in r.out and "12 characters" in r.out and "abcd" not in r.out   # nothing of the value, its length only
     assert "deleted" in cli("secret", "delete", "demo_token").out
     assert cli("secret", "get", "demo_token").code == 1
     assert cli("secret", "delete", "demo_token").code == 1

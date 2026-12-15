@@ -5766,7 +5766,8 @@ function buildMemoryInspector(node) {
 }
 
 function escHtml(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  // Quotes too: the result is also used inside attributes (title="...").
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 // ── Status bar ────────────────────────────────────────────────────────────────
@@ -5909,7 +5910,6 @@ function renderRecallPanel(results, query) {
     const tierClass   = r.tier === 'working' ? 'working' : r.tier === 'episodic' ? 'episodic' : '';
     const file  = r.filename || (r.source ? r.source.split('/').pop() : '');
     const text  = _esc(r.text || '');
-    const rawText = (r.text || '').replace(/'/g, "\\'").replace(/\n/g, '\\n');
     const id8   = r.id.replace(/-/g, '').substring(0, 8);
     const safeId = JSON.stringify(r.id);
     return `<div class="rc-card" onclick="this.classList.toggle('expanded')" title="ID: ${id8}">
@@ -8948,9 +8948,12 @@ async function _loadMermaid() {
   _mermaidLoading = true;
   return new Promise(resolve => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
+    // An exact version with its integrity hash: whatever the CDN serves must be this file, or it does not run.
+    s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js';
+    s.integrity = 'sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP';
+    s.crossOrigin = 'anonymous';
     s.onload  = () => {
-      window.mermaid?.initialize({ startOnLoad: false, theme: 'dark',
+      window.mermaid?.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'dark',
         themeVariables: { background: '#08081e', primaryColor: '#2a2a6a',
           primaryTextColor: '#c8d0ff', edgeLabelBackground: '#08081e',
           lineColor: '#5050c8' } });
