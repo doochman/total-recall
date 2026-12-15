@@ -199,6 +199,7 @@ def test_a_one_off_run_installs_for_good_and_registers_a_command_that_stays(plac
     monkeypatch.setattr(squad.sys, "prefix", str(tmp_path / ".cache" / "uv" / "archive-v0" / "abc"))
     assert squad.is_one_off()
     monkeypatch.setattr(squad, "self_spec", lambda: "git+https://github.com/doochman/total-recall")
+    monkeypatch.setattr(squad.shutil, "which", lambda n, path=None: None)      # no total-recall installed (CI has one on PATH)
     assert squad.mcp_command("acme") == ["uvx", "--from", "git+https://github.com/doochman/total-recall", "total-recall", "mcp", "--work", "--squad", "acme"]
     ran = []
     monkeypatch.setattr(squad.shutil, "which", lambda n, path=None: "/usr/bin/uv" if n == "uv" else None)
