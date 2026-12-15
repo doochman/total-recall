@@ -88,7 +88,7 @@ scripts/test.sh --host                # the runner's git tests in .venv-test on 
 
 # exactly what CI runs (Python 3.12 shown; CI also runs 3.10, 3.11, 3.13):
 docker run --rm -v "$PWD":/src:ro python:3.12-slim sh -c 'apt-get update -qq && apt-get install -y -qq git >/dev/null;
-  cp -r /src /w && cd /w && pip install -q -e ".[dev,hive]" ruff && ruff check src/ tests/ && pytest tests/ -q' | cat
+  cp -r /src /w && cd /w && pip install -q -e ".[dev,hive]" ruff && ruff check src/ tests/ tools/ benchmarks/ && pytest tests/ -q' | cat
 
 # a board to look at, without touching the real one:
 python tools/seed_demo_board.py /tmp/demo.db && total-recall explore --db /tmp/demo.db --port 7399
@@ -96,7 +96,7 @@ python tools/seed_demo_board.py /tmp/demo.db && total-recall explore --db /tmp/d
 
 The real desk stack (Hive :8000, Explorer :7331, vision :5210) is a compose file in the host's platform folder, outside this
 repository; its `.env` holds the board's secrets (`TR_PROMPT_KEY`, `TR_LOOPD_TOKEN`) and `BOARD_PUBLIC_URL`. After a merge to main: `docker compose build hive && docker compose up -d hive explorer`.
-A board-only change can be tried live in seconds: `docker cp tools/board.html total-recall-board-1:/usr/local/lib/python3.14/tools/board.html`
+A board-only change can be tried live in seconds: `docker cp tools/board.html <board container>:/usr/local/lib/python3.15/tools/board.html`
 (the file is read on every request; the container user cannot write there, so use `docker cp`, not `docker exec ... cat >`).
 
 ## Rules the product lives by

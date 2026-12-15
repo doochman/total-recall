@@ -2113,7 +2113,7 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         harmonic_warmup() identifies memories to PRE-LOAD at session start
         before the user issues any query — zero-latency context injection.
 
-        Algorithm (Patent Claim 1 — Cache Warming)
+        Algorithm (cache warming)
         -------------------------------------------
         For each memory with ≥ min_accesses access-log entries:
           1. Extract dominant Ramanujan period q* from the access log.

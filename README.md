@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.10%2B-5a5aff" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/runs-on_your_machine-a78bfa" alt="Runs on your machine">
   <img src="https://img.shields.io/badge/storage-one_SQLite_file-5a5aff" alt="One SQLite file">
-  <a href="https://github.com/doochman/total-recall/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-5a5aff" alt="MIT licence"></a>
+  <a href="https://github.com/doochman/total-recall/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-5a5aff" alt="Apache 2.0 licence"></a>
 </p>
 
 <p align="center">
@@ -27,6 +27,11 @@
   <a href="#roadmap">Roadmap</a> ·
   <a href="https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md">The guide</a> ·
   <a href="https://doochman.github.io/total-recall/"><b>The website</b></a>
+</p>
+
+<p align="center">
+  <b>New in 0.5:</b> host one board for your whole squad. Each teammate joins in one line and works with their own Claude Code,
+  <a href="https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md">on a $4 server</a>.
 </p>
 
 <p align="center">
@@ -65,6 +70,10 @@ pip install ".[hive]" && total-recall demo                         # from a clon
 </details>
 
 The demo is a made-up startup with two products, agents at work and decisions waiting, so none of your files are touched.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/demo.gif" width="860" alt="The first minute of the demo: the inbox with nine things waiting, the top decision answered with its recommended option in one press, the count dropping, then the board view with every card, and one card opened.">
+</p>
 
 1. **Answer the top decision.** The recommended option is already picked, so press **Decide**. Watch the count drop and the
    cards it was blocking go back to the agents.
@@ -208,7 +217,7 @@ Each step ends at a gate measured from real use, not a date. The whole plan, wit
 
 | Step | Built | Next |
 |---|---|---|
-| **1. Release and use it daily** | squads, server mode, a token per person, join in one line, the PyPI package, the image, the Claude Code plugin, the threat model and security scanning | the repository public, v0.5.0 on PyPI, two people using it daily for two weeks |
+| **1. Release and use it daily** | squads, server mode, a token per person, join in one line, the PyPI package, the image, the Claude Code plugin, the threat model and security scanning | two people using one squad server daily for two weeks (the repository is public and 0.5.0 is on PyPI) |
 | **2. Windows** | decisions and a morning brief in Slack, Teams, Discord and ntfy; decisions answered from Trello; the installable board; the pilot report; signed webhooks | a stakeholder deciding from Trello for a week; Slack buttons; Web Push |
 | **3. Hardening** | links that expire; backups, a create-only bucket copy and a monthly restore drill; the load test; a disk warning; `server-check`; export | an outside squad joining in under ten minutes; an hour-long run on a real VM; an incremental trust ladder |
 | **4. Organisation** | company sign-in through a proxy | verifying the proxy's signed token; Postgres and two instances; an outside security review, when a written limit is crossed |
@@ -231,14 +240,15 @@ and most tracker tickets aren't written that way.
 
 <details><summary><b>What does it cost?</b></summary>
 
-Total Recall is free (MIT) and runs on one machine. You pay for the agents you use, such as your Claude plan or API, and
+Total Recall is free and open source (Apache 2.0) and runs on one machine. You pay for the agents you use, such as your Claude plan or API, and
 nothing for local models. The night shift's test runs spend no tokens, and the morning brief is capped at $3.
 </details>
 
 <details><summary><b>How mature is it?</b></summary>
 
-It is young, at version 0.5, and in daily use by its author on several real projects. It runs on one machine for one person
-or a small team. Its tests run in CI on Python 3.10 to 3.13, and its browser tests (`tests/e2e`) run locally with Playwright.
+It is young: 0.5 is the first public release, and it is in daily use by its author on several real projects, as a squad
+server. Its 1,205 tests run in CI on Python 3.10 to 3.13 (the image runs 3.15), with CodeQL and OpenSSF Scorecard on every
+change; the browser tests (`tests/e2e`) run locally with Playwright. It has been load-tested at 50 agents and 52,000 cards.
 Expect rough edges, and please report them.
 </details>
 
@@ -268,12 +278,12 @@ is optional. The name stayed, because the record of every decision and hand-back
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](https://github.com/doochman/total-recall/blob/main/CONTRIBUTING.md) covers setup, conventions and the CLA, which you sign once, in
-one click, on your first pull request. Please report security issues privately, as described in [SECURITY.md](https://github.com/doochman/total-recall/blob/main/SECURITY.md).
+Contributions are welcome. [CONTRIBUTING.md](https://github.com/doochman/total-recall/blob/main/CONTRIBUTING.md) covers setup and conventions; sign off each
+commit with `git commit -s` ([DCO](https://github.com/doochman/total-recall/blob/main/DCO.md)). Please report security issues privately, as described in [SECURITY.md](https://github.com/doochman/total-recall/blob/main/SECURITY.md).
 
 ```bash
 pip install -e ".[dev,hive]"
-pytest tests/ && ruff check src/ tests/     # what CI runs
+pytest tests/ && ruff check src/ tests/ tools/ benchmarks/     # what CI runs
 ```
 
 Questions and ideas are welcome in [Discussions](https://github.com/doochman/total-recall/discussions), and bugs in
@@ -281,6 +291,6 @@ Questions and ideas are welcome in [Discussions](https://github.com/doochman/tot
 
 ## License
 
-[MIT](https://github.com/doochman/total-recall/blob/main/LICENSE). Total Recall sends no data anywhere ([docs/telemetry.md](https://github.com/doochman/total-recall/blob/main/docs/telemetry.md)).
+[Apache 2.0](https://github.com/doochman/total-recall/blob/main/LICENSE) (releases up to 0.5.0 were MIT). Total Recall sends no data anywhere ([docs/telemetry.md](https://github.com/doochman/total-recall/blob/main/docs/telemetry.md)).
 
 <p align="center"><sub>Built by someone who kept running out of attention before the agents ran out of work.</sub></p>

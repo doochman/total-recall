@@ -1,8 +1,8 @@
 """
 total_recall/interfaces/prefetcher.py — Ramanujan Harmonic Cache Warmer.
 
-Patent Claim 1: "System and Method for Integer-Exact Cache Warming
-via Ramanujan Harmonic Analysis"
+Integer-exact cache warming via Ramanujan harmonic analysis: find the dominant period of when memories are read, and
+load the ones due next before they are asked for.
 
 Overview
 --------

@@ -104,7 +104,7 @@ def writer_worker(
     n_ops: int,
     tier: str,
     result: ThreadResult,
-    id_queue: Optional["queue.Queue[str]"] = None,
+    id_queue: queue.Queue[str] | None = None,
     verbose: bool = False,
 ) -> None:
     t0 = time.perf_counter()
@@ -128,7 +128,7 @@ def reader_worker(
     n_ops: int,
     result: ThreadResult,
     verbose: bool = False,
-    start_signal: Optional[threading.Event] = None,
+    start_signal: threading.Event | None = None,
 ) -> None:
     if start_signal:
         start_signal.wait()   # wait until writers have seeded some data
@@ -147,7 +147,7 @@ def reader_worker(
 
 def updater_worker(
     store: MemoryStore,
-    stored_ids_queue: "queue.Queue[str]",
+    stored_ids_queue: queue.Queue[str],
     n_ops: int,
     result: ThreadResult,
     verbose: bool = False,
@@ -204,13 +204,14 @@ def main():
     journal_mode = store._conn.execute("PRAGMA journal_mode").fetchone()[0]
     sync_mode    = store._conn.execute("PRAGMA synchronous").fetchone()[0]
     wal_ok = journal_mode == "wal"
-    print(f"\n[1] SQLite mode check")
+    print("\n[1] SQLite mode check")
     print(f"    journal_mode = {journal_mode}  {'✓ WAL enabled' if wal_ok else '✗ NOT WAL — fix store.py'}")
     print(f"    synchronous  = {sync_mode}  (1 = NORMAL)")
 
-    from total_recall.migrate import current_version, status as migration_status
+    from total_recall.migrate import current_version
+    from total_recall.migrate import status as migration_status
     ver = current_version(store._conn)
-    print(f"\n[2] Schema migration check")
+    print("\n[2] Schema migration check")
     print(f"    schema version = {ver}")
     for m in migration_status(store._conn):
         print(f"    migration {m['id']:03d}: {m['name']}  ✓")
@@ -223,7 +224,7 @@ def main():
     print(f"    Seeded {len(seed_ids)} entries")
 
     # ── (3) Concurrent load ────────────────────────────────────────────────────
-    print(f"\n[4] Concurrent load")
+    print("\n[4] Concurrent load")
     print(f"    {args.writers} writer thread(s) × {args.ops} store ops each")
     print(f"    1 reader thread  × {args.reads} search ops")
     print(f"    1 updater thread × {args.updates} update ops")
@@ -233,7 +234,7 @@ def main():
     updater_result = ThreadResult("updater")
 
     # Queue: writers push IDs; updater picks them up
-    id_queue: "queue.Queue[str]" = queue.Queue()
+    id_queue: queue.Queue[str] = queue.Queue()
     reader_start = threading.Event()
 
     def _writer(r: ThreadResult, tier: str):
@@ -262,7 +263,7 @@ def main():
     wall_clock = time.perf_counter() - t_start
 
     # ── (4) Verify integrity ───────────────────────────────────────────────────
-    print(f"\n[5] Results")
+    print("\n[5] Results")
     print(f"    Wall clock: {wall_clock:.2f}s")
     all_errors: List[str] = []
     total_ops = 0

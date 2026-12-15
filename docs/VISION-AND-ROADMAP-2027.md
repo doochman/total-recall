@@ -85,7 +85,7 @@ Order matters more than dates. Each release has a gate, and a release is not don
   and this file to match.
 - Rewrite AGENTS.md. Stale entries include the `rfc-memory/` layout, old machine-specific paths, `rfc_memory` config,
   the "18 tools" section, and SNR figures that contradict each other.
-- Retire the November ROADMAP.md: archive it under `docs/archive/` and make this file the roadmap.
+- Retire the November ROADMAP.md: done, it is `docs/archive/ROADMAP-memory-library.md`; the roadmap is in `docs/ARCHITECTURE.md`.
 - Turn personal defaults into configuration: the default actor name and the Command Center URLs and scripts in
   `loopd.py:665-669`.
 - **Gate:** a new user can read the README and AGENTS.md without meeting a number the code contradicts.

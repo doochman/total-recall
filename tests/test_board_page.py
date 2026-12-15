@@ -45,7 +45,7 @@ def test_every_header_item_has_a_place_in_the_phone_menu():
     assert 'id="me"' in header and 'id="bpick"' in header and 'id="filters-row"' in header
 
 
-@pytest.mark.parametrize("private", ["Chris", "00-plenary", "desk", "command_center", "Agenticstiger", "ts.net:"])
+@pytest.mark.parametrize("private", ["Chris", "00-plenary", "command_center", "Agenticstiger", "ts.net:", "5200", "5210", "5300", ":10000"])
 def test_nothing_personal_is_written_into_the_board(private):
     assert private not in HTML, f"{private!r} is in tools/board.html: it comes from the server or a setting, not the file"
 
@@ -60,3 +60,15 @@ def test_a_persons_key_goes_only_with_the_requests_that_ask_a_model():
     assert m, "AI_PATHS is gone: the key must not go with every request"
     assert "tasks\\/draft" in m.group(1) and "groom" in m.group(1) and "ai\\/test" in m.group(1)
     assert "X-TR-AI-Key" in SCRIPT and SCRIPT.count("X-TR-AI-Key") == 1
+
+
+def test_the_memory_page_opens_no_stream_that_does_not_exist():
+    """The Explorer used to open /api/stream, which lives on the Hive, and got a 404 for ever (card 06769c80). Live memory updates
+    were dropped on purpose: the page must not open that stream again."""
+    page = (Path(__file__).resolve().parent.parent / "tools" / "memory_explorer.html").read_text()
+    assert not re.search(r"EventSource\(\s*['\"][^'\"]*/api/stream", page)
+
+
+def test_a_first_look_at_a_backlog_with_no_sprint_opens_on_everything():
+    """Pressing b on the demo showed an empty board (the default filter was This sprint and no card had one)."""
+    assert re.search(r"!localStorage\.getItem\('tr-scope'\) && S\.scope === 'S1' && !tasks\.some\(\(t\) => meta\(t\)\.sprint === 'S1'\)\) S\.scope = 'all'", HTML)

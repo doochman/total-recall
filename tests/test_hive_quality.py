@@ -132,3 +132,24 @@ class TestLoopReport:
         hive.patch(f"/api/tasks/{t['id']}", json={"status": "done"})
         rep = hive.get("/api/timers/loop/report").json()
         assert [r["id"] for r in rep["done"]] == [t["id"]] and rep["released"] == []
+
+
+def test_strict_mode_refuses_a_card_the_linter_fails_and_lets_a_good_one_in(tmp_path, monkeypatch):
+    """HIVE_STRICT_CARDS=1: create and edit are linted first; errors refuse with 422, warnings pass; off by default (card 0e719015)."""
+    from fastapi.testclient import TestClient
+
+    from total_recall.hive_server import make_hive_app
+    for k in ("HIVE_SECRET", "HIVE_READ_TOKEN", "HIVE_ADMIN_TOKEN", "TR_SERVER_MODE"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.delenv("HIVE_STRICT_CARDS", raising=False)
+    with TestClient(make_hive_app(str(tmp_path / "s.db"))) as h:
+        assert h.post("/api/tasks", json={"title": "", "project": "web"}).status_code in (200, 422)   # off: as before
+        monkeypatch.setenv("HIVE_STRICT_CARDS", "1")
+        r = h.post("/api/tasks", json={"title": "", "project": "web"})
+        assert r.status_code == 422 and any(e["field"] == "title" for e in r.json()["detail"]["errors"])
+        good = h.post("/api/tasks", json={"title": "Export as CSV", "project": "web", "description": "**Do.** Add the button.\n\n**Accept.** A CSV downloads."})
+        assert good.status_code == 200
+        bad_edit = h.patch(f"/api/tasks/{good.json()['id']}", json={"title": ""})
+        assert bad_edit.status_code == 422
+        assert h.get(f"/api/tasks/{good.json()['id']}").json()["title"] == "Export as CSV"      # nothing was written
+        assert h.patch(f"/api/tasks/{good.json()['id']}", json={"priority": 5}).status_code == 200

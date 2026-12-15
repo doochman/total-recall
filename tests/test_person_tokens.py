@@ -108,3 +108,31 @@ def test_a_person_s_token_never_answers_a_decision(team):
     r = h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "someone else"}, headers=maya)
     assert r.status_code == 403 and "people on the board" in r.json()["detail"]
     assert h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "Maya"}, headers=op).status_code == 200   # a bridge, for a person
+
+
+def test_the_whole_card_through_to_done_then_a_removed_person_is_refused_at_once(team):
+    """Claim, evidence, done with the person's token; once the host removes them, the same token gets 401 (card 71fd219c)."""
+    h, db, cards, maya, _, op = team
+    assert h.post("/api/tasks/next?project=web-app&agent=claude", headers=maya).json()["task"]["id"] == cards["web-app"]
+    assert h.post(f"/api/tasks/{cards['web-app']}/comments", json={"body": "tests pass", "kind": "evidence"}, headers=maya).status_code == 200
+    done = h.patch(f"/api/tasks/{cards['web-app']}", json={"status": "done"}, headers=maya)
+    assert done.status_code == 200 and done.json()["status"] == "done"
+    login = next(p["login"] for p in people.list_people(db) if p["name"] == "Maya")
+    assert people.remove_person(db, login)
+    assert h.get("/api/tasks", headers=maya).status_code == 401
+    assert h.get("/api/tasks?project=web-app", headers=op).status_code == 200       # the operator is untouched
+
+
+def test_a_person_token_is_scoped_on_a_desk_too(tmp_path, monkeypatch):
+    """Without server mode (a desk that shares its board) a person's token still reaches only their boards."""
+    monkeypatch.setenv("HIVE_SECRET", OPERATOR)
+    monkeypatch.delenv("TR_SERVER_MODE", raising=False)
+    db = str(tmp_path / "desk.db")
+    with TestClient(make_hive_app(db)) as h:
+        op = {"Authorization": f"Bearer {OPERATOR}"}
+        other = h.post("/api/tasks", json={"title": "Not yours", "project": "api", "metadata": {"accept": "x"}}, headers=op).json()["id"]
+        _, tok = people.add_person(db, name="Sam", role=people.MAINTAINER, projects=["web-app"])
+        sam = {"Authorization": f"Bearer {tok}"}
+        assert h.get(f"/api/tasks/{other}", headers=sam).status_code == 404
+        assert h.get("/api/tasks?project=api", headers=sam).status_code == 404
+        assert h.get("/api/tasks", headers=sam).status_code == 200

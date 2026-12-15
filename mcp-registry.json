@@ -3,10 +3,10 @@
   "name": "total-recall",
   "display_name": "Total Recall",
   "description": "The work loop for coding agents on a shared backlog: see what needs a person, claim the next card your model may take, read its context pack, post evidence, give it back with a question, or finish it. No decide tool: agents never answer decisions. Local-first (one SQLite file), or a squad's board joined with one command.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "homepage": "https://github.com/doochman/total-recall",
   "repository": "https://github.com/doochman/total-recall",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": {
     "name": "Christopher Ducci",
     "url": "https://github.com/doochman"

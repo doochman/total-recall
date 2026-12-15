@@ -24,8 +24,8 @@ Messages (LOOPD_NOTIFY_URL for ntfy, LOOPD_DISCORD_WEBHOOK for Discord) and the 
 """
 import hmac
 import json
-import re
 import os
+import re
 import secrets
 import shlex
 import signal
@@ -1022,7 +1022,7 @@ def main():
             m["state"] = "interrupted"
             jwrite(d / "meta.json", m)
             try:
-                for t in hive("GET", f"/api/tasks?status=in-progress&limit=500")["results"]:
+                for t in hive("GET", "/api/tasks?status=in-progress&limit=500")["results"]:
                     if ((t.get("metadata") or {}).get("claimed_by") or "") == m["agent"]:
                         hive("POST", f"/api/tasks/{t['id']}/release?agent={m['agent']}&reason=loopd+restarted")
             except Exception:

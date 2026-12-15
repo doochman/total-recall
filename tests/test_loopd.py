@@ -545,3 +545,36 @@ def test_the_loop_sends_the_operator_token_to_a_hive_in_server_mode(lp, monkeypa
     monkeypatch.delenv("HIVE_TOKEN")
     lp.hive("GET", "/api/timers/x")
     assert seen == ["Bearer op-token", None]
+
+
+def test_a_flood_of_one_kind_sends_one_message_and_other_kinds_still_go(lp, monkeypatch):
+    """Messages to the phone: one per kind per NOTIFY_GAP, whatever the flood; a different kind is not held back (card 55e6ec4c)."""
+    sent = []
+    monkeypatch.setattr(lp, "channels", lambda: ["ntfy"])
+    monkeypatch.setattr(lp, "send", lambda channel, kind, text, urgent: sent.append((channel, kind)))
+    monkeypatch.setattr(lp, "audit", lambda *a, **k: None)
+    lp._last_msg.clear()
+    for _ in range(5):
+        lp.notify("decision", "3 decisions waiting for you.")
+    lp.notify("stopped", "The loop stopped.")
+    assert sent == [("ntfy", "decision"), ("ntfy", "stopped")]
+    lp._last_msg["decision"] -= lp.NOTIFY_GAP + 1                 # the gap has passed
+    lp.notify("decision", "4 decisions waiting for you.")
+    assert sent[-1] == ("ntfy", "decision") and len(sent) == 3
+
+
+def test_the_heartbeat_pings_and_stops_when_its_address_is_cleared(lp, monkeypatch):
+    pings = []
+
+    class Resp:
+        def read(self):
+            return b""
+    monkeypatch.setattr(lp, "HEARTBEAT_URL", "http://127.0.0.1:9/ping")
+    monkeypatch.setattr(lp.urllib.request, "urlopen", lambda url, timeout=10: pings.append(url) or Resp())
+
+    def sleep(_s):
+        if len(pings) >= 2:
+            lp.HEARTBEAT_URL = ""                                   # the host turns the heartbeat off
+    monkeypatch.setattr(lp.time, "sleep", sleep)
+    lp.heartbeat_loop()                                             # returns: the loop ends once the address is gone
+    assert pings == ["http://127.0.0.1:9/ping"] * 2

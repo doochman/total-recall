@@ -4,6 +4,33 @@ All notable changes to **total-recall** are documented here.
 
 ---
 
+## 0.5.1 — ready for the first visitors _(2026-12-15)_
+
+### Changed
+- **Licensed under Apache 2.0** (an explicit patent grant; releases up to 0.5.0 stay MIT). See LICENSE and NOTICE.
+- **Contributions are signed off (DCO) instead of a CLA**: `git commit -s`; a read-only check replaces the CLA bot, which needed write
+  permissions and stopped starting once the repository was public.
+- The website has a mark and a wordmark.
+
+### Fixed
+- **`uvx total-recall-board demo` works on a machine that has never seen Total Recall.** The board and the Hive need the web
+  framework, which only the `hive` extra installed, so the demo failed on a fresh machine. FastAPI, uvicorn and httpx are now
+  core dependencies (the `hive` extra stays, for compatibility). CI installs the built wheel into a new environment with an
+  empty home and runs the demo on every change.
+- **The board on a first look shows every card.** It opened on "This sprint", which was empty in the demo.
+- **A token the Hive does not know gets 401** (sign in again), not 403; `/shelf` refuses `days: 0` instead of reading it as 30.
+- The release workflow tests the way CI does; the main-only neural job installs the web framework too.
+
+### Added
+- `HIVE_STRICT_CARDS=1`: the Hive lints a card before it writes it and refuses one with errors.
+- A demo GIF in the README and on the website; tests for the loop's messages and heartbeat, a person's token through to
+  done and its revocation, and the board's privacy.
+
+### Removed
+- Technical debt: the `store.py` shim, the old `edge/` front-door design, three unused tools, two broken benchmarks; the
+  memory-library roadmap is archived (`docs/archive/`). Private names and patent language are gone from the code. ruff now
+  covers `tools/` and `benchmarks/` in CI.
+
 ## 0.5.0 — the board, shared _(2026-12-15)_
 
 The first public release, on PyPI as **`total-recall-board`** (`uvx total-recall-board demo`).
@@ -52,34 +79,6 @@ The first public release, on PyPI as **`total-recall-board`** (`uvx total-recall
 
 ### Fixed
 - The Hive runs every store call on one thread, so concurrent requests can no longer break its SQLite connection (HTTP 500 under load).
-
-## Unreleased — M0 Repo Readiness
-
-Business-plan Month-0 deliverables. No user-visible behaviour changes; all
-additions are project-hygiene, community, and go-to-market surface.
-
-### Added
-- **`LICENSE`** — canonical MIT license file (top-level).
-- **`PRICING.md`** — three-tier pricing (OSS free / Team $29 user/mo / Enterprise from $25k/yr), rationale, and FAQ.
-- **`CONTRIBUTING.md`** — setup, PR checklist, coding conventions, CLA notice.
-- **`CODE_OF_CONDUCT.md`** — trimmed Contributor Covenant v2.1.
-- **`SECURITY.md`** — responsible-disclosure policy, supported versions, SLAs.
-- **`CLA.md`** — Apache-style contributor license agreement enabling relicensing for enterprise deals.
-- **`mcp-registry.json`** — Model Context Protocol registry manifest (all 26 tools, install extras, example client configs).
-- **`.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`** — structured issue templates.
-- **`.github/PULL_REQUEST_TEMPLATE.md`** — PR checklist matching CONTRIBUTING.md.
-- **`.github/dependabot.yml`** — weekly pip + monthly actions/docker updates, grouped patches.
-- **`.github/CODEOWNERS`** — maintainer review routing.
-- **`.github/FUNDING.yml`** — sponsor links.
-- **`.github/workflows/cla.yml`** — CLA-assistant automation for first-time contributors.
-- **`src/total_recall/_usage.py`** — opt-in, off-by-default anonymous usage reporting scaffolding (endpoint is a stub until v0.5).
-- **`docs/telemetry.md`** — exact schema, kill-switches, and source-of-truth pointer for the above.
-
-### Changed
-- **`README.md`** — added Pricing, Community & support, and Telemetry sections; expanded Contributing pointer to `CONTRIBUTING.md`.
-- **`pyproject.toml`** — expanded `[project.urls]` (Homepage, Documentation, Discussions, Pricing, Security); sdist now includes docs, migrations, and all top-level policy files.
-
----
 
 ## v0.4.0 — CLI Consolidation  _(2026-06-03)_
 

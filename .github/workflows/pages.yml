@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p _site/img
           cp -r site/. _site/
-          cp docs/img/logo.png docs/img/inbox.png docs/img/inbox-phone.png docs/img/loop.svg docs/img/architecture.svg _site/img/
+          cp docs/img/*.png docs/img/*.svg docs/img/*.gif _site/img/
           touch _site/.nojekyll
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

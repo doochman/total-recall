@@ -33,16 +33,16 @@ import re
 import sqlite3
 import sys
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import uvicorn
-from contextlib import asynccontextmanager
+from sse_starlette.sse import EventSourceResponse
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
-from sse_starlette.sse import EventSourceResponse
 
 # ── Path setup ───────────────────────────────────────────────────────────────
 _HERE = Path(__file__).parent
@@ -218,9 +218,12 @@ def _query_periods(db_path: str, query: str) -> Dict[str, Any]:
     """
     try:
         import numpy as np
+
         from total_recall._core import rft
         from total_recall.encoder import get_sieves
-        from total_recall.store._impl import _default_embedder   # the store became a package; the package does not re-export it
+        from total_recall.store._impl import (
+            _default_embedder,  # the store became a package; the package does not re-export it
+        )
 
         embedder = _default_embedder()
         q_emb    = embedder.embed(query).astype(np.float64)
@@ -427,7 +430,9 @@ def _conn() -> sqlite3.Connection:
 
 async def route_tasks(request: Request) -> JSONResponse:
     """GET /tasks[?project=X] — the backlog, optionally scoped to one project, with how many files and comments each card has."""
-    from total_recall import task_files as _tf, task_notes as _tn, task_ops
+    from total_recall import task_files as _tf
+    from total_recall import task_notes as _tn
+    from total_recall import task_ops
     try:
         conn = _conn()
         try:
@@ -486,7 +491,8 @@ async def route_task_update(request: Request) -> JSONResponse:
 
     ``expected_updated_at`` makes an edit from a stale copy fail with 409 and what the card holds now. A priority that is not a number
     (the P0..P3 labels belong to inbox items) is ignored. A status change is recorded on the card's timeline, with ``reason`` when given."""
-    from total_recall import task_notes as _tn, task_ops
+    from total_recall import task_notes as _tn
+    from total_recall import task_ops
     try:
         task_id = request.path_params["task_id"]
         data = await request.json()
@@ -620,6 +626,7 @@ async def route_ai_test(request: Request) -> JSONResponse:
     import time as _t
 
     from starlette.concurrency import run_in_threadpool
+
     from total_recall import llm
     try:
         pm = _PersonModel(request)
@@ -644,6 +651,7 @@ async def route_ai_test(request: Request) -> JSONResponse:
 async def route_task_draft(request: Request) -> JSONResponse:
     """POST /tasks/draft {sentence, project} — a card drafted from one sentence. Nothing is saved: the board shows it for a person to accept."""
     from starlette.concurrency import run_in_threadpool
+
     from total_recall import task_draft
     try:
         data = await request.json()
@@ -661,6 +669,7 @@ async def route_task_draft(request: Request) -> JSONResponse:
 async def route_task_groom(request: Request) -> JSONResponse:
     """POST /tasks/{id}/groom {action} — duplicates | accept | split: suggestions about one card; nothing is changed."""
     from starlette.concurrency import run_in_threadpool
+
     from total_recall import task_draft, task_ops
     try:
         task_id, action = request.path_params["task_id"], str((await request.json()).get("action", ""))
@@ -706,7 +715,9 @@ async def route_task_history(request: Request) -> JSONResponse:
 
 async def route_task_delete(request: Request) -> JSONResponse:
     """DELETE /tasks/{id} — the card, its files and its comments."""
-    from total_recall import task_files as _tf, task_notes as _tn, task_ops
+    from total_recall import task_files as _tf
+    from total_recall import task_notes as _tn
+    from total_recall import task_ops
     try:
         task_id = request.path_params["task_id"]
         conn = _conn()
@@ -792,7 +803,7 @@ def _join_link(request: Request, token: str) -> str:
 _LOOP_ACTIONS = {"start": "/api/start", "stop": "/api/stop", "pause": "/api/pause", "resume": "/api/resume", "away": "/api/away"}
 
 
-def _loopd(method: str, path: str, body: "dict | None" = None) -> "tuple[int, dict]":
+def _loopd(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
     import urllib.error
     import urllib.request
     base, token = os.environ.get("TR_LOOPD_URL", "").rstrip("/"), os.environ.get("TR_LOOPD_TOKEN", "").strip()
@@ -885,7 +896,7 @@ class _Hidden(Exception):
     pass
 
 
-def _scopes(request: Request) -> "list[str | None]":
+def _scopes(request: Request) -> list[str | None]:
     """The projects a list call covers for this caller: the one asked for, every project ([None]) for someone who sees
     them all, or each project a scoped person may see. Asking for a project you may not see raises _Hidden (a 404)."""
     person, asked = _person(request), request.query_params.get("project") or None
@@ -896,7 +907,7 @@ def _scopes(request: Request) -> "list[str | None]":
     return [None] if person.get("projects") is None else list(person["projects"])
 
 
-def _merged(parts: "list[dict]") -> dict:
+def _merged(parts: list[dict]) -> dict:
     """Join per-project answers of one shape: lists are joined, numbers added, anything else taken from the first."""
     if len(parts) == 1:
         return parts[0]
@@ -1030,7 +1041,8 @@ async def route_shelf(request: Request) -> JSONResponse:
         data = await request.json()
         if not _people.sees(_person(request), data.get("project") or None):   # a scoped person shelves only their own projects
             return JSONResponse({"error": _people.REFUSAL}, status_code=403)
-        moved = _ti.shelve(_db_path_global, int(data.get("days") or _ti.SHELF_DAYS), data.get("project") or None, bool(data.get("apply")),
+        # days 0 is refused by shelve() (a 422), not read as the default 30 (card 737e4237)
+        moved = _ti.shelve(_db_path_global, int(_ti.SHELF_DAYS if data.get("days") is None else data["days"]), data.get("project") or None, bool(data.get("apply")),
                            None, _actor(request, None))
         return JSONResponse({"applied": bool(data.get("apply")), "count": len(moved), "cards": moved})
     except (ValueError, TypeError) as exc:
@@ -1084,7 +1096,8 @@ async def route_task_decide(request: Request) -> JSONResponse:
         task_id, person = request.path_params["task_id"], _person(request)
         if not _people.can(person, "decide"):
             # A guest's answer is a suggestion on the card's timeline: someone who may decide still decides.
-            from total_recall import task_notes as _tn, task_ops
+            from total_recall import task_notes as _tn
+            from total_recall import task_ops
             conn = _conn()
             try:
                 card = task_ops.get(conn, task_id) or {}
@@ -1317,8 +1330,9 @@ async def route_log_prompt(request: Request) -> JSONResponse:
         source     = body.get("source", "dashboard")
         session_id = body.get("session_id", "")
 
-        from total_recall.store import MemoryStore
         import time as _t
+
+        from total_recall.store import MemoryStore
         with MemoryStore(_db_path_global) as store:
             mem_id = store.store(
                 text,
@@ -1736,9 +1750,9 @@ def _ensure_migrated(db_path: str) -> None:
 # TOTAL_RECALL_EXPLORER_TOKEN (or pass --token) and every route but /health needs it: as `Authorization: Bearer <token>` for scripts, or
 # through /login for a browser, which sets a SameSite=Strict, HttpOnly cookie. With no token the Explorer behaves as before, and the
 # compose file publishes its port on 127.0.0.1 only, so "no token" means "this machine".
-import hashlib as _hashlib
-import hmac as _hmac
-from urllib.parse import parse_qs as _parse_qs
+import hashlib as _hashlib  # noqa: E402  (after the app helpers they need)
+import hmac as _hmac  # noqa: E402  (after the app helpers they need)
+from urllib.parse import parse_qs as _parse_qs  # noqa: E402  (after the app helpers they need)
 
 _LOGIN_PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Total Recall</title>
 <style>body{font:18px/1.5 system-ui,sans-serif;background:#F5F2EC;color:#1B1A22;display:grid;place-items:center;min-height:100vh;margin:0}
@@ -1763,7 +1777,7 @@ def _person(request: Request) -> dict:
     return request.scope.get("tr_person") or _people.who({})
 
 
-def _actor(request: Request, given: "str | None") -> str:
+def _actor(request: Request, given: str | None) -> str:
     """The name written on a comment or a decision. A guest is always named as a guest; an owner the proxy named gets
     that name; the desk keeps what the caller sent (the board and the agents name themselves), then the old default."""
     person = _person(request)
@@ -1786,9 +1800,10 @@ class BoardAccess:
     def __init__(self, app):
         self.app = app
 
-    def _project_of(self, path: str) -> "tuple[bool, str | None]":
+    def _project_of(self, path: str) -> tuple[bool, str | None]:
         """(is this path about one card, that card's project). A card that does not exist has no project."""
-        from total_recall import task_files as _tf, task_ops
+        from total_recall import task_files as _tf
+        from total_recall import task_ops
         m, f = self._TASK.match(path), self._FILE.match(path)
         if not m and not f:
             return False, None
@@ -1811,7 +1826,7 @@ class BoardAccess:
         return host in {h.strip().lower() for h in (headers.get("host", ""), headers.get("x-forwarded-host", "")) if h}
 
     @staticmethod
-    def _token(headers: dict, query: str) -> "str | None":
+    def _token(headers: dict, query: str) -> str | None:
         auth = headers.get("authorization", "")
         if auth.startswith("Bearer "):
             return auth[7:].strip()
@@ -1926,7 +1941,7 @@ class TokenAuth:
         await resp(scope, receive, send)
 
 
-def make_app(db_path: str, token: Optional[str] = None) -> Starlette:
+def make_app(db_path: str, token: str | None = None) -> Starlette:
     global _db_path_global
     _db_path_global = db_path
     _ensure_migrated(db_path)
@@ -2026,7 +2041,7 @@ def _count_memories(db: str) -> int:
         return 0
 
 
-def _pid_on_port(port: int) -> "int | None":
+def _pid_on_port(port: int) -> int | None:
     """Return the PID of the process holding *port*, or None."""
     import re
     import subprocess
@@ -2136,7 +2151,8 @@ def main() -> None:
 
     # Auto-open in default browser (skip if --no-browser or not a TTY)
     if tty and not args.no_browser:
-        import webbrowser as _wb, threading as _thr
+        import threading as _thr
+        import webbrowser as _wb
         _thr.Timer(1.2, lambda: _wb.open_new_tab(url)).start()
 
     app = make_app(db, args.token)
