@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Total Recall vision</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%235B45E0%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2716%27 fill=%27none%27 stroke=%27white%27 stroke-width=%276%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%275%27 fill=%27white%27/%3E%3C/svg%3E">
+<meta name="claude:search" content="A vision and architecture document for Total Recall, a local-first backlog and control tower where coding agents do the work and people decide. It opens with a verdict and an architecture drawing, then shows usage evidence as bar charts, the shifts in the market, what to keep and retire, a phased roadmap with gates, and decisions with recommendations. Like an architecture decision record or a product strategy memo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#f0f0ec);--mute:light-dark(#55554f,#b4b4ac);--plane:light-dark(#d8d8d4,#2c2c2a);--line:light-dark(#bdbdb7,#454541);--y:#ffe600;--yi:#111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.plane{background:var(--plane)}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;font-weight:700;margin:0 0 14px;max-width:22ch}
+h2{font-size:clamp(24px,2.8vw,34px);line-height:1.1;margin:0 0 10px;font-weight:700;max-width:30ch}
+h3{font-size:18px;margin:18px 0 6px}
+p,li{max-width:70ch}
+.lede{font-size:clamp(17px,1.6vw,20px);max-width:62ch}
+.meta{color:var(--mute);font-size:14px}
+a{color:inherit}
+nav.scroll{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;padding:10px 12px;border-radius:6px;font-weight:500;font-size:15px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--plane);outline:none}
+@media(max-width:900px){nav.scroll{position:static}}
+.scroll{overflow-x:auto}
+.grid{display:grid;gap:clamp(16px,2.5vw,32px);grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.two{display:grid;gap:clamp(18px,3vw,40px);grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.todo{list-style:none;padding:0;margin:14px 0 0}
+.todo li{padding:10px 0;border-top:1px solid var(--line)}
+.todo b{display:inline-block;min-width:1.6em}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:80ch}
+svg.d{width:100%;height:auto;display:block;color:var(--ink)}
+svg.d text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:currentColor}
+svg.d .t{font-weight:700;font-size:15px}
+svg.d .s{fill:var(--mute);font-size:12px}
+svg.d .box{fill:var(--bg);stroke:currentColor;stroke-width:1.5}
+svg.d .pl{fill:var(--plane);stroke:none}
+svg.d .yel{fill:var(--y);stroke:#111;stroke-width:1.5}
+svg.d .yt{fill:#111}
+svg.d .ar{stroke:currentColor;stroke-width:1.5;fill:none}
+svg.d .ev{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 4;fill:none}
+svg.d .off{fill:none;stroke:var(--mute);stroke-width:1.2;stroke-dasharray:5 4}
+.fig{display:grid;gap:4px;margin-top:6px}
+.fig .n{font-size:clamp(34px,4vw,48px);font-weight:700;line-height:1}
+.fig .k{font-size:15px;color:var(--mute);max-width:32ch}
+.bars{display:grid;gap:8px;margin-top:12px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.bar .t{height:18px;background:var(--plane);border-radius:2px;overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--ink)}
+.bar .v{text-align:end;font-variant-numeric:tabular-nums}
+.bar.hl .t i{background:#c9b400}
+.shift{border-top:2px solid var(--ink);padding-top:12px}
+.shift h3{margin-top:0}
+.src{font-size:14px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:10px 10px 10px 0;border-bottom:1px solid var(--line)}
+th{font-weight:700}
+.tag{display:inline-block;font-weight:700;padding:1px 8px;border-radius:3px;font-size:13px;white-space:nowrap}
+.k1{background:var(--ink);color:var(--bg)}
+.k2{background:var(--plane)}
+.k3{border:1px solid var(--ink)}
+.steps{display:grid;gap:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin-top:14px}
+.steps>div{border-top:2px solid var(--ink);padding:12px 14px 12px 0}
+.steps .h{font-weight:700;font-size:17px}
+.phase{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:8px 24px;padding:16px 0;border-top:1px solid var(--line)}
+@media(max-width:700px){.phase{grid-template-columns:minmax(0,1fr)}}
+.phase .h{font-weight:700;font-size:18px}
+.gate{font-weight:500}
+.dec{border-top:2px solid var(--ink);padding-top:12px}
+.dec ol{padding-left:1.2em;margin:6px 0}
+.dec li{margin:4px 0}
+.rec{font-weight:700}
+a.card{font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font-size:.92em;overflow-wrap:anywhere}
+.mock{background:#f5f2ec;color:#1b1a22;border-radius:18px;padding:16px;font:15px/1.45 ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.08)}
+.mock h4{margin:0 0 8px;font-size:16px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.mock h4 span{color:#6f6b7a;font-weight:600;font-size:13px}
+.mock .pill{display:inline-block;font-weight:800;font-size:12px;padding:2px 9px;border-radius:999px}
+.mock .red{background:#fbe3e1;color:#b3261e}.mock .grn{background:#ddf3e8;color:#177a52}.mock .fl{background:#fcebcb;color:#9a5b00}
+.mock table{font-size:13.5px}.mock td,.mock th{border-color:#ddd8ce;padding:6px 8px 6px 0}
+.mock .nights{display:flex;gap:3px;margin:8px 0}.mock .nights i{display:block;width:14px;height:22px;border-radius:3px;background:#177a52}
+.mock .nights i.r{background:#b3261e}.mock .nights i.f{background:#e0a030}
+.mock .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.mock .btns b{border:1px solid #ddd8ce;background:#fff;border-radius:999px;padding:5px 12px;font-size:13px}
+.mock .btns b.p{background:#5b45e0;color:#fff;border-color:#5b45e0}
+.mock .sec{background:#fff;border:1px solid #ddd8ce;border-radius:12px;padding:10px 12px;margin-top:8px}
+.mock .sec p{margin:3px 0;font-size:14px}
+.mock code{font-size:12.5px}
+.mocks{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));margin-top:18px}
+.ans{display:grid;gap:0 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.ans>div{border-top:2px solid var(--ink);padding:12px 16px 14px 0}
+.ans .q{color:var(--mute);font-size:14px;margin:0 0 6px}
+
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}.bar{grid-template-columns:minmax(0,8em) minmax(0,1fr) 3.5em}}
+@media(prefers-reduced-motion:no-preference){nav.scroll a{transition:background .15s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap two">
+  <div>
+   <p class="meta">Total Recall · vision and architecture · 13 December 2026 · a proposal until the decisions below are answered</p>
+   <h1>Total Recall should be the control tower where people decide and agents do the work</h1>
+   <p class="lede">The record shows what Total Recall is already used for. The board, the decision cards and the evidence carry nearly all the traffic. The memory engine it started as has had no reads since 9 October. The plan builds on that.</p>
+   <ul class="todo">
+    <li><b>1</b>Make the board the one inbox of everything that needs a person, ranked by what it unblocks.</li>
+    <li><b>2</b>Make "done" mean a check passed and a pull request moved. Let autonomy grow per kind of work as the record earns it, and keep merges with a person.</li>
+    <li><b>3</b>Keep memory as decisions and lessons, written into the files agents already read. Move the vector engine, codec and sandbox off the default path, and retire the older platform services.</li>
+   </ul>
+   <p class="meta">Update, 13 December, morning. #10 is merged. Your six answers are in, and the inbox, the later shelf, second-opinion lenses and the grooming skill are built. The four answers that asked for more thinking are researched below (<a href="#research">Research</a>). What you do now: answer three follow-up decisions (<a href="#decisions">Decisions</a>).</p>
+  </div>
+  <figure>
+   <svg class="d" viewBox="0 0 520 470" role="img" aria-label="The loop: work comes in, agents do it, a check proves it, and only what needs a person reaches the person; their decisions become rules the agents read next time.">
+    <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <circle cx="260" cy="225" r="150" class="ar" stroke-dasharray="2 6"/>
+    <rect x="185" y="20" width="150" height="58" rx="6" class="box"/><text x="260" y="45" text-anchor="middle" class="t">Backlog</text><text x="260" y="64" text-anchor="middle" class="s">cards as contracts</text>
+    <rect x="370" y="150" width="140" height="58" rx="6" class="box"/><text x="440" y="175" text-anchor="middle" class="t">Agents</text><text x="440" y="194" text-anchor="middle" class="s">any host, on a lease</text>
+    <rect x="340" y="300" width="150" height="58" rx="6" class="box"/><text x="415" y="325" text-anchor="middle" class="t">Proof</text><text x="415" y="344" text-anchor="middle" class="s">check, CI, pull request</text>
+    <rect x="160" y="372" width="200" height="72" rx="8" class="yel"/><text x="260" y="402" text-anchor="middle" class="t yt">You</text><text x="260" y="424" text-anchor="middle" class="s yt" style="fill:#111">decide · merge · unblock</text>
+    <rect x="10" y="190" width="150" height="58" rx="6" class="box"/><text x="85" y="215" text-anchor="middle" class="t">Memory</text><text x="85" y="234" text-anchor="middle" class="s">decisions and lessons</text>
+    <path d="M335 60 Q420 80 435 146" class="ar" marker-end="url(#a1)"/><text x="425" y="95" class="s">claim</text>
+    <path d="M445 210 Q450 260 432 296" class="ar" marker-end="url(#a1)"/><text x="452" y="262" class="s">evidence</text>
+    <path d="M370 358 Q360 372 352 380" class="ar" marker-end="url(#a1)"/><text x="372" y="392" class="s">only what needs you</text>
+    <path d="M160 405 Q80 380 82 252" class="ar" marker-end="url(#a1)"/><text x="40" y="330" class="s">answers</text>
+    <path d="M90 188 Q110 90 181 55" class="ar" marker-end="url(#a1)"/><text x="64" y="120" class="s">context</text>
+    <path d="M260 370 L260 82" class="ar" stroke-dasharray="4 4" marker-end="url(#a1)"/><text x="268" y="230" class="s">reprioritise</text>
+   </svg>
+   <figcaption>The whole product is this loop. Each part either feeds it or goes. The person sits in the loop only where a decision, a merge or a block needs them.</figcaption>
+  </figure>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+ <a href="#evidence">Evidence</a><a href="#shifts">Where it is going</a><a href="#architecture">Architecture</a><a href="#flows">A day</a><a href="#trust">Trust ladder</a><a href="#keep">Keep and retire</a><a href="#roadmap">Roadmap</a><a href="#research">Research</a><a href="#decisions">Decisions</a><a href="#unproven">Not proven</a>
+</nav>
+
+<section class="band plane" id="evidence">
+ <div class="wrap">
+  <h2>The record: the board and the decisions are used, the memory engine is not</h2>
+  <p>These figures come from the running Hive database, its request log and loopd's state on 13 December 2026, not from the docs.</p>
+  <div class="grid" style="margin-top:20px">
+   <div class="fig"><span class="n">131 of 136</span><span class="k">decision cards answered. Asking with options and a recommendation works.</span></div>
+   <div class="fig"><span class="n">485</span><span class="k">pieces of evidence posted on cards, among 1,178 comments. 137 of the comments are yours.</span></div>
+   <div class="fig"><span class="n">9 Oct</span><span class="k">is the last time anything read a memory: 160 reads ever. 3,673 of 3,746 memories carry no project.</span></div>
+   <div class="fig"><span class="n">412</span><span class="k">cards open, 269 of them Command Center. 552 cards were made on 8 and 9 December.</span></div>
+  </div>
+  <div class="two" style="margin-top:34px">
+   <div>
+    <h3>Hive requests since 10 December, by purpose</h3>
+    <div class="bars" id="reqbars"></div>
+    <p class="meta">5,610 health checks are left out. The log starts when the container was recreated on 10 December at 09:18.</p>
+   </div>
+   <div>
+    <h3>Cards made per day</h3>
+    <div class="bars" id="daybars"></div>
+    <p class="meta">Two bursts: the October import and the grooming sprint of 7 to 9 December. Grooming outran the time anyone had to read the cards.</p>
+   </div>
+  </div>
+  <div class="grid" style="margin-top:28px">
+   <p><b>Claims are rare.</b> Only 31 cards were ever claimed through a lease, and only 8 requests went to <code>next</code>. Most work happens in interactive sessions that write to cards over the API, then post evidence.</p>
+   <p><b>The engine runs empty.</b> 3,670 sleep cycles ran, and the last one promoted 9 memories. The dream results, file-access log and entity relations tables are all empty. No agent host on this machine has the MCP server configured.</p>
+   <p><b>Real memory lives elsewhere.</b> What agents actually reload is Claude Code's own memory files (70 here), the skills (10) and each repo's AGENTS.md. The useful lessons are there, not in the vector store.</p>
+   <p><b>The phone path was broken.</b> Remote control had restarted 2,698 times, because it asked for worktree mode in a folder that is not a git repository. It was fixed tonight. The doctor now reports a restart loop as red.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="shifts">
+ <div class="wrap">
+  <h2>Where it is going: the plumbing is being given away, and human attention is the bottleneck</h2>
+  <div class="grid" style="margin-top:18px">
+   <div class="shift"><h3>Agent hosts ship memory, schedules and remote sessions</h3><p>Claude Code now has auto memory, routines on a schedule, remote control from a phone and a view of every running session. Rebuilding any of these is a losing race. Total Recall should plug into them and own the parts the hosts don't: the shared backlog, the decisions and the proof.</p><p class="src"><a href="https://code.claude.com/docs/llms.txt">Claude Code docs</a> · <a href="https://www.datacamp.com/tutorial/claude-code-routines">routines</a> · <a href="https://www.datacamp.com/tutorial/claude-code-remote-control">remote control</a></p></div>
+   <div class="shift"><h3>The tracker is the dispatcher</h3><p>You assign an issue to an agent and get a draft pull request back, with progress streamed to the issue. The Copilot cloud agent for Linear has been generally available since July 2026, and Linear's own agent writes code with Claude Code or Codex. The pull request is the unit of delivery, and the card must work with any agent.</p><p class="src"><a href="https://github.blog/changelog/2026-07-23-copilot-cloud-agent-for-linear-is-now-generally-available/">GitHub changelog, 23 Jul 2026</a> · <a href="https://linear.app/docs/coding-sessions.md">Linear coding sessions</a></p></div>
+   <div class="shift"><h3>Attention is what runs out</h3><p>Reviewing every action leads to review fatigue and idle agents. Current guidance puts people at merge, deploy and secret access, samples the rest, and lets autonomy be earned. That needs an inbox and a trust ladder, not more cards.</p><p class="src"><a href="https://www.atlassian.com/software/jira/guides/agentic-engineering/human-in-the-loop">Atlassian HITL guide</a> · <a href="https://www.redhat.com/en/blog/when-coding-agents-outpace-code-review-framework-earned-autonomy">Red Hat, earned autonomy</a> · <a href="https://learn.microsoft.com/en-gb/training/modules/governance-guardrails-operations/4-design-human-workflows">Microsoft</a></p></div>
+   <div class="shift"><h3>Proof and audit become requirements</h3><p>"Done" claimed by an agent is worth little. A check that passed, and a record of who allowed what, is worth a lot. Approval gates alone don't make governance. Oversight of high-risk systems is now law in the EU (AI Act, Article 14).</p><p class="src"><a href="https://www.telerik.com/blogs/why-coding-agent-governance-needs-more-than-approval-gates">Telerik on governance</a></p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band plane" id="architecture">
+ <div class="wrap">
+  <h2>Architecture: today two products share a file; the target is one loop around one ledger</h2>
+  <h3>Today</h3>
+  <figure>
+   <div class="scroll"><svg class="d" viewBox="0 0 1120 300" style="min-width:760px" role="img" aria-label="Today: the board and loop, the memory engine and the older platform services sit side by side; only the database file is shared and the memory engine gets no calls.">
+    <rect x="10" y="20" width="420" height="250" rx="8" class="box"/>
+    <text x="28" y="48" class="t">Board and loop (used every day)</text>
+    <text x="28" y="80">Hive task API :8000 · 8,383 requests</text>
+    <text x="28" y="106">Board and phone page (Explorer :7331)</text>
+    <text x="28" y="132">Decisions, evidence, timers, lint</text>
+    <text x="28" y="158">loopd :7340 · 18 runs · prompts from the phone</text>
+    <text x="28" y="184">Local-model runner · 4 local cards</text>
+    <text x="28" y="210">Agents reach it by curl and the tr script</text>
+    <text x="28" y="246" class="s">skills: tr-harness, merge-queue, cc-backlog</text>
+    <rect x="470" y="20" width="330" height="250" rx="8" class="off"/>
+    <text x="488" y="48" class="t">Memory engine (idle)</text>
+    <text x="488" y="80">Vector + keyword store · 3,746 memories</text>
+    <text x="488" y="106">Sleep and decay · 3,670 cycles</text>
+    <text x="488" y="132">RFC codec, entities, prefetcher</text>
+    <text x="488" y="158">DreamSandbox · 0 results</text>
+    <text x="488" y="184">MCP server · 31 tools · not configured</text>
+    <text x="488" y="210">Two LangChain/LlamaIndex copies</text>
+    <text x="488" y="246" class="s">last read: 9 October</text>
+    <rect x="840" y="20" width="270" height="250" rx="8" class="off"/>
+    <text x="858" y="48" class="t">Older platform stack</text>
+    <text x="858" y="80">Monitor :5050 · a second Kanban</text>
+    <text x="858" y="106">Factory front door :7777</text>
+    <text x="858" y="132">docker socket + SSH key mounted</text>
+    <text x="858" y="158">Jenkins, apt-cache profiles</text>
+    <text x="858" y="184">4 toy projects in the Hive</text>
+    <text x="858" y="246" class="s">feeds nothing on the board</text>
+    <line x1="430" y1="145" x2="470" y2="145" class="ev"/><text x="434" y="138" class="s">same file</text>
+   </svg></div>
+   <figcaption>The 7,728 card reads and 462 card writes all go to the left box. The middle box got 2 requests in the same period.</figcaption>
+  </figure>
+
+  <h3 style="margin-top:34px">Target</h3>
+  <figure>
+   <div class="scroll"><svg class="d" viewBox="0 0 1120 600" style="min-width:820px" role="img" aria-label="Target: intake, backlog, dispatch, agents and proof run left to right; only what needs a person reaches the inbox; decisions and lessons are compiled into the files agents read; every step appends to one ledger.">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <rect x="20" y="40" width="170" height="150" rx="8" class="box"/>
+    <text x="36" y="68" class="t">Intake</text><text x="36" y="96">a sentence → draft</text><text x="36" y="118">routines on a clock</text><text x="36" y="140">CI and PR events</text><text x="36" y="162">phone prompts</text>
+    <rect x="230" y="40" width="190" height="150" rx="8" class="box"/>
+    <text x="246" y="68" class="t">Backlog</text><text x="246" y="96">card = contract</text><text x="246" y="118">Accept + check</text><text x="246" y="140">tier, blocked_by</text><text x="246" y="162">WIP cap, later shelf</text>
+    <rect x="460" y="40" width="170" height="150" rx="8" class="box"/>
+    <text x="476" y="68" class="t">Dispatch</text><text x="476" y="96">lease per card</text><text x="476" y="118">context pack</text><text x="476" y="140">worktree, tr/ branch</text><text x="476" y="162">trust level gates it</text>
+    <rect x="670" y="40" width="200" height="210" rx="8" class="box"/>
+    <text x="686" y="68" class="t">Agents (any host)</text><text x="686" y="96">Claude Code at the desk</text><text x="686" y="118">remote control (phone)</text><text x="686" y="140">loopd, unattended</text><text x="686" y="162">cloud routines</text><text x="686" y="184">local models (runner)</text><text x="686" y="226" class="s">6-tool work MCP</text>
+    <rect x="910" y="40" width="190" height="150" rx="8" class="box"/>
+    <text x="926" y="68" class="t">Proof</text><text x="926" y="96">card check runs</text><text x="926" y="118">CI on the PR</text><text x="926" y="140">evidence, screenshots</text><text x="926" y="162">PR state as events</text>
+    <rect x="700" y="300" width="400" height="130" rx="10" class="yel"/>
+    <text x="720" y="332" class="t yt">Inbox: the person on the loop</text>
+    <text x="720" y="360" class="yt">decide · merge · unblock · sample a review</text>
+    <text x="720" y="384" class="yt">ranked by what each item unblocks</text>
+    <text x="720" y="408" class="yt">board, phone, one push when it matters</text>
+    <rect x="230" y="300" width="400" height="130" rx="8" class="box"/>
+    <text x="246" y="332" class="t">Memory that agents already read</text>
+    <text x="246" y="360">answered decisions and hand-in lessons</text>
+    <text x="246" y="384">compiled into AGENTS.md, skills, CLAUDE.md</text>
+    <text x="246" y="408">served on claim in the context pack</text>
+    <rect x="20" y="490" width="1080" height="80" rx="8" class="pl"/>
+    <text x="40" y="522" class="t">Ledger: the Hive (one SQLite file, append-only events)</text>
+    <text x="40" y="548">every claim, check, decision, push, prompt and merge is one row: the audit, the insights and the trust ladder read it</text>
+    <path d="M190 115 H226" class="ar" marker-end="url(#a2)"/>
+    <path d="M420 115 H456" class="ar" marker-end="url(#a2)"/><text x="424" y="106" class="s">ready</text>
+    <path d="M630 115 H666" class="ar" marker-end="url(#a2)"/><text x="634" y="106" class="s">lease</text>
+    <path d="M870 115 H906" class="ar" marker-end="url(#a2)"/><text x="872" y="106" class="s">PR</text>
+    <path d="M1005 190 V296" class="ar" marker-end="url(#a2)"/><text x="1012" y="250" class="s">red, blocked,</text><text x="1012" y="266" class="s">needs a merge</text>
+    <path d="M700 365 H634" class="ar" marker-end="url(#a2)"/><text x="642" y="356" class="s">answers</text>
+    <path d="M325 300 V194" class="ar" marker-end="url(#a2)"/><text x="334" y="252" class="s">unblocks, reprioritises</text>
+    <path d="M560 300 Q560 236 666 226" class="ar" marker-end="url(#a2)"/><text x="572" y="276" class="s">read at start</text>
+    <path d="M325 430 V490 M900 430 V490 M1050 430 V490" class="ev"/>
+    <path d="M105 190 V490" class="ev"/>
+   </svg></div>
+   <figcaption>Left to right is the work. Answers become rules that unblock cards and that agents read when they start. The yellow box is the only place a person is required. The ledger replaces four partial records (event comments, revisions, loopd's audit file and timers) with one.</figcaption>
+  </figure>
+  <div class="grid" style="margin-top:24px">
+   <p><b>The hive mind</b> is the ledger plus the leases plus the compiled memory. Any agent can see what every other agent holds, what was decided, and what failed last time, whatever host it runs on.</p>
+   <p><b>Total Recall complements GitHub; it does not replace it.</b> Pull requests, CI and reviews stay in GitHub and come back as events. The card is the contract, and the PR is the delivery.</p>
+   <p><b>Local first, still.</b> The data stays in one SQLite file with a nightly export and a tested restore. Sharing stays off until owners are named. Nothing leaves the machine by default.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="flows">
+ <div class="wrap">
+  <h2>A founder's day with agents: fifteen minutes in the inbox, not an afternoon on the board</h2>
+  <div class="steps">
+   <div><div class="h">Morning, 5 min</div><p>Open the inbox on the phone. Answer the decisions at the top, which carry options and a recommendation. Each answer unblocks named cards.</p></div>
+   <div><div class="h">Merge train, 5 min</div><p>PRs with green checks arrive in stack order. Merge with a merge commit, and the cards close themselves.</p></div>
+   <div><div class="h">Sample, 5 min</div><p>Read one finished card picked at random from each trust level. A bad one demotes that kind of work.</p></div>
+   <div><div class="h">During the day</div><p>Agents claim the next card for their tier, work on a branch and post evidence. One push only for what is blocked on you.</p></div>
+   <div><div class="h">Evening</div><p>A one-screen report shows what landed, what is waiting on you, minutes spent and what the next run will take.</p></div>
+  </div>
+  <div class="scroll" style="margin-top:26px">
+   <table class="stack">
+    <thead><tr><th>Step</th><th>Person</th><th>Agent</th><th>Check or record</th></tr></thead>
+    <tbody>
+     <tr><td>Shape work</td><td>a sentence, a priority</td><td>drafts the card, Accept and check</td><td>linter refuses a card without Accept</td></tr>
+     <tr><td>Start</td><td>nothing</td><td>claims on a lease, reads the context pack</td><td>lease expires if it goes silent</td></tr>
+     <tr><td>Do</td><td>nothing</td><td>works on tr/&lt;card&gt;, opens a PR</td><td>CI on the PR</td></tr>
+     <tr><td>Done</td><td>only at level 0 and 1</td><td>posts evidence</td><td>the card's check must pass</td></tr>
+     <tr><td>Merge</td><td>always</td><td>never</td><td>branch protection</td></tr>
+     <tr><td>Learn</td><td>answers decisions</td><td>writes a hand-in note</td><td>compiled into AGENTS.md and skills</td></tr>
+    </tbody>
+   </table>
+  </div>
+ </div>
+</section>
+
+<section class="band plane" id="trust">
+ <div class="wrap">
+  <h2>Trust ladder: autonomy is earned per kind of work, from the record</h2>
+  <div class="steps">
+   <div><div class="h">0 · Propose</div><p>The agent drafts a card or a plan. A person reads it.</p></div>
+   <div><div class="h">1 · Branch and PR</div><p>The agent works and opens a PR. A person reads it and merges.</p></div>
+   <div><div class="h">2 · Done on a check</div><p>For docs, tests and generated files, a passing check closes the card. A person merges in the train.</p></div>
+   <div><div class="h">3 · On a schedule</div><p>A routine makes and works the card, for example a new Forge release or the nightly merge queue.</p></div>
+  </div>
+  <p style="margin-top:16px">The level is set per project, kind of work and tier. A kind moves up after three passes in a row, as HARNESS.md already says. A revert or a failed check moves it down. <b>No level merges without a person.</b> The 4 local-tier cards so far are too few to promote anything; the runner has to record each attempt first (<a class="card" data-c="cb6a9ca3">cb6a9ca3</a>).</p>
+ </div>
+</section>
+
+<section class="band" id="keep">
+ <div class="wrap">
+  <h2>Keep, change, retire</h2>
+  <div class="scroll">
+   <table class="stack">
+    <thead><tr><th>Part</th><th>Verdict</th><th>Evidence</th><th>Card</th></tr></thead>
+    <tbody id="keeprows"></tbody>
+   </table>
+  </div>
+  <p class="meta">Where this differs from the December review in PR #9: that review put the vector engine at the centre ("close the memory loop", its R2). The usage record argues against that. Memory should live where agents already look, and the engine should stay an optional library until a card-replay benchmark shows it helps.</p>
+ </div>
+</section>
+
+<section class="band plane" id="roadmap">
+ <div class="wrap">
+  <h2>Roadmap: four steps, each with a gate, plus retirements alongside</h2>
+  <div id="phases"></div>
+ </div>
+</section>
+
+<section class="band plane" id="research">
+ <div class="wrap">
+  <h2>Research: your four "think deeper" answers, thought through</h2>
+  <p>Each answer got a written study in the repository under <code>docs/research/</code>, with sources and a "Not proven" section, and a follow-up decision card with options.</p>
+  <div class="ans" style="margin-top:14px">
+   <div><p class="q">"A light Jenkins to run full regressions at night, without tokens, for an early-riser agent?"</p><h3 style="margin-top:0">Yes to the night shift. No to Jenkins.</h3>
+    <p>The hard part is the hand-off, not the scheduler. A systemd user timer runs a small runner, <code>tools/nightshift.py</code>, the same pattern as the backup timer and loopd. It makes a clean worktree at <code>origin/main</code> for each repo, runs the suites one after another, reruns a red once (red then green counts as flaky), and writes <code>summary.json</code>, JUnit and logs. It costs zero tokens. Jenkins would add a JVM, plugins and a credential and gain nothing here. <a class="card" data-c="2eada7b5">2eada7b5</a> · <code>NIGHT-SHIFT.md</code></p>
+    <p><b>Then measured.</b> A prototype ran on this machine. Everything fits a night except the full tower regress (about 3.8 hours), so the regress runs in rotation. The proposal for decision is <a href="/proposals/night-shift">the night shift proposal</a> (card <a class="card" data-c="0cebe91d">0cebe91d</a>).</p></div>
+   <div><p class="q">"Is anything in the code we would delete world class?"</p><h3 style="margin-top:0">Not as a memory engine, but three ideas are worth keeping.</h3>
+    <p>The engine itself is commodity: SQLite FTS5 plus brute-force cosine. Three ideas are worth carrying into the tower: a <b>budgeted context pack</b> with a decision-first rule and a log of what was injected; <b>repo_map PageRank joined with the history of which cards touched which files</b>; and <b>precedent</b>, which shows the answered decisions closest to a new one. The study also found that <code>get_context</code> drops the fused search score, and that the one committed benchmark cannot show a win, because its budget never binds. It proposes a one-day card-replay benchmark before anything is built. <a class="card" data-c="c62dd2cc">c62dd2cc</a> · <code>MEMORY-ENGINE-SALVAGE.md</code></p></div>
+   <div><p class="q">"Local agents can maybe do very basic things."</p><h3 style="margin-top:0">Right: a 7B model here is a tool, not a worker.</h3>
+    <p>This machine runs models on its CPU, because the GTX 970 has 4 GB. A 7B model reliably does one exact edit against a failing check, triage, drafting card text and summarising a log. It cannot find files, edit in several places or hold a plan. So route by kind of work: code goes to <code>claude -p</code> through loopd on <code>tr/</code> branches under caps. Local models do the cheap reading jobs. Routines handle repo-only jobs while the computer is off. Merges, deploys, spending and messages stay with you. <a class="card" data-c="10ed842a">10ed842a</a> · <code>UNATTENDED-WORK.md</code></p></div>
+   <div><p class="q">"The agent on the loop should keep grooming, with second opinions by skill files."</p><h3 style="margin-top:0">Built.</h3>
+    <p>The grooming queue (<code>tr groom</code>) lists cards with no Accept line, cards whose blockers have all closed, cards about to go to the shelf, and cards that asked for a lens opinion and have none. The <code>tr-groom</code> skill works that queue and writes opinions through five lenses: fork, UX, security, data and cost. The board shows them on the card. The 30-day shelf is reversible and never takes decisions, person steps or this sprint's cards.</p></div>
+  </div>
+
+  <h3 style="margin-top:34px">The night shift, hour by hour</h3>
+  <figure>
+   <div class="scroll"><svg class="d" viewBox="0 0 1120 300" style="min-width:820px" role="img" aria-label="The night: a timer starts the runner at 01:30; suites run one after another until about 05:00 with no model; files are the hand-off; the early riser reads them at 05:30 and writes cards and a brief; the inbox has one line at 07:00.">
+    <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <line x1="40" y1="250" x2="1090" y2="250" class="ar"/>
+    <g class="s"><text x="40" y="275">01:00</text><text x="190" y="275">02:00</text><text x="340" y="275">03:00</text><text x="490" y="275">04:00</text><text x="640" y="275">05:00</text><text x="790" y="275">06:00</text><text x="940" y="275">07:00</text></g>
+    <rect x="115" y="40" width="70" height="60" rx="6" class="box"/><text x="150" y="66" text-anchor="middle" class="t">Pre</text><text x="150" y="86" text-anchor="middle" class="s">checks</text>
+    <rect x="190" y="40" width="40" height="60" rx="6" class="box"/><text x="210" y="76" text-anchor="middle">TR</text>
+    <rect x="235" y="40" width="110" height="60" rx="6" class="box"/><text x="290" y="66" text-anchor="middle" class="t">tower</text><text x="290" y="86" text-anchor="middle" class="s">regress.sh</text>
+    <rect x="350" y="40" width="270" height="60" rx="6" class="box"/><text x="485" y="66" text-anchor="middle" class="t">Command Center ./verify full</text><text x="485" y="86" text-anchor="middle" class="s">backend, 8k frontend, browser</text>
+    <text x="115" y="28" class="s">no model, zero tokens · red reruns once</text>
+    <rect x="350" y="140" width="270" height="56" rx="6" class="box"/><text x="485" y="164" text-anchor="middle" class="t">summary.json · JUnit · logs</text><text x="485" y="184" text-anchor="middle" class="s">files are the hand-off; cards for new reds</text>
+    <path d="M485 100 V136" class="ar" marker-end="url(#a3)"/>
+    <rect x="715" y="40" width="160" height="60" rx="6" class="box"/><text x="795" y="66" text-anchor="middle" class="t">Early riser</text><text x="795" y="86" text-anchor="middle" class="s">claude -p, 20 min, $3</text>
+    <path d="M620 168 Q700 168 760 104" class="ar" marker-end="url(#a3)"/><text x="660" y="150" class="s">reads</text>
+    <rect x="930" y="40" width="170" height="60" rx="8" class="yel"/><text x="1015" y="66" text-anchor="middle" class="t yt">Your inbox</text><text x="1015" y="86" text-anchor="middle" class="s yt" style="fill:#111">brief + new cards</text>
+    <path d="M875 70 H926" class="ar" marker-end="url(#a3)"/><text x="880" y="62" class="s">re-ranks</text>
+    <line x1="115" y1="246" x2="115" y2="254" class="ar"/><line x1="715" y1="246" x2="715" y2="254" class="ar"/><line x1="940" y1="246" x2="940" y2="254" class="ar"/>
+   </svg></div>
+   <figcaption>Durations come from today's suites and are estimates. Whether <code>./verify full</code> runs unattended at 02:00 is the first thing to prove. The early riser never pushes or merges. It writes cards, priorities and one brief.</figcaption>
+  </figure>
+
+  <h3 style="margin-top:30px">Mock-ups for review</h3>
+  <p class="meta">Sample data, from the design in NIGHT-SHIFT.md. These are not real runs.</p>
+  <div class="mocks">
+   <div class="mock" aria-label="Mock-up: the night shift panel beside the inbox">
+    <h4>Night shift <span class="pill red">Red</span><span>tonight 01:30 → 04:41 · main @ 9f3c2a1 · tokens 0</span></h4>
+    <div class="scroll"><table><thead><tr><th>Suite</th><th>Result</th><th>Time</th><th>vs last green</th></tr></thead><tbody>
+     <tr><td>CC verify full</td><td><span class="pill red">Red</span></td><td>52 min</td><td>2 new failures → card a41c</td></tr>
+     <tr><td>tower regress</td><td><span class="pill fl">Flaky</span></td><td>40 min</td><td>passed on rerun</td></tr>
+     <tr><td>TR tests</td><td><span class="pill grn">Green</span></td><td>4 min</td><td>no change</td></tr>
+    </tbody></table></div>
+    <div class="nights" aria-label="Last 14 nights"><i></i><i></i><i></i><i></i><i></i><i class="r"></i><i></i><i></i><i></i><i></i><i class="f"></i><i></i><i></i><i class="r"></i></div>
+    <p style="margin:0;font-size:13px;color:#55525f">Last 14 nights · quarantine 3 tests (next expiry 17 Dec) · known host-only failures 2</p>
+    <div class="btns"><b class="p">Open the brief</b><b>Run again now</b><b>Edit quarantine</b></div>
+   </div>
+   <div class="mock" aria-label="Mock-up: the morning brief">
+    <h4>Morning brief <span>Tue 14 Dec · early riser · 7 min · $0.42</span></h4>
+    <p style="margin:0 0 6px"><b>Night red:</b> two real failures in the Command Center, one flaky test in tower-products.</p>
+    <div class="sec"><p><b>Needs you (2)</b></p><p>Decide a41c: quarantine "sorts by name"? Flaky 3 of 7 nights. <i>Recommended: yes, 14 days.</i></p><p>Look 8d02: PR #1342 turned the night red. Do not merge until fixed.</p></div>
+    <div class="sec"><p><b>I re-ranked</b></p><p>e7aa lazy-load fix: priority 40 → 5 · three cards now wait on it</p></div>
+    <div class="sec"><p><b>First hour, if you let the loop run</b></p><p>e7aa fix (capable, 20 min), then the sprint as before.</p></div>
+   </div>
+   <div class="mock" aria-label="Mock-up: a card the night shift files">
+    <h4>Night red: CC e2e "opens a product" times out <span>command-center · #5 · bug · capable</span></h4>
+    <div class="sec"><p><b>What is wrong.</b> Failed twice on main @ 9f3c2a1 (timeout waiting for a product card). Passed on 12 Dec @ 77ab01e. Suspect: a1b2c3d, PR #1342. Log lines 18211 to 18260 attached.</p></div>
+    <div class="sec"><p><b>Do.</b> Reproduce with <code>./verify --only e2e-browser</code>. Fix, or revert a1b2c3d. Do not quarantine it: it failed twice.</p></div>
+    <div class="sec"><p><b>Accept.</b> That check passes, and tomorrow's summary shows this fingerprint fixed.</p></div>
+    <p style="margin:8px 0 0;font-size:13px;color:#55525f">The runner writes this text from a template. The early riser adds only the suspect commit. Only the runner closes it, on the first green night.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="decisions">
+ <div class="wrap">
+  <h2>Decisions: three follow-ups wait; six were answered</h2>
+  <p>Answer in the inbox (two taps) or in the card drawer. Below them is what you said on the first six and what came of it.</p>
+  <div class="grid" id="decs" style="margin-top:16px"></div>
+  <h3 style="margin-top:30px">Your first six answers</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Decision</th><th>You said</th><th>What happened</th><th>Card</th></tr></thead><tbody id="answers"></tbody></table></div>
+ </div>
+</section>
+
+<section class="band plane" id="unproven">
+ <div class="wrap">
+  <h2>Not proven, and the risks I see</h2>
+  <ul>
+   <li>The request figures cover 10 to 13 December only, because the Hive's log starts when its container was recreated. The memory read count (last read 9 October) comes from the database itself.</li>
+   <li>No card-replay benchmark exists, so "memory in files beats the vector engine" rests on usage, not on measured outcomes. The decision card leaves that measurement open.</li>
+   <li>The Hive on :8000 answers anyone on the network without a token. That was your decision of 8 December, and it stays until a second network path exists (<a class="card" data-c="71d3754a">71d3754a</a>). A card's <code>accept_cmd</code> can be written from there and run by the runner (<a class="card" data-c="7f388b5a">7f388b5a</a>).</li>
+   <li>Sharing trusts a Tailscale header that a local caller can forge. Card <a class="card" data-c="2d75cba0">2d75cba0</a> verifies identity instead.</li>
+   <li>The market notes rely on vendor pages and blogs found on 13 December. Dates and product names can change.</li>
+  </ul>
+ </div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bars=(el,rows,hl)=>{const m=Math.max(...rows.map(r=>r[1]));document.getElementById(el).innerHTML=rows.map(([k,v])=>`<div class="bar${hl&&hl.includes(k)?' hl':''}"><span>${esc(k)}</span><span class="t"><i style="width:${Math.max(v/m*100,v?0.6:0)}%"></i></span><span class="v">${v.toLocaleString('en')}</span></div>`).join('')};
+bars('reqbars',[['Read cards',7728],['Write cards',462],['Timers',155],['Lint and schema',28],['Claim next card',8],['Memory',2],['MCP',0]],['Memory','MCP']);
+bars('daybars',[['8 Oct',69],['9 Oct',15],['7 Dec',63],['8 Dec',288],['9 Dec',264],['10 Dec',53],['11 Dec',45],['12 Dec',27]]);
+const K=[
+['Board, cards as contracts, linter, tiers, leases','Keep','131 of 136 decisions answered, 485 evidence posts','6bcfc535'],
+['Decision cards with options and a recommendation','Keep','the most effective thing in the product','057a3ad9'],
+['Hive task API and SQLite store','Keep','7,728 reads and 462 writes since 10 Dec','153084ec'],
+['loopd, phone page, remote control','Keep','18 runs; remote control fixed tonight','5b0b8904'],
+['Local-model runner and accept checks','Narrow','triage, drafting, summaries and the one-edit recipe; a --bench mode for tiers','10ed842a'],
+['Sharing (owners and guests)','Change','trusts a header; verify identity','2d75cba0'],
+['Merge-queue card kept by hand','Change','becomes a view over PR events','08d98217'],
+['Event comments, revisions, audit.jsonl, timers','Change','four partial records become one ledger','153084ec'],
+['MCP server (31 memory tools)','Change','not configured anywhere; replace with 6 work tools','050cbe28'],
+['Budgeted context selector, repo_map, frecency','Salvage (after benchmark)','into the context pack and the inbox order; get_context drops the fused score today','c62dd2cc'],
+['Decisions as precedent (LatentIntentSynthesizer)','Salvage (after benchmark)','131 answered decisions to show beside a new one','c62dd2cc'],
+['Vector store, FTS5, embedders, live_sync','Optional library','commodity; no read since 9 October; torch as an extra','c62dd2cc'],
+['Sleep and decay','Optional library','3,670 cycles; it promotes by age and drops near-duplicates, nothing reads it','c62dd2cc'],
+['RFC codec, Ramanujan prior, prefetcher, sandbox executors','Delete','codec unusable for retrieval; 0 dream results; 0 file-access rows','4aa2767a'],
+['Entities, PRF/HyDE/rerank, papers/','Archive','0 relations; no committed benchmark for the papers\' numbers','4aa2767a'],
+['_usage.py, two adapter copies, papers/','Retire','_usage has no callers; adapters duplicate each other','4aa2767a'],
+['Monitor :5050, factory :7777, Jenkins and apt-cache profiles','Retire','a second Kanban and a docker-socket container; the night shift needs no Jenkins','2eada7b5'],
+['Toy projects in the Hive (4)','Archive','84 cards from the factory era','b2dc50c9']];
+const cls=v=>v==='Keep'?'k1':v==='Change'?'k2':'k3';
+document.getElementById('keeprows').innerHTML=K.map(([a,v,e,c])=>`<tr><td>${esc(a)}</td><td><span class="tag ${cls(v)}">${esc(v)}</span></td><td>${esc(e)}</td><td><a class="card" data-c="${esc(c)}">${esc(c)}</a></td></tr>`).join('');
+const P=[
+['Done: one clean state, then the inbox','13 December','#10 merged and deployed (#11 fixes the image build). Built on feat/on-the-loop: the inbox as the home view, the later shelf, the grooming queue, lenses, tr inbox/groom/opinion/shelf and the tr-groom skill.','The inbox is the board\'s home on desk and phone, its tests pass, and /vision opens from the board.',['6bcfc535','608a7652']],
+['1 · The night shift and PR events','about 2 weeks','tools/nightshift.py on a timer, summary.json, cards for new reds, the early riser and its brief, the night panel in the inbox. PR state comes back as card events.','Seven nights in a row with a summary.json and a brief by 07:00, zero tokens before 05:30, and a day with only inbox time.',['2eada7b5','08d98217','e9976f0e','fdc08fb8']],
+['2 · Proof decides done','about 2 weeks','The card check runs on the handed-in commit. Accept commands run only after a person has trusted them. The runner records each attempt. One event ledger.','Every local and capable card carries a check, and a failed check returns to the agent with its output.',['4ab45449','7f388b5a','cb6a9ca3','153084ec']],
+['3 · Memory agents already read','about 2 weeks','Compile decisions and lessons into AGENTS.md and skills, add a context pack on claim, ship a 6-tool work MCP, and lint the memory.','An agent on a fresh card cites the decision that governs it without searching.',['3bcd898e','98524a32','050cbe28','033f98c3']],
+['4 · Earned autonomy and a second person','about 3 weeks','Trust ladder, scheduled cards as routines, owners with their own inbox, and verified identity.','One kind of work is promoted on its record, and a second owner works the board from their own inbox.',['6152dc29','a1624c39','2d75cba0']],
+['Alongside: retire','runs with 1 to 3','Older platform services out, toy projects archived, memory-era code moved behind an extra, and __main__.py split.','The default install has no torch, compose runs hive, explorer and vision only, and the test count does not fall.',['b2dc50c9','4aa2767a']]];
+document.getElementById('phases').innerHTML=P.map(([h,t,w,g,c])=>`<div class="phase"><div><div class="h">${esc(h)}</div><div class="meta">${esc(t)}</div></div><div><p style="margin:0 0 6px">${esc(w)}</p><p class="gate" style="margin:0 0 6px">Gate: ${esc(g)}</p>${c.length?'<p class="meta" style="margin:0">Cards: '+c.map(x=>`<a class="card" data-c="${esc(x)}">${esc(x)}</a>`).join(' · ')+'</p>':''}</div></div>`).join('');
+const D=[
+['2eada7b5','The night shift',['A systemd timer and tools/nightshift.py; files are the hand-off','A light Jenkins','Woodpecker or Forgejo Actions'],0,'Zero tokens at night, nothing new to keep alive, results the early riser reads in seconds.'],
+['c62dd2cc','What to keep from the memory engine',['Benchmark first (one day), salvage what wins','Salvage the three ideas now','Keep the whole engine as a library'],0,'A rule fixed in advance decides: 25% better than "newest N" builds it, under 10% deletes it.'],
+['10ed842a','Where unattended work runs',['Route by kind of work','Route by kind, and trial a 30B local model for a week','Stop local models'],0,'Code goes to Claude under caps; local models do the cheap reading jobs.']];
+const A=[
+['057a3ad9','What Total Recall is for','The control tower (as recommended)','The inbox is the board\'s home; README and AGENTS.md say so.'],
+['e06529fa','The memory engine','"Investigate the merits first"','Studied; follow-up c62dd2cc.'],
+['c95c9c70','Older platform services','"A light Jenkins at night for an early riser?"','Studied with mock-ups; follow-up 2eada7b5.'],
+['5b0b8904','Where unattended work runs','"Local agents do only basic things"','Studied; follow-up 10ed842a.'],
+['b5be21e4','Remote control','Restart always (as recommended)','Applied: the unit restarts after every session.'],
+['608a7652','A backlog you can read','"30 days, plus an agent that keeps grooming with second opinions"','Built: shelf, grooming queue, lenses, tr-groom skill.']];
+document.getElementById('answers').innerHTML=A.map(([id,t,a,w])=>`<tr><td>${esc(t)}</td><td>${esc(a)}</td><td>${esc(w)}</td><td><a class="card" data-c="${esc(id)}">${esc(id)}</a></td></tr>`).join('');
+document.getElementById('decs').innerHTML=D.map(([id,t,o,r,w])=>`<div class="dec"><h3 style="margin:0">${esc(t)}</h3><ol type="a">${o.map((x,i)=>`<li${i===r?' class="rec"':''}>${esc(x)}${i===r?' (recommended)':''}</li>`).join('')}</ol><p class="meta" style="margin:4px 0">${esc(w)}</p><a class="card" data-c="${esc(id)}">${esc(id)}</a></div>`).join('');
+const onBoard=/\/vision\/?$/.test(location.pathname);
+for(const a of document.querySelectorAll('a.card')){if(onBoard){a.href='/board#card='+a.dataset.c;a.target='_blank';a.rel='noopener';a.title='Open the card'}else{a.removeAttribute('href');a.title='Card on the Total Recall board'}}
+}
+</script>
+</body>
+</html>

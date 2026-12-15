@@ -1,0 +1,26 @@
+#cloud-config
+# First boot of the front-door server (Debian or Ubuntu). UNTESTED on a real server until the server exists: read it, then run it.
+# Replace the three <...> values. TS_AUTHKEY must be a ONE-TIME, EXPIRING (1 hour), PRE-APPROVED key for tag:edge, made in the Tailscale admin console.
+# The key sits in the provider's user-data (readable by the server); that is why it is single use and expires.
+package_update: true
+package_upgrade: true
+packages: [ufw, unattended-upgrades, ca-certificates, curl, git]
+write_files:
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - tailscale up --authkey=<TS_AUTHKEY> --advertise-tags=tag:edge --ssh --hostname=edge
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw allow 443/udp
+  # ssh is only through Tailscale (tailscale ssh): no port 22 is opened to the internet
+  - ufw --force enable
+  - mkdir -p /opt/edge && git clone --depth 1 <REPO_URL> /opt/edge-src && cp -r /opt/edge-src/edge/vm/. /opt/edge/
+  - printf 'ACME_EMAIL=<YOUR_EMAIL>\nHOME_UP=dustlabs\n' > /opt/edge/.env
+  - cd /opt/edge && docker compose -f compose.prod.yaml up -d

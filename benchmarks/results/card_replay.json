@@ -1,0 +1,337 @@
+{
+ "benchmark": "card_replay/1",
+ "db": "replay.db",
+ "ran_at": "2026-12-13T09:01:33Z",
+ "seconds": 29.1,
+ "cards": 843,
+ "replayed": 33,
+ "skipped": {
+  "no claim or evidence time": 170,
+  "cites no earlier card it could not already see": 139
+ },
+ "cited_per_card": 2.4242,
+ "budgets": [
+  500,
+  1000,
+  2000
+ ],
+ "results": {
+  "newest": {
+   "500": {
+    "recall": 0.3239,
+    "hit": 0.4242,
+    "tokens_per_found": 439.6976,
+    "has_decision": 0.3333
+   },
+   "1000": {
+    "recall": 0.5455,
+    "hit": 0.6364,
+    "tokens_per_found": 908.1585,
+    "has_decision": 0.5758
+   },
+   "2000": {
+    "recall": 0.5985,
+    "hit": 0.6364,
+    "tokens_per_found": 1722.6803,
+    "has_decision": 0.8485
+   }
+  },
+  "bm25": {
+   "500": {
+    "recall": 0.3523,
+    "hit": 0.3939,
+    "tokens_per_found": 479.7308,
+    "has_decision": 0.4242
+   },
+   "1000": {
+    "recall": 0.5398,
+    "hit": 0.6364,
+    "tokens_per_found": 963.6667,
+    "has_decision": 0.697
+   },
+   "2000": {
+    "recall": 0.6383,
+    "hit": 0.7273,
+    "tokens_per_found": 1844.1696,
+    "has_decision": 0.9091
+   }
+  },
+  "cosine": {
+   "500": {
+    "recall": 0.2633,
+    "hit": 0.303,
+    "tokens_per_found": 465.7667,
+    "has_decision": 0.3939
+   },
+   "1000": {
+    "recall": 0.4299,
+    "hit": 0.4848,
+    "tokens_per_found": 957.9583,
+    "has_decision": 0.7879
+   },
+   "2000": {
+    "recall": 0.5535,
+    "hit": 0.6364,
+    "tokens_per_found": 1888.0,
+    "has_decision": 0.9394
+   }
+  },
+  "hybrid": {
+   "500": {
+    "recall": 0.3561,
+    "hit": 0.3939,
+    "tokens_per_found": 469.2308,
+    "has_decision": 0.4545
+   },
+   "1000": {
+    "recall": 0.5076,
+    "hit": 0.5758,
+    "tokens_per_found": 959.6579,
+    "has_decision": 0.7273
+   },
+   "2000": {
+    "recall": 0.6823,
+    "hit": 0.7879,
+    "tokens_per_found": 1896.7436,
+    "has_decision": 0.9394
+   }
+  },
+  "selector": {
+   "500": {
+    "recall": 0.2765,
+    "hit": 0.3333,
+    "tokens_per_found": 473.9545,
+    "has_decision": 0.9697
+   },
+   "1000": {
+    "recall": 0.3996,
+    "hit": 0.4848,
+    "tokens_per_found": 955.5,
+    "has_decision": 1.0
+   },
+   "2000": {
+    "recall": 0.6136,
+    "hit": 0.697,
+    "tokens_per_found": 1930.6848,
+    "has_decision": 1.0
+   }
+  },
+  "fixed": {
+   "500": {
+    "recall": 0.4318,
+    "hit": 0.4848,
+    "tokens_per_found": 475.4375,
+    "has_decision": 0.9091
+   },
+   "1000": {
+    "recall": 0.5701,
+    "hit": 0.6364,
+    "tokens_per_found": 960.8571,
+    "has_decision": 1.0
+   },
+   "2000": {
+    "recall": 0.6747,
+    "hit": 0.7879,
+    "tokens_per_found": 1891.4231,
+    "has_decision": 1.0
+   }
+  }
+ },
+ "decision_rule": {
+  "budget": 1000,
+  "baseline": "newest",
+  "baseline_recall": 0.5455,
+  "best_arm": "fixed",
+  "best_recall": 0.5701,
+  "lift": 0.0451,
+  "verdict": "delete the selector, keep plain search",
+  "best_minus_baseline_recall_95ci": [
+   -0.1667,
+   0.2121
+  ],
+  "cards": 33,
+  "selector_vs_hybrid": -0.108,
+  "fixed_vs_hybrid": 0.0625
+ },
+ "worst_misses": [
+  {
+   "card": "ac73a187",
+   "project": "tower-products",
+   "cited": [
+    "ea1a57db"
+   ],
+   "cited_rank_in_hybrid": [
+    29
+   ]
+  },
+  {
+   "card": "7dac5858",
+   "project": "command-center",
+   "cited": [
+    "7cfcab7c"
+   ],
+   "cited_rank_in_hybrid": [
+    20
+   ]
+  },
+  {
+   "card": "d876964c",
+   "project": "command-center",
+   "cited": [
+    "0a7aab4a",
+    "29c72f1f",
+    "302a28d2",
+    "368b972f",
+    "50831d15",
+    "6ee9258d",
+    "75ec6824",
+    "76b11d84",
+    "7cfcab7c",
+    "7dac5858",
+    "801d9955",
+    "a6a3596d",
+    "ce1e1182",
+    "db6358d0",
+    "e21ce7ce",
+    "ee112758"
+   ],
+   "cited_rank_in_hybrid": [
+    19,
+    69,
+    106,
+    116,
+    127
+   ]
+  },
+  {
+   "card": "3c689986",
+   "project": "tower-products",
+   "cited": [
+    "22e74e6a"
+   ],
+   "cited_rank_in_hybrid": [
+    20
+   ]
+  },
+  {
+   "card": "2061c02b",
+   "project": "total-recall",
+   "cited": [
+    "01e617b1",
+    "0496de3c",
+    "0eb1a887",
+    "0eb3eebc",
+    "3c689986",
+    "64aed900",
+    "743a1724",
+    "8af68c27",
+    "8e1d8534",
+    "a64f846c",
+    "af564270",
+    "b7861810",
+    "df3cfe12"
+   ],
+   "cited_rank_in_hybrid": [
+    25,
+    90,
+    163,
+    184,
+    248
+   ]
+  },
+  {
+   "card": "ff81bd35",
+   "project": "tower-products",
+   "cited": [
+    "25e8f2e6",
+    "af564270"
+   ],
+   "cited_rank_in_hybrid": [
+    27,
+    70
+   ]
+  },
+  {
+   "card": "c63d7cbb",
+   "project": "total-recall",
+   "cited": [
+    "8cfb008c"
+   ],
+   "cited_rank_in_hybrid": [
+    23
+   ]
+  },
+  {
+   "card": "d57cb7d6",
+   "project": "tower-products",
+   "cited": [
+    "00ae6971",
+    "2cbc565b"
+   ],
+   "cited_rank_in_hybrid": [
+    37,
+    146
+   ]
+  },
+  {
+   "card": "ff176b21",
+   "project": "command-center",
+   "cited": [
+    "1ff7f966"
+   ],
+   "cited_rank_in_hybrid": [
+    375
+   ]
+  },
+  {
+   "card": "41e80341",
+   "project": "command-center",
+   "cited": [
+    "1ff7f966"
+   ],
+   "cited_rank_in_hybrid": [
+    577
+   ]
+  },
+  {
+   "card": "6d7eb127",
+   "project": "tower-products",
+   "cited": [
+    "78871bf9"
+   ],
+   "cited_rank_in_hybrid": [
+    117
+   ]
+  },
+  {
+   "card": "54ef7d7f",
+   "project": "tower-products",
+   "cited": [
+    "60bca9b7"
+   ],
+   "cited_rank_in_hybrid": [
+    17
+   ]
+  },
+  {
+   "card": "ed03ceaf",
+   "project": "tower-products",
+   "cited": [
+    "78871bf9"
+   ],
+   "cited_rank_in_hybrid": [
+    250
+   ]
+  },
+  {
+   "card": "62ddf00d",
+   "project": "command-center",
+   "cited": [
+    "0b8dfdc4"
+   ],
+   "cited_rank_in_hybrid": [
+    517
+   ]
+  }
+ ]
+}

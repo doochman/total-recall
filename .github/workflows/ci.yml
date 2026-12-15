@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: "Test — Python ${{ matrix.python-version }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Cache pip
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ matrix.python-version }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-${{ matrix.python-version }}-
+
+      - name: Install (core + dev, no neural model)
+        run: pip install -e ".[dev,hive]"   # the Hive and Explorer tests need the web framework
+
+      - name: Lint — ruff
+        run: ruff check src/ tests/
+
+      - name: Tests
+        run: pytest tests/ -q --tb=short
+
+  # ── Optional: neural model tests (slower, not on every PR) ──────────────────
+  test-neural:
+    name: "Test — neural embedder (Python 3.12)"
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Cache pip + model weights
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/huggingface
+          key: ${{ runner.os }}-neural-${{ hashFiles('pyproject.toml') }}
+
+      - name: Install (core + dev + neural)
+        run: pip install -e ".[dev,neural]"
+
+      - name: Tests with neural embedder
+        run: pytest tests/ -q --tb=short -k "not slow"
+        env:
+          TOTAL_RECALL_NEURAL: "1"

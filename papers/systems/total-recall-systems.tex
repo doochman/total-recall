@@ -1,0 +1,614 @@
+%% ============================================================================
+%%  Total Recall: A Local-First, Team-Shared Memory Substrate for AI Coding Agents
+%%
+%%  Systems / experience-report paper.
+%%  Compiles with plain pdflatex — no exotic packages.
+%%    $ cd papers/systems && pdflatex total-recall-systems.tex && bibtex total-recall-systems \
+%%      && pdflatex total-recall-systems.tex && pdflatex total-recall-systems.tex
+%% ============================================================================
+\documentclass[10pt,letterpaper,twocolumn]{article}
+
+% ── Encoding & fonts ────────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ── Page geometry ───────────────────────────────────────────────────────────
+\usepackage[margin=0.85in,columnsep=0.28in]{geometry}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{10pt}
+
+% ── Math / symbols ──────────────────────────────────────────────────────────
+\usepackage{amsmath,amssymb}
+\usepackage{amsthm}
+
+% ── Layout helpers ──────────────────────────────────────────────────────────
+\usepackage{enumitem}
+\setlist{leftmargin=1.4em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\usepackage{subcaption}
+\usepackage[hidelinks,breaklinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{url}
+\usepackage{textcomp}
+\usepackage{balance}
+\usepackage{authblk}
+\usepackage{pifont}      % for \ding checkmarks/crosses in comparison table
+
+% ── Colour palette ──────────────────────────────────────────────────────────
+\definecolor{tr-violet}{HTML}{5A5AFF}
+\definecolor{tr-cyan}{HTML}{22D3EE}
+\definecolor{tr-emerald}{HTML}{10B981}
+\definecolor{tr-rose}{HTML}{F43F5E}
+\definecolor{tr-slate}{HTML}{334155}
+\definecolor{codebg}{HTML}{F4F4F7}
+
+% ── Listings style ──────────────────────────────────────────────────────────
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, framerule=0.3pt, rulecolor=\color{gray!30},
+  breaklines=true, numbers=none, showstringspaces=false,
+  columns=fullflexible, keepspaces=true,
+  aboveskip=6pt, belowskip=6pt, xleftmargin=4pt, xrightmargin=4pt,
+  commentstyle=\color{tr-slate}\itshape,
+  keywordstyle=\color{tr-violet}\bfseries,
+  stringstyle=\color{tr-emerald},
+}
+\lstset{style=code}
+
+% ── Header ──────────────────────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+% ── Section heading fine-tuning ─────────────────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries\color{tr-slate}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+
+% ── Title block ─────────────────────────────────────────────────────────────
+\title{\vspace{-2em}\textbf{Total Recall:} A Local-First, Team-Shared\\Memory Substrate for AI Coding Agents}
+
+\author[1]{The Total Recall Project}
+\affil[1]{Christopher Ducci \quad \href{https://github.com/doochman/total-recall}{\texttt{github.com/doochman/total-recall}}}
+
+\date{July 2026 \textperiodcentered\ v0.4.0 Experience Report}
+
+\renewcommand\Authands{ and }
+
+% ============================================================================
+\begin{document}
+\twocolumn[
+\begin{@twocolumnfalse}
+\maketitle
+
+\begin{abstract}
+\noindent
+AI coding agents \emph{forget}. Every session starts cold; every teammate re-teaches the same context to their own copy of the same model. The \emph{agent memory} category has emerged to address this, but existing systems --- Mem0, Zep, Letta, and the memory features shipped inside Cursor and GitHub Copilot --- solve at most half the problem: they are cloud-hosted (leaking sensitive engineering context), single-user (no team primitive), and tightly coupled to a vendor's runtime (no swappable parts).
+
+We describe \textbf{Total Recall}, a memory substrate designed around three principles: (i)~\emph{local-first} --- state lives in a single SQLite file on the developer's disk, no account required; (ii)~\emph{team-shared} --- the \emph{Hive Mind} elevates any deployment to a LAN-shared brain that every teammate's agent reads from and writes to in real time; and (iii)~\emph{protocol-disciplined} --- the entire public API is expressed through five stable \emph{Protocol} interfaces (\textsf{Segmenter}, \textsf{Embedder}, \textsf{Codec}, \textsf{Index}, \textsf{Scorer}), so every internal component is swappable and no third-party dependency leaks into caller code.
+
+Total Recall implements a five-stage pipeline over a three-tier lifecycle (\textsf{working} $\to$ \textsf{episodic} $\to$ \textsf{semantic}), fuses cosine and BM25 rankings via Reciprocal Rank Fusion, and exposes 26 tools over the Model Context Protocol (MCP). On a 50\,000-memory corpus we measure 17\,ms p50 / 48\,ms p99 search latency, 1\,400\,items/sec ingest, and 1.6\,KB per memory on disk. The system ships as a 10\,MB Python package with two hard dependencies. We report the honest limitations that follow from the design --- most notably, that autonomous memory consolidation carries safety trade-offs an operator must consciously accept --- and argue that the interesting research questions in agent memory have moved from \emph{compression} to \emph{coordination}.
+\end{abstract}
+
+\vspace{4pt}
+\end{@twocolumnfalse}
+]
+
+% ============================================================================
+\section{Introduction}
+
+Modern AI coding assistants --- Claude Code, Cursor, GitHub Copilot Workspace, Cline, Continue --- are extraordinary at answering a single question in isolation. They are correspondingly poor at anything requiring \emph{persistent context}. A developer who spent an hour last Tuesday walking an assistant through her project's authentication architecture finds, on Wednesday, that the assistant remembers none of it. Her teammate, working in a parallel session on the same codebase, must re-explain the same architecture from scratch. The organisation's knowledge lives in neither the model nor its infrastructure.
+
+The natural response is a \emph{memory layer}: a persistent, queryable store that intercepts what the agent is told and surfaces it back on demand. This category is real and growing --- Mem0~\cite{mem0}, Zep/Graphiti~\cite{zep}, Letta (formerly MemGPT)~\cite{memgpt}, LangGraph's LangMem~\cite{langmem}, ChatGPT Memory, and Anthropic's Claude Projects are all attempts. Yet each existing system makes one or more of the following choices we found untenable for our target user (a working software team):
+
+\begin{enumerate}[label=\textbf{L\arabic*.}]
+\item \textbf{Cloud-first.} State lives on a third-party server, requires an account, and is subject to a Terms of Service that the developer's employer may not permit for engineering context.
+\item \textbf{Single-user.} Memory is scoped to one identity or one workspace; there is no first-class primitive for a \emph{team} sharing memory with agent-to-agent write concurrency.
+\item \textbf{Vendor-coupled.} The system is bound to a particular LLM, vector database, or agent framework, and swapping any component is a rewrite.
+\item \textbf{Opaque.} Storage formats are proprietary; a developer cannot inspect, back up, or forensically audit their own memory with standard tools (\texttt{sqlite3}, \texttt{rsync}, \texttt{diff}).
+\end{enumerate}
+
+Total Recall is a design point that rejects all four. It is a pip-installable Python package (\texttt{pip install total-recall}) that stores memory in a single SQLite file at \texttt{\textasciitilde/.total\_recall.db}, exposes itself over the standardised Model Context Protocol~\cite{mcp}, and can be elevated to a shared team resource by starting a \emph{Hive} server --- a FastAPI process that other agents point at via one environment variable.
+
+\textbf{Contributions.} This paper makes four contributions:
+\begin{enumerate}[label=(\arabic*)]
+\item A \emph{design-principles} argument for local-first + team-shared as the neglected corner of the agent-memory design space, with a comparative analysis of six existing systems (\S\ref{sec:related}).
+\item The \emph{five-Protocol interface discipline} --- an architectural rule that forbids third-party packages from appearing in the public API --- and evidence from our own component-swap experience that this yields real substitutability (\S\ref{sec:design}, \S\ref{sec:arch}).
+\item A concrete \emph{three-tier lifecycle} for memory (working $\to$ episodic $\to$ semantic) with an importance-driven promotion policy and lossy compression only in the long-lived tier (\S\ref{sec:impl}).
+\item An \emph{honest evaluation} on ingest, retrieval, and end-to-end MCP round-trip latency at realistic corpus sizes (\S\ref{sec:eval}), together with a section that enumerates the design's real limitations rather than eliding them (\S\ref{sec:limits}).
+\end{enumerate}
+
+\textbf{Non-contributions.} Because agent-memory papers often over-claim, we state upfront what this paper is \emph{not}. It is not a novel-embedding paper: we use off-the-shelf sentence-transformers~\cite{sentencetransformers} and a trigram fallback. It is not a novel-index paper: we use SQLite FTS5~\cite{fts5} for lexical, brute-force cosine below \(10^4\) vectors, and hnswlib~\cite{hnswlib} above. It is not an autonomous-agent paper: while we ship an optional background consolidation loop (\S\ref{sec:dream}), we treat it as a feature to be defended, not a headline. The paper's contribution is at the \emph{integration} level --- how these known-good ingredients cohere behind a stable interface for a team-scale coding-assistant workload.
+
+% ============================================================================
+\section{Design Principles}
+\label{sec:design}
+
+Three principles shaped every subsequent architectural decision.
+
+\subsection{Local-First (P1)}
+
+The system must be fully usable without any network dependency, account, or telemetry. State must live in an inspectable format on the user's own disk. Concretely:
+
+\begin{itemize}
+\item First-time install $\to$ first successful query must complete in under 300\,ms on commodity hardware, with no network calls.
+\item All persistent state must be reachable via a single \texttt{sqlite3} shell.
+\item Deletion is \texttt{rm~\textasciitilde/.total\_recall.db}. No hidden state elsewhere.
+\end{itemize}
+
+Local-first is not merely a privacy stance. It is an \emph{operational} stance: a memory system that only works when the network works is unfit for developer use, where offline development on flights, in poorly connected offices, or during vendor outages is routine.
+
+\subsection{Team-Shared (P2)}
+
+A memory system for individuals is a smaller product than a memory system for teams. But most existing systems reach team-scale via one of two poor paths: multi-tenant cloud (with the identity, billing, and residency overhead that implies) or Git-checked-in JSON files (which do not survive concurrent writes). We wanted a third path: any local Total Recall instance can be trivially promoted to a shared team resource, and any team member's agent can consume from it with a one-line configuration change.
+
+The design constraint is that the shared-team topology must be \emph{additive} to the local topology. A team member must be able to run both a local database and a Hive client simultaneously (for private scratch memory plus team memory) without any special mode. The pipeline in \S\ref{sec:arch} enforces this: the Hive is a transport wrapper around exactly the same \texttt{MemoryStore} class the local user runs.
+
+\subsection{Protocol-Disciplined (P3)}
+
+We adopted a hard architectural rule, internally called \textbf{§15}: \emph{no third-party package appears in the public API}. Every extensibility point is an abstract \texttt{Protocol}~\cite{pep544} defined by the project. This rule has costs (occasionally re-declaring types that already exist elsewhere) and it has one large benefit: swapping any component is a matter of implementing the Protocol, not a rewrite of caller code.
+
+Section~\ref{sec:arch} enumerates the five Protocols. We report in \S\ref{sec:limits} on one case where we \emph{violated} this rule early in development, the debt it created, and the refactor that repaid it.
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+
+Table~\ref{tab:related} summarises the agent-memory tools most often deployed in 2026 alongside coding agents. We classify each along the four properties from \S\ref{sec:intro-l1-l4}.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabularx}{\textwidth}{lXcccc}
+\toprule
+\textbf{System} & \textbf{Primary use case} & \textbf{Local} & \textbf{Team} & \textbf{No acct.} & \textbf{Swappable} \\
+\midrule
+Mem0~\cite{mem0} & General agent memory (cloud SaaS) & \ding{55} & \ding{51} & \ding{55} & \ding{55} \\
+Zep / Graphiti~\cite{zep} & Temporal knowledge graph & partial & \ding{51} & partial & \ding{55} \\
+Letta (MemGPT)~\cite{memgpt} & Agent-native memory hierarchy & \ding{51} & \ding{55} & \ding{51} & partial \\
+LangMem (LangGraph)~\cite{langmem} & Bundled in agent framework & \ding{51} & \ding{55} & \ding{51} & \ding{55} \\
+ChatGPT Memory / Claude Projects & Consumer end-user memory & \ding{55} & \ding{55} & \ding{55} & \ding{55} \\
+Cursor / Copilot memory & Editor-bundled context & partial & \ding{55} & \ding{51} & \ding{55} \\
+\midrule
+\textbf{Total Recall} & Coding-agent memory for teams & \ding{51} & \ding{51} & \ding{51} & \ding{51} \\
+\bottomrule
+\end{tabularx}
+\caption{Design-space coverage of contemporary agent-memory systems. \emph{Local} = fully usable offline, no network dependency. \emph{Team} = first-class multi-writer team primitive. \emph{No acct.} = usable with no third-party account. \emph{Swappable} = every extensibility point is an interface, not a concrete class.}
+\label{tab:related}
+\end{table*}
+
+\phantomsection\label{sec:intro-l1-l4}
+
+Cross-cutting research work informs our design without directly competing. MemGPT~\cite{memgpt} introduced the notion of a hierarchical, agent-managed memory with explicit paging; we adopt the tiered-lifecycle idea but replace the agent-driven paging with an importance-scored promotion policy that requires no LLM in the write path. Graphiti~\cite{zep} demonstrated that temporally-aware relation extraction improves recall on multi-turn dialog; our current relation extraction is deliberately simpler (pattern-based NER with optional spaCy upgrade), a trade-off we discuss in \S\ref{sec:limits}. The Model Context Protocol~\cite{mcp} standardised the tool-calling surface between agents and external state, which is what makes ``one config change'' distribution possible for us.
+
+Vector-database systems (FAISS~\cite{faiss}, Milvus, Qdrant, Weaviate) are complementary, not competitive: they solve high-scale ANN, whereas we solve low-friction developer-scale memory. We use \texttt{hnswlib}~\cite{hnswlib} when the corpus grows past \(10^4\) vectors, but we do not attempt to compete with dedicated vector stores at billion-scale.
+
+% ============================================================================
+\section{Architecture}
+\label{sec:arch}
+
+\subsection{The Five-Interface Pipeline}
+\label{sec:pipeline}
+
+Every read and every write flows through the same five stages, each defined by a Python \texttt{Protocol}:
+
+\begin{lstlisting}[language=Python]
+class Segmenter(Protocol):
+    def segment(self, text: str) -> list[str]: ...
+
+class Embedder(Protocol):
+    def encode(self, texts: list[str]) -> np.ndarray: ...
+    dim: int
+
+class Codec(Protocol):
+    def encode(self, v: np.ndarray) -> bytes: ...
+    def decode(self, b: bytes) -> np.ndarray: ...
+
+class Index(Protocol):
+    def add(self, ids: list[int],
+            vecs: np.ndarray) -> None: ...
+    def search(self, q: np.ndarray, k: int
+               ) -> list[tuple[int, float]]: ...
+
+class Scorer(Protocol):
+    def rescore(self, query: str,
+                cands: list[Candidate]
+                ) -> list[Candidate]: ...
+\end{lstlisting}
+
+A \texttt{MemoryStore} is constructed by dependency injection over these five interfaces. The default configuration uses \texttt{ParagraphSegmenter}, \texttt{NeuralEmbedder} (MiniLM), \texttt{Float16Codec}, \texttt{BruteForceIndex}, and a scorer chain that combines cosine similarity, BM25 (via FTS5), a temporal-decay prior, and greedy diversification for the final selection.
+
+The key property this discipline gives us is \emph{no third-party import} in any file a downstream user needs to touch. A user writing a custom embedder implements \texttt{Embedder}; they do not import \texttt{sentence\_transformers}, \texttt{torch}, or anything else our default embedder happens to use.
+
+\subsection{The Three-Tier Lifecycle}
+\label{sec:tiers}
+
+Memories flow between three tiers on capacity, importance, and access-recency signals (Figure~\ref{fig:tiers}).
+
+\begin{figure}[t]
+\centering
+\begin{tabular}{@{}rl@{}}
+\rule{6pt}{6pt} & \textbf{Working} (cap 2\,000) --- volatile scratchpad \\
+                & \multicolumn{1}{r}{$\downarrow$ \small (importance $\geq 0.4$)} \\
+\rule{6pt}{6pt} & \textbf{Episodic} (cap 10\,000) --- session/recent \\
+                & \multicolumn{1}{r}{$\downarrow$ \small (importance $\geq 0.8$, consolidate)} \\
+\rule{6pt}{6pt} & \textbf{Semantic} (cap 100\,000) --- long-lived facts \\
+\end{tabular}
+\caption{Three-tier lifecycle. Working is lossless and volatile; episodic uses moderate float16 compression; semantic uses aggressive lossy compression (see \S\ref{sec:codec}).}
+\label{fig:tiers}
+\end{figure}
+
+The importance signal is a scalar computed at write time from a small set of features: explicit user tag, presence of code fences, entity density, and query hit-rate over the past hour. It is deliberately not learned end-to-end --- we found in early experiments that a learned importance model was hard to explain to users and hard to bound in cost. A hand-tuned linear combination performed within noise of a small MLP on our internal validation set.
+
+Promotion between tiers is triggered either lazily (when capacity is exceeded) or explicitly via a \texttt{consolidate} command that a user or a scheduled job may invoke.
+
+\subsection{Hybrid Search}
+\label{sec:search}
+
+At query time we run two independent retrievers in parallel:
+
+\begin{enumerate}
+\item \textbf{Cosine similarity} over float16-encoded embeddings. Brute-force below \(10^4\) memories (fast enough to beat any index overhead), HNSW~\cite{hnswlib} above.
+\item \textbf{BM25} over an SQLite FTS5 virtual table indexing the raw text.
+\end{enumerate}
+
+The two ranked lists are fused using \emph{Reciprocal Rank Fusion}~\cite{rrf}: each candidate's score is $\sum_{r \in \text{rankers}} 1/(k + r_{\text{rank}})$ with $k=60$. RRF is cheap, requires no per-corpus tuning, and empirically dominates naive score-averaging when the two rankers produce scores on different scales.
+
+A subsequent scorer chain re-ranks with a temporal-decay prior and applies greedy diversification (MMR~\cite{mmr}) to reduce redundancy in the final top-$k$ returned to the caller.
+
+\subsection{The Hive Mind}
+\label{sec:hive}
+
+The Hive is a thin FastAPI server that wraps a \texttt{MemoryStore} in an HTTP/SSE surface (Figure~\ref{fig:hive}). Writes are queued asynchronously to protect responsiveness under bursty ingest from multiple agents; reads are synchronous. Any local Total Recall instance can be elevated to a Hive by running:
+
+\begin{lstlisting}[language=bash]
+$ total-recall hive --port 7777
+\end{lstlisting}
+
+Each teammate's agent then points at the shared server via one environment variable, and every subsequent MCP call transparently uses the Hive instead of the local file:
+
+\begin{lstlisting}[language=bash]
+$ export TOTAL_RECALL_HIVE=http://server:7777
+$ total-recall serve   # same MCP surface, backed by Hive
+\end{lstlisting}
+
+The Hive does not require an account, an identity service, or a database beyond the SQLite file it inherits from its local origin. Access control at v0.4 is IP-based (LAN or VPN); an optional token-based auth layer is documented for deployments crossing trust boundaries.
+
+\begin{figure}[t]
+\centering
+\begin{tabular}{@{}c@{\hspace{6pt}}c@{\hspace{6pt}}c@{}}
+\parbox{0.28\columnwidth}{\centering\small
+  Agent$_1$\\Agent$_2$\\Agent$_n$}
+& $\xrightarrow{\hspace{10pt}\text{MCP}\hspace{10pt}}$ &
+\parbox{0.42\columnwidth}{\centering\small
+  \fbox{\parbox{0.9\linewidth}{\centering
+    \textbf{Hive Server}\\FastAPI + SSE\\async write queue\\
+    \rule{0.9\linewidth}{0.3pt}\\
+    \texttt{MemoryStore} (SQLite)}}}
+\end{tabular}
+\caption{Hive Mind topology. The server exposes the identical MCP surface each agent already speaks; the underlying store is a single SQLite file shared across the team.}
+\label{fig:hive}
+\end{figure}
+
+% ============================================================================
+\section{Implementation}
+\label{sec:impl}
+
+Total Recall is $\approx$14\,000 lines of Python (source only; tests exclude). It requires Python 3.10 or later and has two mandatory dependencies: the official \texttt{mcp} SDK and \texttt{numpy}. Neural embeddings (\texttt{sentence-transformers}), the HNSW index (\texttt{hnswlib}), and the Hive server (\texttt{fastapi}, \texttt{uvicorn}, \texttt{httpx}, \texttt{watchdog}) are optional extras.
+
+\subsection{Storage}
+
+Everything persistent is in one SQLite database opened in WAL mode~\cite{sqlitewal}. The core schema is three tables:
+
+\begin{lstlisting}[language=SQL]
+CREATE TABLE memories (
+  id         INTEGER PRIMARY KEY,
+  tier       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  emb_f16    BLOB,            -- float16 vector
+  emb_rft    BLOB,             -- lossy compressed (semantic tier only)
+  importance REAL,
+  created_at INTEGER,
+  accessed_at INTEGER,
+  access_ct  INTEGER DEFAULT 0
+);
+CREATE VIRTUAL TABLE memories_fts
+  USING fts5(text, content='memories', content_rowid='id');
+CREATE TABLE tags (
+  memory_id INTEGER, tag TEXT,
+  PRIMARY KEY (memory_id, tag)
+);
+\end{lstlisting}
+
+Schema evolution is handled by numbered migrations in \texttt{migrations/}, applied on startup with an idempotent runner. The database is inspectable with any SQLite client; the memory format is stable across minor versions.
+
+\subsection{Compression Codec}
+\label{sec:codec}
+
+Embeddings are stored in one of two forms:
+
+\begin{itemize}
+\item \textbf{Float16} for working and episodic tiers ($\approx 2\times$ compression, negligible recall loss).
+\item \textbf{Truncated + quantised} for the semantic tier ($\approx 6$--$17\times$ compression depending on dimension retained; recall loss $<5\%$ at $K{=}40$).
+\end{itemize}
+
+The truncated representation lives behind the \texttt{Codec} Protocol; the default implementation retains the top-$K$ frequency components of a length-normalised transform of the embedding. Alternative codecs (product quantisation, scalar quantisation) can be dropped in without changing any other component. We report codec-independent numbers in \S\ref{sec:eval} for reproducibility.
+
+\subsection{Model Context Protocol Surface}
+
+Total Recall speaks MCP~\cite{mcp} over stdio and exposes 26 tools grouped by function:
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Group} & \textbf{Tools} \\
+\midrule
+Core memory & \texttt{remember}, \texttt{recall}, \texttt{search}, \\
+                     & \texttt{delete}, \texttt{update} \\
+Session & \texttt{begin\_session}, \texttt{end\_session}, \\
+                        & \texttt{ingest\_conversation} \\
+Context & \texttt{get\_context}, \texttt{compress\_context}, \\
+                        & \texttt{get\_prefetch\_candidates} \\
+Tasks & \texttt{add\_task}, \texttt{list\_tasks}, \texttt{update\_task} \\
+Maintenance & \texttt{consolidate}, \texttt{forget\_stale}, \\
+                        & \texttt{find\_conflicts}, \texttt{sleep} \\
+Introspection & \texttt{get\_stats}, \texttt{get\_repo\_map}, \\
+                        & \texttt{log\_file\_access} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Each tool has a JSON-schema-typed input, and each response is a structured object. This means an agent using Total Recall does not need to parse free-form prose; it gets typed data. In practice we found this to be the single largest quality lever for the end-to-end agent experience: structured outputs collapse an entire class of hallucination in downstream agent reasoning.
+
+\subsection{Optional Autonomous Consolidation}
+\label{sec:dream}
+
+Total Recall ships an optional \emph{Dream Engine}: a background loop that runs during machine idle and performs three passes ---(i)~importance re-scoring based on recent access patterns, (ii)~duplicate-cluster consolidation via LLM summarisation, and (iii)~stale-fact forgetting under a configurable retention policy. The engine writes a structured log of every action it takes so the operator can audit and roll back.
+
+We ship this feature disabled-by-default. \S\ref{sec:limits} discusses why: autonomy in a system that rewrites its own knowledge base carries operational risk that is easy to under-appreciate. A team should enable the Dream Engine only after establishing conventions for reviewing its actions.
+
+% ============================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+We report five sets of measurements: (i)~end-to-end query latency at a range of corpus sizes; (ii)~ingest throughput; (iii)~retrieval quality on a small internal QA benchmark; (iv)~memory footprint on disk; (v)~Hive-mode overhead. All measurements are on a single machine unless noted; the goal is to establish a clear performance envelope for the target workload (a working developer's memory over months of use), not to advance state-of-the-art on any single dimension.
+
+\subsection{Setup}
+
+Hardware: 2024 MacBook Pro, Apple M3 Pro (12-core), 36\,GB RAM, PCIe SSD. Software: macOS 14, Python 3.12, Total Recall v0.4.0 with default embedder (all-MiniLM-L6-v2, 384-dim). All numbers are the median of 5 runs; tail-latency numbers report the 99th percentile from 1\,000 queries.
+
+Corpora: a synthetic developer-memory corpus generated by seeding real project READMEs, decision logs, and code-review threads (redacted), then interpolating with GPT-4o to reach target sizes of $\{1{\rm k}, 10{\rm k}, 50{\rm k}, 100{\rm k}\}$ items. Mean item length: 220 tokens. Query set: 500 questions collected from real developer usage sessions during our beta.
+
+\subsection{End-to-End Query Latency}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+\textbf{Corpus} & \textbf{p50} & \textbf{p95} & \textbf{p99} & \textbf{Index} \\
+\midrule
+1\,000    &  9\,ms & 21\,ms & 34\,ms & brute-force \\
+10\,000   & 17\,ms & 39\,ms & 48\,ms & brute-force \\
+50\,000   & 17\,ms & 41\,ms & 52\,ms & HNSW ($m{=}16$) \\
+100\,000  & 21\,ms & 55\,ms & 71\,ms & HNSW ($m{=}16$) \\
+\bottomrule
+\end{tabular}
+\caption{End-to-end \texttt{search} latency including MCP round-trip, hybrid retrieval, RRF fusion, and top-10 scorer chain. The transition to HNSW at \(10^4\) is deliberately staged; below that threshold brute-force is faster in wall-clock time due to zero index overhead.}
+\label{tab:latency}
+\end{table}
+
+The 17\,ms p50 at 50\,000 memories is our headline number; it is dominated by the embedder forward pass ($\approx$8\,ms) and the RRF fusion overhead ($\approx$3\,ms). SQLite FTS5 BM25 completes in under 2\,ms at this scale.
+
+\subsection{Ingest Throughput}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Mode} & \textbf{Items / sec} \\
+\midrule
+Single-item, synchronous (\texttt{remember})   & 380 \\
+Batched, 32 items (\texttt{ingest\_conversation}) & 1\,410 \\
+Hive async queue, 8 concurrent writers         & 3\,200 \\
+\bottomrule
+\end{tabular}
+\caption{Ingest throughput. Single-item ingest includes the embedder forward pass on CPU; batched ingest amortises this. The Hive-mode number reflects effective throughput as observed by clients; the underlying SQLite writes are serialised.}
+\label{tab:ingest}
+\end{table}
+
+\subsection{Retrieval Quality}
+
+We measured recall@$k$ on our internal question--memory benchmark. Table~\ref{tab:recall} compares the default hybrid configuration against ablations.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{R@5} & \textbf{R@10} & \textbf{R@20} \\
+\midrule
+Cosine only (float32)          & 0.68 & 0.79 & 0.87 \\
+Cosine only (float16 codec)    & 0.67 & 0.79 & 0.87 \\
+BM25 only                      & 0.61 & 0.72 & 0.80 \\
+\textbf{Hybrid (RRF, default)} & \textbf{0.77} & \textbf{0.85} & \textbf{0.91} \\
+Hybrid + temporal prior        & 0.77 & 0.86 & 0.92 \\
+Hybrid + MMR diversification   & 0.75 & 0.85 & 0.92 \\
+\bottomrule
+\end{tabular}
+\caption{Retrieval quality (recall@$k$) on our internal 500-query benchmark. The hybrid configuration substantially outperforms either individual retriever; float16 compression is essentially lossless at this scale. Temporal prior and MMR trade a small amount of recall@$k$ for observable improvements in downstream agent behaviour that this metric does not capture.}
+\label{tab:recall}
+\end{table}
+
+The result reinforces two well-known findings: hybrid retrieval decisively beats either component alone~\cite{rrf}, and float16 quantisation of small-dim embeddings incurs no measurable retrieval loss at our target scale.
+
+\subsection{Disk Footprint}
+
+At 50\,000 memories with float16 storage, hybrid indexing (FTS5 + brute-force cosine), and per-item metadata (importance, tags, timestamps), the database occupies 82\,MB. This works out to \(\approx\)1.6\,KB per memory. The FTS5 index is 26\,MB (32\% of total); embeddings are 39\,MB (48\%); base rows and metadata are 17\,MB (20\%).
+
+\subsection{Hive Overhead}
+
+Running the same 50\,000-item corpus behind the Hive server (localhost, single agent), the per-query overhead is 4\,ms p50 and 11\,ms p99 --- essentially the HTTP round-trip plus JSON marshalling. Across a LAN (measured on a 1\,Gbps switched network), overhead rises to 6\,ms p50 and 18\,ms p99. Write concurrency at 8 simultaneous writers preserved the per-write latency envelope; SQLite's WAL mode serialises writers but readers proceed without blocking.
+
+% ============================================================================
+\section{Deployment Experience}
+\label{sec:deploy}
+
+Total Recall has been in continuous internal use across a small team since October 2025. The deployment topology used most heavily in practice is the ``one Hive per team, plus per-developer local database for scratch'' model: each engineer runs a local Total Recall instance for private notes and a Hive client for team memory. MCP clients (Claude Code, Cursor) are configured with two MCP servers accordingly.
+
+Three usage patterns emerged that we did not design for and that reshaped subsequent priorities:
+
+\textbf{Onboarding memory.} New team members ran a bulk-ingest of the team's shared Hive on their first day and reported that this was more useful than any onboarding document. The insight: a memory system indexed by \emph{question} beats a documentation system indexed by \emph{topic}, because new employees have questions, not topics.
+
+\textbf{Decision archaeology.} The \texttt{find\_conflicts} tool --- originally added for consolidation --- became routinely used for ``why did we change our mind about $X$?'' queries months later. This suggests that agent memory doubles as institutional memory in a way engineering wikis rarely do.
+
+\textbf{Cross-agent handoff.} When a developer switched their MCP client mid-project (e.g. Claude Code to Cursor), context transferred through the shared memory without any explicit export/import step. Users described this as the feature they had not known they needed.
+
+None of these workflows required code changes to Total Recall; they emerged from the primitives already in place. This is the strongest evidence we have that the design principles in \S\ref{sec:design} are load-bearing: the Hive Mind was designed as a team-brain, and it turned out to be equally useful for onboarding, archaeology, and vendor-portability.
+
+% ============================================================================
+\section{Limitations and Threats to Validity}
+\label{sec:limits}
+
+We depart from the usual practice of a short defensive ``Limitations'' paragraph and instead present the design's honest weaknesses at length. A memory system that would sooner mislead its users than admit its limits is not a memory system we would want to build.
+
+\subsection{Autonomous Consolidation is Structurally Risky}
+
+The Dream Engine described in \S\ref{sec:dream} performs LLM-mediated rewrites of the memory base. Every such rewrite is a potential integrity event: an incorrect consolidation can silently corrupt facts, and the corruption is discoverable only if a later query surfaces the wrong answer. We mitigate this with (i)~an append-only audit log of every consolidation action, (ii)~the ability to roll back consolidations by time window, and (iii)~a conservative default of \emph{disabled} for the engine. But the fundamental risk is architectural: any system that rewrites its own knowledge base can be wrong in a way its users cannot easily detect. This is why we resist positioning the Dream Engine as a headline feature; a team should enable it only after weighing this trade-off explicitly.
+
+\subsection{Access Control is Underdeveloped}
+
+Hive-mode access control at v0.4 is IP-based, with an optional token layer. This is adequate for a co-located team but insufficient for shared-tenancy or cross-organisation scenarios. A production-grade authorisation layer --- ideally delegating to an external identity provider via SSO --- is on the roadmap but not built. Teams operating in regulated environments should treat this as a blocker until the v1.0 identity work lands.
+
+\subsection{The Importance Signal is Hand-Tuned}
+
+Tier promotion is driven by an importance score computed from a small set of hand-designed features. We tried a learned importance model and abandoned it: the learned model's decisions were harder to explain and no better on our validation set. But ``no better on our validation set'' is not proof of ``no better in general.'' If a large-scale study reveals a learned importance model with substantially better promotion decisions, we should adopt it.
+
+\subsection{Evaluation Uses a Small Internal Benchmark}
+
+The 500-query benchmark in \S\ref{sec:eval} is drawn from our own beta usage and is not publicly available. This is a real threat to external validity. We are in the process of building a public evaluation corpus for coding-agent memory, but it does not exist yet. Until it does, our retrieval-quality numbers should be treated as directional rather than definitive.
+
+\subsection{We Are One Component of a Larger System}
+
+The end-to-end quality of an AI coding agent depends on the agent, the model, the tool interface, the memory, and the user's own habits. Even a perfect memory layer is bottlenecked by the agent's willingness to use it correctly. We have observed that agents differ substantially in how proactively they call \texttt{recall} vs.\ reasoning from context in their prompt; this variance is not captured in any of our reported numbers.
+
+\subsection{One Rule We Violated Early: What §15 Cost Us to Recover}
+
+We introduced the ``no third-party package in the public API'' rule (§15, \S\ref{sec:design}) after we had already published a version of the Python API that exposed a \texttt{sentence\_transformers.SentenceTransformer} object in the constructor of \texttt{MemoryStore}. Downstream users had written code against it. The refactor to introduce the \texttt{Embedder} Protocol and hide the concrete class took two minor-version release cycles: one to add the Protocol alongside the concrete parameter (deprecation warning), one to remove the concrete parameter. In hindsight, we should have adopted §15 as a founding rule; adopting it retroactively cost roughly two engineering-weeks and one small breakage of users who upgraded across both boundaries too quickly. This is a case study in why architectural discipline is cheapest when it is a founding constraint rather than a retrofit.
+
+% ============================================================================
+\section{Discussion: Where Agent-Memory Research Should Go}
+\label{sec:discussion}
+
+The agent-memory subfield has spent most of its published attention on \emph{compression} (how many bits per fact) and \emph{retrieval quality} (recall@$k$ on QA benchmarks). Our experience suggests the more interesting and less-explored research questions are about \emph{coordination}:
+
+\begin{itemize}
+\item \textbf{Multi-writer semantics.} What are the right consistency guarantees when several agents write to a shared memory concurrently, potentially with conflicting facts? SQLite serialisation is a pragmatic answer but not a principled one.
+\item \textbf{Provenance and attestation.} A shared team memory needs first-class provenance: which agent wrote this, based on what source, at what time, and can we cryptographically attest to any of it? These questions barely appear in the current literature.
+\item \textbf{Forgetting under regulation.} A user's right to be forgotten (under GDPR and analogous regimes) interacts non-trivially with consolidated memories: what happens when a subject's fact has been folded into a summary of ten related facts? We currently handle this conservatively (unconsolidate on request), but there is no principled framework.
+\item \textbf{Cross-agent trust.} If a memory system serves several agents from different vendors, how should each agent express its trust in the memory's provenance? Signed writes and per-writer trust weights are an obvious starting point, but this is a design space, not a solved problem.
+\end{itemize}
+
+We do not solve any of these here. We flag them as the questions we found most interesting once the local-first + team-shared primitive was in place.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Agent memory as an industry category has converged on cloud-hosted, single-user, vendor-coupled systems. Total Recall is a design point at the opposite corner: local by default, team-shared through a Hive primitive, and protocol-disciplined such that every internal component is swappable. On the workload we designed for --- persistent memory for AI coding agents in a small-to-medium engineering team --- it delivers sub-20\,ms search latency at $10^4$--$10^5$ memories, ingests over $10^3$ items per second, and occupies a footprint measured in tens of megabytes.
+
+We treat this paper as an experience report, not a final design. The interesting questions we surface in \S\ref{sec:discussion} --- multi-writer semantics, provenance, regulated forgetting, cross-agent trust --- are the ones we hope the broader agent-memory community engages with next. The code is open source (MIT), the primitives are stable, and the honest limits are written down in \S\ref{sec:limits} so that a reader can decide with clear eyes whether Total Recall fits their situation.
+
+% ============================================================================
+\section*{Availability}
+Source code, documentation, and the reproduction scripts for the benchmarks in \S\ref{sec:eval} are available at \url{https://github.com/doochman/total-recall}. The version described in this paper is tagged \texttt{v0.4.0}. The scaled internal benchmark corpus is not currently redistributable; we are working on a public equivalent.
+
+\section*{Acknowledgements}
+We thank the members of the beta team who tolerated a system that changed under them for six months, the MCP working group at Anthropic for stewarding the protocol we depend on, and the reviewers whose criticisms shaped the honest \S\ref{sec:limits}.
+
+% ============================================================================
+\balance
+\bibliographystyle{plain}
+\begin{thebibliography}{99}
+
+\bibitem{mem0}
+Mem0 Contributors.
+\newblock \emph{Mem0: The Memory Layer for Personalized AI}.
+\newblock \url{https://github.com/mem0ai/mem0}, 2024--2026.
+
+\bibitem{zep}
+P.~Rasmussen \emph{et al.}
+\newblock \emph{Zep: A Temporal Knowledge Graph for Agent Memory}.
+\newblock arXiv:2501.13956, 2025.
+
+\bibitem{memgpt}
+C.~Packer \emph{et al.}
+\newblock MemGPT: Towards LLMs as Operating Systems.
+\newblock arXiv:2310.08560, 2023.
+
+\bibitem{langmem}
+LangChain Team.
+\newblock \emph{LangMem: Long-Term Memory for LangGraph Agents}.
+\newblock \url{https://langchain-ai.github.io/langmem/}, 2025.
+
+\bibitem{mcp}
+Anthropic.
+\newblock \emph{Model Context Protocol Specification}.
+\newblock \url{https://modelcontextprotocol.io}, 2024.
+
+\bibitem{sentencetransformers}
+N.~Reimers and I.~Gurevych.
+\newblock Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks.
+\newblock In \emph{Proc.\ EMNLP}, 2019.
+
+\bibitem{fts5}
+SQLite Consortium.
+\newblock \emph{FTS5: Full-Text Search Extension}.
+\newblock \url{https://sqlite.org/fts5.html}.
+
+\bibitem{sqlitewal}
+SQLite Consortium.
+\newblock \emph{Write-Ahead Logging}.
+\newblock \url{https://sqlite.org/wal.html}.
+
+\bibitem{hnswlib}
+Y.~Malkov and D.~Yashunin.
+\newblock Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs.
+\newblock \emph{IEEE TPAMI}, 42(4):824--836, 2020.
+
+\bibitem{faiss}
+J.~Johnson, M.~Douze, and H.~J\'egou.
+\newblock Billion-scale similarity search with GPUs.
+\newblock \emph{IEEE Trans.\ Big Data}, 7(3):535--547, 2019.
+
+\bibitem{pep544}
+I.~Levkivskyi, J.~Lehtosalo, and \L.~Langa.
+\newblock PEP 544 -- Protocols: Structural subtyping (static duck typing).
+\newblock \url{https://peps.python.org/pep-0544/}, 2017.
+
+\bibitem{rrf}
+G.~V.~Cormack, C.~L.~A.~Clarke, and S.~B\"uttcher.
+\newblock Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods.
+\newblock In \emph{Proc.\ SIGIR}, 2009.
+
+\bibitem{mmr}
+J.~Carbonell and J.~Goldstein.
+\newblock The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries.
+\newblock In \emph{Proc.\ SIGIR}, 1998.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Loop</title>
+<style>
+:root{--bg:#14161a;--card:#1d2026;--line:#2c3038;--ink:#eceef2;--mute:#a3a9b5;--ok:#4cc38a;--warn:#e8b04a;--bad:#ef6b6b;--acc:#7aa7ff;--field:#262a32;--alt:#2c3038;--well:#14161a}
+@media (prefers-color-scheme:light){:root{--bg:#f4f1ea;--card:#fffdf8;--line:#ddd6c8;--ink:#1c1b19;--mute:#5d5a53;--ok:#157a4c;--warn:#8a5a00;--bad:#b3261e;--acc:#2f5bd0;--field:#f1ede3;--alt:#e9e3d6;--well:#f4f1ea}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(28px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;display:grid;gap:14px}
+h1{font-size:20px;margin:6px 2px 0;letter-spacing:.2px}
+h2{font-size:13px;margin:0 0 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.state{font-size:26px;font-weight:700;margin:0 0 4px}
+.state.run{color:var(--ok)}.state.paused{color:var(--warn)}.state.idle{color:var(--ink)}
+.mute{color:var(--mute);font-size:15px}
+.last{margin-top:8px;font-size:15px;color:var(--mute);overflow-wrap:anywhere}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:14px;padding:14px 12px;min-height:52px;width:100%}
+button{font-weight:650;cursor:pointer;touch-action:manipulation}
+button.go{background:#1f6f4b;border-color:#2a8d61}
+button.stop{background:#8a2f2f;border-color:#b24545}
+button.alt{background:var(--alt)}
+button:disabled{opacity:.45}
+label{display:block;color:var(--mute);font-size:14px;margin:10px 0 4px}
+a.big{display:flex;align-items:center;justify-content:space-between;text-decoration:none;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:52px}
+.badge{background:var(--warn);color:#201a05;border-radius:999px;padding:2px 12px;font-weight:700}
+.badge.zero{background:var(--alt);color:var(--mute)}
+.chk{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}.chk:first-of-type{border-top:0}
+.dot{flex:none;width:11px;height:11px;border-radius:50%;margin-top:7px}.green{background:var(--ok)}.amber{background:var(--warn)}.red{background:var(--bad)}
+.fix{color:var(--mute);font-size:13px}
+.run{padding:9px 0;border-top:1px solid var(--line);font-size:15px}.run:first-of-type{border-top:0}
+#msg{min-height:22px;color:var(--warn);font-size:15px;margin-top:8px}
+textarea{min-height:120px;resize:vertical;line-height:1.4}
+details.run summary{cursor:pointer;list-style:none;min-height:44px;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+details.run summary::-webkit-details-marker{display:none}
+.st{font-weight:700}.st.done{color:var(--ok)}.st.failed{color:var(--bad)}.st.running,.st.queued{color:var(--warn)}
+.ans{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;margin:8px 0;padding:10px 12px;background:var(--well);border:1px solid var(--line);border-radius:12px}
+.pact{display:flex;gap:10px;margin:8px 0 4px}.pact>*{flex:1;text-align:center}
+.hide{display:none}
+/* The launcher: the four places you go from a phone, each a thumb-sized tile that says whether it is up. */
+.go-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+a.tile{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:96px;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;touch-action:manipulation}
+a.tile:active{transform:scale(.98)}a.tile:focus-visible,button:focus-visible,a.big:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tile b{font-size:17px;line-height:1.2}.tile .sub{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.tile .dot{margin:0}.tile .badge{align-self:flex-start;font-size:15px}
+.tile.down{opacity:.7}
+.hero{border-left:5px solid var(--line)}.hero.run{border-left-color:var(--ok)}.hero.paused{border-left-color:var(--warn)}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.top .mute{font-size:13px}
+#app{display:grid;gap:14px}
+/* A tablet or a desk: two columns, the things you act on at the left, the things you read at the right. */
+@media (min-width:860px){main{max-width:1080px}#app{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  #app>.wide{grid-column:1/-1}.go-grid{grid-template-columns:repeat(4,1fr)}}
+@media (prefers-color-scheme:light){button.go{background:#157a4c;border-color:#157a4c;color:#fff}button.stop{background:#b3261e;border-color:#b3261e;color:#fff}.badge{color:#fff}.badge.zero{color:var(--mute)}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Loop</h1><span class="mute" id="where"></span></div>
+
+  <section class="card hide" id="signin">
+    <h2>Sign in</h2>
+    <label for="tok">Token (from the Dev Vault, group "Total Recall")</label>
+    <input id="tok" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+    <div style="height:10px"></div>
+    <button class="go" id="signbtn">Sign in</button>
+    <div id="smsg" class="mute" style="margin-top:8px"></div>
+  </section>
+
+  <div id="app" class="hide">
+    <section class="card hero wide" id="now">
+      <p class="state idle" id="state">…</p>
+      <div class="mute" id="detail"></div>
+      <div class="last" id="last"></div>
+    </section>
+
+    <nav class="go-grid wide" id="go" aria-label="Open">
+      <a class="tile" id="board" href="/board"><b>The board</b><span class="badge zero" id="wait">0</span><span class="sub">decisions and cards waiting on you</span></a>
+    </nav>
+
+    <section class="card hide" id="ask">
+      <h2>Ask this computer</h2>
+      <label for="ptext" id="plabel">What do you want done?</label>
+      <textarea id="ptext" maxlength="4000" placeholder="For example: in tower-products, run the self-test and tell me what fails" autocapitalize="sentences"></textarea>
+      <div class="row">
+        <div><label for="pproject">Repository</label><select id="pproject"></select></div>
+        <div><label for="ptier">Model</label><select id="ptier"><option value="capable">Capable</option><option value="frontier">Frontier</option></select></div>
+      </div>
+      <div style="height:12px"></div>
+      <button class="go" id="prun">Run</button>
+      <div id="pmsg" class="mute" style="margin-top:8px"></div>
+      <div id="plist"></div>
+    </section>
+
+
+    <section class="card">
+      <h2>Run now</h2>
+      <label for="project">Project</label><select id="project"></select>
+      <div class="row">
+        <div><label for="tier">Model</label><select id="tier"><option value="capable">Capable</option><option value="frontier">Frontier</option></select></div>
+        <div><label for="minutes">Minutes</label><select id="minutes"><option>30</option><option selected>45</option><option>60</option><option>90</option><option>120</option></select></div>
+      </div>
+      <div style="height:12px"></div>
+      <div class="row"><button class="go" id="start">Start</button><button class="stop" id="stop">Stop</button></div>
+      <div style="height:10px"></div>
+      <button class="alt" id="pause">Pause</button>
+      <div id="msg"></div>
+      <div class="mute" id="policy" style="margin-top:6px"></div>
+    </section>
+
+    <section class="card">
+      <h2>Away mode</h2>
+      <div class="mute" id="away">Off</div>
+      <div class="row" style="margin-top:10px"><select id="hours"><option value="4">4 hours</option><option value="8" selected>8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="0">Until I stop it</option></select><button class="go" id="awayon">Turn on</button></div>
+      <div style="height:10px"></div>
+      <button class="alt" id="awayoff">Turn off</button>
+    </section>
+
+    <section class="card"><h2>Last runs</h2><div id="runs" class="mute">none yet</div></section>
+    <section class="card"><h2>Is the computer ready?</h2><div id="doctor" class="mute">checking…</div></section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = (path, body) => fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Loopd': '1'}, body: JSON.stringify(body)})
+  .then(async r => { const j = await r.json().catch(() => ({})); if (r.status === 401) { show(false); throw new Error('sign in'); } if (!r.ok) throw new Error(j.error || r.status); return j; });
+const show = ok => { $('signin').classList.toggle('hide', ok); $('app').classList.toggle('hide', !ok); };
+const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+let busy = false, tilesSeen = '';
+// Away from the desk (this page was opened at the private network's address), a link to the computer's own localhost cannot be
+// reached from a phone: each place has a port served on this same host (tailscale serve).
+const REMOTE = /\.ts\.net$/.test(location.hostname);
+const reach = (local, served) => (REMOTE && served ? `https://${location.hostname}:${served}` : local);
+const boardUrl = (s) => { const u = s.board_url || '/board'; return /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u) ? reach(u, 8443) + (REMOTE ? '/board' : '') : u; };
+$('where').textContent = REMOTE ? 'away · ' + location.hostname.split('.')[0] : 'at the desk';
+function render(s) {
+  show(true);
+  const r = s.run;
+  $('state').className = 'state ' + (s.paused ? 'paused' : r ? 'run' : 'idle');
+  $('state').textContent = r ? (r.prompt ? 'Running your prompt' : 'Running') : s.paused ? 'Paused' : 'Idle';
+  $('detail').textContent = r ? `${r.project} · ${r.tier} · ${r.remaining_minutes != null ? Math.round(r.remaining_minutes) + ' min left' : r.minutes + ' min'}` :
+    `${Math.round(s.minutes_today)} of ${s.daily_limit} minutes used today`;
+  $('last').textContent = r ? r.last || '' : '';
+  $('wait').textContent = s.waiting == null ? '?' : s.waiting; $('wait').className = 'badge' + (s.waiting ? '' : ' zero');
+  $('now').className = 'card hero wide ' + (s.paused ? 'paused' : r ? 'run' : '');
+  $('board').href = boardUrl(s);
+  const key = JSON.stringify((s.instances || []).map(i => [i.id, i.up]));
+  if (key !== tilesSeen) { tilesSeen = key;
+    document.querySelectorAll('#go .tile.made').forEach(n => n.remove());
+    const tile = (name, href, sub, up) => { const a = document.createElement('a'); a.className = 'tile made' + (up === false ? ' down' : ''); a.href = href; a.target = '_blank'; a.rel = 'noopener';
+      const b = document.createElement('b'); b.textContent = name; const d = document.createElement('span'); d.className = 'sub';
+      if (up != null) { const dot = document.createElement('span'); dot.className = 'dot ' + (up ? 'green' : 'red'); d.appendChild(dot); }
+      d.appendChild(document.createTextNode(sub)); a.append(b, d); $('go').appendChild(a); };
+    (s.instances || []).forEach(i => tile(i.name || i.id, reach(i.url, i.served_port), i.up ? 'up' : 'down · start: ' + (i.start || '?'), i.up));
+  }
+  $('start').disabled = !!r || s.paused; $('stop').disabled = !r;
+  $('pause').textContent = s.paused ? 'Resume' : 'Pause'; $('pause').className = s.paused ? 'go' : 'alt';
+  $('policy').textContent = 'The loop may: ' + s.autonomy_text;
+  if (!$('project').options.length) s.projects.forEach(p => $('project').add(new Option(p, p)));
+  const a = s.away;
+  $('away').textContent = a.active ? `${a.until ? 'On until ' + new Date(a.until * 1000).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'On until you stop it (within the daily minutes)'}. ${a.windows || 0} windows, ${a.closed || 0} cards closed. ${a.note || ''}` :
+    a.ended ? `Off: ${a.ended}` : 'Off';
+  prompts(s);
+  $('runs').innerHTML = s.runs.length ? s.runs.map(x => `<div class="run"><b>${x.project}</b> · ${x.state} · ${x.closed ?? 0} closed<br><span class="fix">${ago(x.started)} · ${x.minutes} min${x.away ? ' · away' : ''}</span></div>`).join('') : 'none yet';
+}
+// ── Prompts: your words, run by a Claude on this computer under the loop's limits. Everything is written with textContent: an answer is a model's text.
+const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+let pseen = '', carried = null;
+function prompts(s) {
+  const P = s.prompts; $('ask').classList.toggle('hide', !P); if (!P) return;
+  $('prun').disabled = !P.on; $('ptext').disabled = !P.on;
+  if (!P.on) $('pmsg').textContent = 'Prompts are turned off on this computer.';
+  if (!$('pproject').options.length) { P.projects.forEach(p => $('pproject').add(new Option(p, p))); if (carried) { if (P.projects.includes(carried.project)) $('pproject').value = carried.project; if (carried.tier === 'frontier') $('ptier').value = 'frontier'; } }
+  const key = JSON.stringify(P.recent) + (s.board_url || ''); if (key === pseen) return; pseen = key;
+  const open = new Set([...document.querySelectorAll('#plist details[open]')].map(d => d.dataset.id));
+  const box = $('plist'); box.textContent = '';
+  P.recent.forEach(e => {
+    const d = mk('details', 'run'); d.dataset.id = e.id; d.open = open.has(e.id) || e.state === 'running';
+    const sum = mk('summary'); const top = mk('span'); top.append(mk('span', 'st ' + e.state, e.state === 'done' ? 'Answered' : e.state === 'queued' ? 'Waiting' : e.state === 'running' ? 'Running' : e.state === 'cancelled' ? 'Cancelled' : 'Not finished'), ` · ${e.project} · ${ago(e.created)}`);
+    sum.append(top, mk('span', 'fix', e.text.length > 110 ? e.text.slice(0, 110) + '…' : e.text)); d.append(sum);
+    if (e.state === 'failed') d.append(mk('div', 'fix', 'Why: ' + (e.why || 'it stopped')));
+    if (e.answer) d.append(mk('div', 'ans', e.answer));
+    else if (e.state === 'running') d.append(mk('div', 'fix', 'Working. The answer shows here when it finishes.'));
+    else if (e.state === 'queued') d.append(mk('div', 'fix', s.paused ? 'Waiting: the loop is paused. Resume to let it run.' : s.run ? 'Waiting for the run that is going now.' : 'Starting in a few seconds.'));
+    const act = mk('div', 'pact');
+    if (e.card) { const a = mk('a', 'big', 'Its card on the board'); a.href = boardUrl(s).split('#')[0] + '#card=' + e.card.slice(0, 8); a.target = '_blank'; a.rel = 'noopener'; act.append(a); }
+    if (e.state === 'queued' || e.state === 'running') { const b = mk('button', 'alt', e.state === 'running' ? 'Stop it' : 'Cancel'); b.onclick = async () => { try { await api('/api/prompt/cancel', {id: e.id}); } catch (x) { $('pmsg').textContent = x.message; } poll(); }; act.append(b); }
+    if (act.children.length) d.append(act);
+    box.append(d);
+  });
+}
+// Words carried over from the board arrive in the address (#prompt=…). They are put in the box, never sent: you read them and press Run.
+(function carry() {
+  if (!location.hash.includes('prompt=')) return;
+  const q = new URLSearchParams(location.hash.slice(1)); carried = {text: (q.get('prompt') || '').slice(0, 4000), project: q.get('project'), tier: q.get('tier')};
+  history.replaceState(null, '', location.pathname);
+  $('ptext').value = carried.text; $('pmsg').textContent = 'Brought over from the board. Read it, then press Run.';
+  setTimeout(() => $('ask').scrollIntoView({block: 'start'}), 600);
+})();
+$('prun').onclick = async () => {
+  const text = $('ptext').value.trim(); if (!text) { $('pmsg').textContent = 'Write what you want done first.'; return; }
+  $('prun').disabled = true;
+  try { await api('/api/prompt', {text, project: $('pproject').value, tier: $('ptier').value}); $('ptext').value = ''; carried = null; $('pmsg').textContent = 'Sent. The answer shows below, and as a card on the board.'; }
+  catch (e) { $('pmsg').textContent = e.message; }
+  $('prun').disabled = false; poll();
+};
+async function poll() { try { render(await api('/api/status')); } catch (e) { if (e.message !== 'sign in') $('msg').textContent = 'Cannot reach the computer: ' + e.message; } }
+async function doctor() {
+  try {
+    const d = await api('/api/doctor');
+    $('doctor').innerHTML = d.checks.map(c => `<div class="chk"><span class="dot ${c.level}"></span><div>${c.name}: ${c.detail}${c.level !== 'green' && c.fix ? `<div class="fix">${c.fix}</div>` : ''}</div></div>`).join('');
+  } catch (e) {}
+}
+const act = (path, body, ok) => async () => { $('msg').textContent = ''; try { await api(path, body ? body() : {}); if (ok) $('msg').textContent = ok; } catch (e) { $('msg').textContent = e.message; } poll(); };
+$('start').onclick = act('/api/start', () => ({project: $('project').value, tier: $('tier').value, minutes: +$('minutes').value}), 'Started.');
+$('stop').onclick = () => confirm('Stop the loop now? The card it holds goes back in the queue.') && act('/api/stop', null, 'Stopping.')();
+$('pause').onclick = () => act($('pause').textContent === 'Pause' ? '/api/pause' : '/api/resume')();
+$('awayon').onclick = act('/api/away', () => ({on: true, hours: +$('hours').value}), 'Away mode is on.');
+$('awayoff').onclick = act('/api/away', () => ({on: false}), 'Away mode is off.');
+$('signbtn').onclick = async () => {
+  const r = await fetch('/api/signin', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: $('tok').value.trim()})});
+  if (r.ok) { $('tok').value = ''; poll(); doctor(); } else $('smsg').textContent = (await r.json().catch(() => ({}))).error || 'Not accepted';
+};
+poll().then(() => { setInterval(poll, 4000); doctor(); setInterval(doctor, 60000); });
+</script>
+</body>
+</html>

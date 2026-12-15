@@ -1,0 +1,164 @@
+[project]
+name = "total-recall"
+version = "0.5.0"
+description = "Total Recall — local AI agent memory with neural embeddings and MCP"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+keywords = ["mcp", "memory", "agents", "llm", "neural", "total-recall"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "mcp>=1.0",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+neural = [
+    "sentence-transformers>=2.0",
+]
+trigram = []  # pure-Python fallback — SemanticEmbedder, no PyTorch required
+langchain = [
+    "langchain-core>=0.1",
+]
+llama-index = [
+    "llama-index-core>=0.10",
+]
+hnsw = [
+    "hnswlib>=0.8",
+]
+hive = [
+    "fastapi>=0.100",
+    "uvicorn[standard]>=0.24",
+    "httpx>=0.24",
+    "watchdog>=3.0",
+]
+# LLM backends — install the one matching your credentials
+anthropic = [
+    "anthropic>=0.100",
+]
+openai = [
+    "openai>=1.0",
+]
+llm = [
+    "anthropic>=0.100",
+    "openai>=1.0",
+]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=6.0",
+    "coverage>=7.10",   # follows the processes a test starts (patch = subprocess)
+    "tomli>=2.0; python_version < '3.11'",   # tools/nightshift.py reads TOML; 3.10 has no tomllib
+    "ruff>=0.4",
+    "mypy>=1.0",
+    "hatchling",
+]
+all = [
+    "sentence-transformers>=2.0",
+    "hnswlib>=0.8",
+    "fastapi>=0.100",
+    "uvicorn[standard]>=0.24",
+    "httpx>=0.24",
+    "watchdog>=3.0",
+]
+
+[project.scripts]
+total-recall = "total_recall.__main__:main"
+
+[project.urls]
+Homepage      = "https://github.com/doochman/total-recall"
+Repository    = "https://github.com/doochman/total-recall"
+Documentation = "https://github.com/doochman/total-recall#readme"
+Issues        = "https://github.com/doochman/total-recall/issues"
+Discussions   = "https://github.com/doochman/total-recall/discussions"
+Changelog     = "https://github.com/doochman/total-recall/blob/main/CHANGELOG.md"
+Security      = "https://github.com/doochman/total-recall/blob/main/SECURITY.md"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/total_recall"]
+
+# The board and the Explorer live in tools/ in a checkout; a wheel carries them inside the package, so `pip install` alone runs them.
+[tool.hatch.build.targets.wheel.force-include]
+"tools/memory_explorer.py" = "total_recall/_explorer/memory_explorer.py"
+"tools/memory_explorer.html" = "total_recall/_explorer/memory_explorer.html"
+"tools/board.html" = "total_recall/_explorer/board.html"
+"tools/vision.html" = "total_recall/_explorer/vision.html"
+"tools/static" = "total_recall/_explorer/static"
+"tools/proposals" = "total_recall/_explorer/proposals"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/",
+    "benchmarks/",
+    "tests/",
+    "docs/",
+    "migrations/",
+    "README.md",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
+    "CLA.md",
+    "LICENSE",
+    "mcp-registry.json",
+    "pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts   = "-q --tb=short"
+log_level = "WARNING"
+
+[tool.coverage.run]
+# What `pytest --cov` measures: the package, the services in tools/ and the commands in scripts/. Processes a test starts
+# (the work MCP over stdio, `tr` and `tr-backup` as commands) are measured too.
+source   = ["src/total_recall", "tools", "scripts"]
+patch    = ["subprocess"]
+parallel = true
+omit     = ["tools/benchmark_*.py", "tools/build_repo_map.py", "tools/autonomous_run.py", "tools/seed_project_context.py"]
+
+[tool.coverage.report]
+skip_empty = true
+precision  = 0
+
+[tool.ruff]
+line-length    = 100
+target-version = "py310"
+src            = ["src"]
+
+[tool.ruff.lint]
+select  = ["E", "F", "W", "I", "UP"]
+ignore  = [
+    "E501",   # line-length handled by formatter
+    "UP006",  # keep old-style type hints for 3.10 compat
+    "UP007",  # keep Optional[] style
+    "UP035",  # typing imports OK
+    "F401",   # unused imports (adapters use conditional imports)
+    "E701",   # one-line `if x: y`: the CLI and the tools are written compactly on purpose
+    "E702",   # the same, with a semicolon
+    "E741",   # short loop names (l, I) in table-printing code
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The CLI unpacks its colour helpers as a block (R, B, C, G, Y, D, M) in every command, whether or not each one is used.
+"src/total_recall/__main__.py" = ["F841"]
+
+[tool.mypy]
+python_version         = "3.10"
+warn_return_any        = true
+warn_unused_configs    = true
+ignore_missing_imports = true

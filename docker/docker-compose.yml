@@ -1,0 +1,203 @@
+services:
+
+  # ── Ollama — local LLM server ─────────────────────────────────────────────
+  # Provides free, private LLM inference for all total-recall LLM features:
+  #   • Semantic Q&A HyDE (ask / search)
+  #   • Memory consolidation (consolidate-llm)
+  #   • Dream backlog analysis (dream --backlog)
+  #   • Dream journal interpretation (dream-log interpret)
+  #
+  # The hive service automatically connects to Ollama via TOTAL_RECALL_OLLAMA_URL.
+  #
+  # GPU support:
+  #   NVIDIA: set OLLAMA_RUNTIME=nvidia  (requires nvidia-container-toolkit)
+  #   AMD:    set OLLAMA_RUNTIME=rocm    (requires ROCm-enabled Ollama image)
+  #   CPU:    leave unset (default) — slower but works everywhere
+  #
+  # Model management:
+  #   Pull a model:   docker compose exec ollama ollama pull llama3:8b
+  #   List models:    docker compose exec ollama ollama list
+  #   Or use the setup script: scripts/ollama-setup.sh
+  ollama:
+    image: ollama/ollama:latest
+    container_name: total-recall-ollama
+    restart: unless-stopped
+
+    ports:
+      - "${TR_BIND:-127.0.0.1}:${OLLAMA_PORT:-11434}:11434"
+
+    volumes:
+      # Named volume — models persist across restarts and image upgrades (~4-8GB per model)
+      - ollama-models:/root/.ollama
+
+    environment:
+      # OLLAMA_HOST tells Ollama to listen on all interfaces inside the container
+      OLLAMA_HOST: "0.0.0.0"
+      # Keep models loaded between requests (seconds). 0 = unload immediately, -1 = never.
+      OLLAMA_KEEP_ALIVE: "${OLLAMA_KEEP_ALIVE:-5m}"
+      # Max VRAM to use for KV cache (bytes). Unset = Ollama auto-detects.
+      OLLAMA_GPU_MEMORY_FRACTION: "${OLLAMA_GPU_MEMORY_FRACTION:-}"
+
+    # ── NVIDIA GPU (uncomment the deploy block to enable) ──────────────────
+    # Requires: nvidia-container-toolkit installed on the host
+    # Install:  https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/
+    #deploy:
+    #  resources:
+    #    reservations:
+    #      devices:
+    #        - driver: ${OLLAMA_RUNTIME:-nvidia}
+    #          count: all
+    #          capabilities: [gpu]
+
+    healthcheck:
+      test: ["CMD", "sh", "-c",
+             "curl -sf http://localhost:11434/api/tags || wget -qO- http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout:  10s
+      retries:  5
+      start_period: 30s   # allow time for the Ollama daemon to start
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ── Model Puller — pulls default models on first start ────────────────────
+  # This one-shot service runs `ollama pull` for OLLAMA_DEFAULT_MODEL,
+  # then exits.  Re-run manually:  docker compose run --rm ollama-init
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: total-recall-ollama-init
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+    volumes:
+      - ollama-models:/root/.ollama   # share the same model cache
+
+    environment:
+      # Which model to pull on first boot.
+      # Good defaults: llama3:8b (4.7GB), mistral:7b (4.1GB), phi3:mini (2.2GB)
+      OLLAMA_DEFAULT_MODEL: "${OLLAMA_DEFAULT_MODEL:-llama3:8b}"
+
+    entrypoint: >
+      sh -c "
+        echo '==> Pulling model: '\"$OLLAMA_DEFAULT_MODEL\"' from '\"$OLLAMA_HOST\"'...' &&
+        OLLAMA_HOST=http://ollama:11434 ollama pull \"$OLLAMA_DEFAULT_MODEL\" &&
+        echo '==> Done. Model is ready.' ||
+        echo '==> Pull failed (model may already be cached or pull was interrupted).'
+      "
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+  # ── Hive Mind Server ──────────────────────────────────────────────────────
+  hive:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: total-recall-hive:latest
+    container_name: total-recall-hive
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy   # wait for Ollama before starting the hive
+
+    ports:
+      # Only this computer by default: the Hive has no login. TR_BIND=0.0.0.0 opens it to the network (put auth in front first).
+      - "${TR_BIND:-127.0.0.1}:${HIVE_PORT:-8000}:8000"
+
+    volumes:
+      # Persistent database — survives container restarts / updates
+      - hive-data:/data
+
+    environment:
+      # ── Auth (set these — empty = auth disabled) ────────────────────────
+      HIVE_SECRET:      "${HIVE_SECRET:-}"
+      HIVE_READ_TOKEN:  "${HIVE_READ_TOKEN:-}"
+      HIVE_ADMIN_TOKEN: "${HIVE_ADMIN_TOKEN:-}"
+
+      # ── Store config ─────────────────────────────────────────────────────
+      TOTAL_RECALL_DB:       /data/total_recall.db
+      TOTAL_RECALL_BG_SLEEP: "1"
+      TOTAL_RECALL_MODEL:    "${TOTAL_RECALL_MODEL:-all-MiniLM-L6-v2}"
+
+      # ── Ollama — local LLM backend ────────────────────────────────────────
+      # Routes all LLM features (ask/search HyDE, consolidate-llm, dream,
+      # dream-log interpret) to the co-located Ollama service.
+      # Override OLLAMA_DEFAULT_MODEL in .env to change the model.
+      TOTAL_RECALL_OLLAMA_URL:   "http://ollama:${OLLAMA_PORT:-11434}"
+      TOTAL_RECALL_OLLAMA_MODEL: "${OLLAMA_DEFAULT_MODEL:-llama3:8b}"
+
+      # ── Uvicorn ──────────────────────────────────────────────────────────
+      PYTHONUNBUFFERED: "1"
+
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout:  5s
+      retries:  3
+      start_period: 20s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ── Memory Explorer (optional — visualise the hive DB) ───────────────────
+  explorer:
+    image: total-recall-hive:latest
+    container_name: total-recall-explorer
+    restart: unless-stopped
+    depends_on:
+      hive:
+        condition: service_healthy
+
+    ports:
+      - "${TR_BIND:-127.0.0.1}:${EXPLORER_PORT:-7331}:7331"
+
+    volumes:
+      - hive-data:/data:ro          # read-only: explorer never writes
+
+    environment:
+      TOTAL_RECALL_DB: /data/total_recall.db
+      PYTHONUNBUFFERED: "1"
+
+    command: >
+      python -m total_recall explore
+        --db /data/total_recall.db
+        --host 0.0.0.0
+        --port 7331
+        --no-browser
+
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:7331/health')"]
+      interval: 30s
+      timeout:  5s
+      retries:  3
+      start_period: 20s
+
+volumes:
+  hive-data:
+    driver: local
+    # To use a specific host path instead of a named volume, replace with:
+    # driver_opts:
+    #   type: none
+    #   o: bind
+    #   device: /path/on/host
+
+  ollama-models:
+    driver: local
+    # Models are large (4–8GB each). To store them on a specific disk:
+    # driver_opts:
+    #   type: none
+    #   o: bind
+    #   device: /mnt/fast-ssd/ollama-models
