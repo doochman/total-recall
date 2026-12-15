@@ -122,7 +122,7 @@ include = [
     "CONTRIBUTING.md",
     "CODE_OF_CONDUCT.md",
     "SECURITY.md",
-    "CLA.md",
+    "DCO.md",
     "LICENSE",
     "NOTICE",
     "mcp-registry.json",

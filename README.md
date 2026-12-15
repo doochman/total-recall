@@ -278,8 +278,8 @@ is optional. The name stayed, because the record of every decision and hand-back
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](https://github.com/doochman/total-recall/blob/main/CONTRIBUTING.md) covers setup, conventions and the CLA, which you sign once, in
-one click, on your first pull request. Please report security issues privately, as described in [SECURITY.md](https://github.com/doochman/total-recall/blob/main/SECURITY.md).
+Contributions are welcome. [CONTRIBUTING.md](https://github.com/doochman/total-recall/blob/main/CONTRIBUTING.md) covers setup and conventions; sign off each
+commit with `git commit -s` ([DCO](https://github.com/doochman/total-recall/blob/main/DCO.md)). Please report security issues privately, as described in [SECURITY.md](https://github.com/doochman/total-recall/blob/main/SECURITY.md).
 
 ```bash
 pip install -e ".[dev,hive]"
