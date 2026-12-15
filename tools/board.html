@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Board · Total Recall</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#5B45E0">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%235B45E0%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2716%27 fill=%27none%27 stroke=%27white%27 stroke-width=%276%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%275%27 fill=%27white%27/%3E%3C/svg%3E">
 <style>
   :root {
@@ -842,6 +846,8 @@ function askNotify() {
   Notification.requestPermission().then((p) => toast(p === 'granted' ? 'You will get one notification per new decision while the board is open.' : 'No notifications: the tab badge still shows the count.'));
 }
 // The pilot report's "minutes in the inbox": a beat a minute while the inbox is on screen (the server counts at most one a minute).
+// The board as an installable app (manifest + a service worker that never caches cards).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('/sw.js').catch(() => {});
 setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visible') fetch('/presence', { method: 'POST', headers: { 'X-Editor': 'board' } }).catch(() => {}); }, 60000);
 function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
