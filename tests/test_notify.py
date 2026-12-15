@@ -101,3 +101,19 @@ def test_state_survives_a_restart(env):
     st = {"decisions": ["x"], "brief_day": "2026-12-16"}
     notify.save_state(st)
     assert notify.load_state() == st
+
+
+def test_a_disk_filling_up_is_said_once_and_room_again_once():
+    from collections import namedtuple
+
+    from total_recall import notify
+    U = namedtuple("U", "total used free")
+    sent, st = [], {}
+    env = {"TR_NOTIFY_DISK": "/data", "TR_NOTIFY_DISK_MIN": "2GB", "TR_NOTIFY_SLACK": "https://hooks.example/x"}
+    post = lambda url, data, headers: sent.append(data)  # noqa: E731
+    g = 1 << 30
+    assert notify.disk(st, usage=lambda f: U(30 * g, 29 * g, 1 * g), env=env, post=post, log=lambda m: None) == ["low /data"]
+    assert notify.disk(st, usage=lambda f: U(30 * g, 29 * g, 1 * g), env=env, post=post, log=lambda m: None) == []
+    assert notify.disk(st, usage=lambda f: U(30 * g, 20 * g, 10 * g), env=env, post=post, log=lambda m: None) == ["ok /data"]
+    assert len(sent) == 2 and b"Disk filling up" in sent[0]
+    assert notify._min_free(100, {"TR_NOTIFY_DISK_MIN": "10%"}) == 10 and notify._min_free(100, {}) == 10

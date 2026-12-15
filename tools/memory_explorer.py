@@ -922,6 +922,32 @@ def _per_project(request: Request, fn) -> JSONResponse:
         return JSONResponse({"error": "Not found"}, status_code=404)
 
 
+async def route_export(request: Request):
+    """GET /export?project=&fmt=json|markdown — a board's whole record to download (total_recall.board_export). A person whose
+    access is limited to some boards must name one of them."""
+    from starlette.responses import PlainTextResponse
+
+    from total_recall import board_export as _bx
+    project = request.query_params.get("project") or None
+    person = _person(request)
+    if person.get("projects") is not None:
+        if not project:
+            return JSONResponse({"error": "Choose a board"}, status_code=422)
+        if not _people.sees(person, project):
+            return JSONResponse({"error": "Not found"}, status_code=404)
+    data = _bx.export(_db_path_global, project)
+    stem = "total-recall-" + (re.sub(r"[^A-Za-z0-9._-]+", "-", project) if project else "all") + _t_stamp()
+    if request.query_params.get("fmt") == "markdown":
+        return PlainTextResponse(_bx.markdown(data), media_type="text/markdown; charset=utf-8",
+                                 headers={"Content-Disposition": f'attachment; filename="{stem}.md"'})
+    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="{stem}.json"'})
+
+
+def _t_stamp() -> str:
+    import time as _t
+    return _t.strftime("-%Y%m%d")
+
+
 async def route_pilot(request: Request) -> JSONResponse:
     """GET /pilot[?project=&days=14] — the pilot report's six numbers (total_recall.pilot)."""
     import time as _t
@@ -1808,8 +1834,12 @@ class BoardAccess:
                 return await HTMLResponse(_LINK_PAGE.format(msg="This link does not work any more. Ask the person who runs this board for a new one."),
                                           status_code=403)(scope, receive, send)
             secure = "; Secure" if headers.get("x-forwarded-proto") == "https" or scope.get("scheme") == "https" else ""
+            # The cookie lives as long as the link, and at most 30 days when the link never expires: opening the link again renews it.
+            import time as _t
+            ends = person.get("link_expires")
+            age = int(max(0, ends - _t.time())) if ends else 30 * 86400
             return await Response("", status_code=303, headers={"Location": "/board",
-                                  "Set-Cookie": f"tr_person={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000{secure}"})(scope, receive, send)
+                                  "Set-Cookie": f"tr_person={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}"})(scope, receive, send)
         if path == "/leave":
             return await Response("", status_code=303, headers={"Location": "/board", "Set-Cookie": "tr_person=; Path=/; Max-Age=0"})(scope, receive, send)
         if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers):
@@ -1817,7 +1847,8 @@ class BoardAccess:
             return await JSONResponse({"error": "A change must come from this board's own page."}, status_code=403)(scope, receive, send)
         if path == "/health" and method in ("GET", "HEAD"):
             return await self.app(scope, receive, send)   # liveness only: a container's health check carries no identity
-        person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""))
+        person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""),
+                                                  client=(scope.get("client") or ("",))[0])
         if person["role"] == _people.ADMIN:
             return await self.app(scope, receive, send)
         if path == "/" and method == "GET":
@@ -1952,6 +1983,7 @@ def make_app(db_path: str, token: Optional[str] = None) -> Starlette:
             Route("/prs",             route_prs),
             Route("/insights",        route_insights),
             Route("/pilot",           route_pilot),
+            Route("/export",          route_export),
             Route("/presence",        route_presence, methods=["POST"]),
             Route("/nightshift",      route_nightshift),
             Route("/shelf",           route_shelf, methods=["POST"]),

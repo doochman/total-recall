@@ -392,6 +392,14 @@ CREATE INDEX IF NOT EXISTS idx_dream_events_session ON dream_events(session_id);
     log.info("Created dream_events table")
 
 
+# A board's cards by status, then priority: what every claim and the inbox ask for. Without it each claim and each inbox read
+# parsed every card's JSON (tools/loadtest.py on 50,000 cards: claims p50 820 ms, the inbox 2 s). The expression must stay
+# exactly the one task_ops.list_ filters on, or SQLite does not use the index.
+_M012_BOARD_INDEX = """
+CREATE INDEX IF NOT EXISTS idx_task_board_status ON tasks(json_extract(metadata_json, '$.project'), status, priority, created_at);
+"""
+
+
 MIGRATIONS: list[Migration] = [
     Migration(id=1,  name="initial_schema",      fn=_m001_initial_schema),
     Migration(id=2,  name="add_emb_f16",         fn=_m002_add_emb_f16),
@@ -404,6 +412,7 @@ MIGRATIONS: list[Migration] = [
     Migration(id=9,  name="add_agent_id",        fn=_m009_add_agent_id),
     Migration(id=10, name="add_entity_graph",    fn=_m010_add_entity_graph),
     Migration(id=11, name="add_dream_events",    fn=_m011_add_dream_events),
+    Migration(id=12, name="add_board_index",     sql=_M012_BOARD_INDEX),
 ]
 
 

@@ -94,10 +94,10 @@ services through bridges. The server never runs an agent and never needs a model
 
 | Part | Responsibility | Runs | State it owns | Status |
 |---|---|---|---|---|
-| Edge | TLS, naming the caller, nothing else reachable | server | none | Tailscale: squads · a sign-in proxy: to build |
+| Edge | TLS, naming the caller, nothing else reachable | server | none | Tailscale: squads · a sign-in proxy (oauth2-proxy, Cloudflare Access, IAP): built, the header trusted only from the proxy's address; JWT checks to build |
 | Board | People's UI: inbox, board, settings, people, invites, links, connect your agent (`tools/memory_explorer.py`, `tools/board.html`) | server | none of its own (reads the store) | built · server mode: squads |
 | Hive | The API, REST and MCP: claims, leases, decisions, evidence, ledger, scoping by person (`src/total_recall/hive_server.py`, `hive_scope.py`) | server | writes the store through one writer | built · PersonScope: squads |
-| Store | The record: SQLite and attachments | server volume | everything | built · a bucket copy: to build |
+| Store | The record: SQLite and attachments | server volume | everything | built · a bucket copy: built (`deploy.sh bucket`, create-only) |
 | Bridges | Keep windows and the record in step, each with a cursor | server or the host's desk | a cursor each | `pr_sync`, `notify` and `trello` built |
 | Client kit | `total-recall join`, `doctor`, `tr-board`, the work MCP, skills, the plugin (`src/total_recall/squad.py`) | each person's machine | squad settings and a token (mode 600) | squads |
 | Operator tools | Unattended runs (`tools/loopd.py`), the night shift, the early riser, local models | the host's desk | their own state folders | built |
@@ -168,7 +168,7 @@ migration until it needs an index.
 | Who is who | the desk is the host | personal links; tailnet logins for admins | the company's identity provider through a proxy; links for agents only |
 | Agents' tokens | none needed | each person's link token (expires after 90 days by default) | a person-scoped token with an expiry, minted after sign-in |
 | Store | SQLite | SQLite on a persistent disk | Postgres (managed), attachments in a bucket |
-| Backups | `tr-backup` on the desk | disk snapshots, `tr-backup`, a bucket copy (to build) | managed backups, point-in-time restore |
+| Backups | `tr-backup` on the desk | disk snapshots, `tr-backup`, a bucket copy (`deploy.sh bucket`) | managed backups, point-in-time restore |
 | Reaching it | localhost, Tailscale | Tailscale only, no public port | HTTPS behind the proxy, or private networking |
 | Cost | $0 | about $4 a month (a US free-tier e2-micro) or about $20 in-region | tens of dollars a month plus operations |
 | Move up when | someone else must reach it while the desk is off | a limit in [Scale](#data-and-scale) is crossed, or sign-in must be the company's | - |
@@ -210,7 +210,7 @@ it. Measured on a real backlog: 824 cards in 14 MB, about 120 MB of memory for b
 |---|---|---|---|
 | People | 1 | up to 30 | several squads on one Hive with company sign-in |
 | Agents at once | 50 in a load test (below) | up to 50 | writes above about 50 a second |
-| Cards | 824 (14 MB) | up to 50,000 | about 200,000, or 5 GB |
+| Cards | about 52,000 in a load test, 50,000 of them done (above) | up to 50,000 | about 200,000, or 5 GB; or more than a few thousand open at once |
 | Memory | about 120 MB | under 512 MB | - |
 
 **Measured** with `tools/loadtest.py` (15 December 2026): the server image in server mode, in a container held to half a CPU and
@@ -222,18 +222,28 @@ evidence, then closes it or gives it back with a question.
 | A squad | 50 agents, 20 s a card on average; 10 people with the board open (inbox every 30 s) | 3,177 | 73 ms | under 10 ms | 0 | 0 |
 | Back to back | 50 agents with no work between calls: the most the Hive can take | 4,478 | 395 ms | 478 ms (heartbeat) | 0 | 0 |
 | Stress | as above, and idle agents poll every second | 30,270 | 276 ms | 617 ms (heartbeat) | 0 | 0 |
+| A big board | a squad's pace on a board of about 52,000 cards, 50,000 of them done | 3,276 | 29 ms | 33 ms (close) | 0 | 0 |
+| The worst big board | 20 agents and 10 people on 50,000 cards that are all open | 1,020 | 9.4 s | 12.6 s (heartbeat) | 0 | 0 |
 
 A write alone takes about 2 ms. Back to back, 50 writers wait about 250 ms each in the one writer's queue, which by Little's law
 is about 200 writes a second on half a CPU: four times the 50 a second that moves us to Postgres. At a squad's pace the queue is
-empty. The test found one cost and fixed it: a claim read the whole backlog, now it reads the first 50 cards in priority order
-and the rest only when none of those is workable. Not yet measured: an hour-long run, a board of 50,000 cards, and a real
-e2-micro rather than a capped container.
+empty. The tests found four costs, all fixed:
+
+- a claim read the whole backlog; it now reads the first 50 cards in priority order;
+- the board filter had no index; migration 12 adds one on board, status and priority;
+- the inbox read every card and every comment ever written; it now reads its board's open cards and each one's newest comment;
+- every write made the next inbox read rebuild the trust ladder from the whole ledger; that now happens at most once a minute.
+
+What remains is that rebuild itself: 1.4 s on 50,000 cards, once a minute, when the inbox's p95 and a few writes wait for it
+(an incremental ladder is to build). A board whose 50,000 cards are all open is not served well: each inbox read parses every
+open card, and ten people reading it saturate half a CPU. Not yet measured: an hour-long run, and a real e2-micro rather than
+a capped container.
 
 | Concern | Design | Status |
 |---|---|---|
-| Backups | `tr-backup`: online SQLite backup, newest five and weekly copies, each night on the server; daily disk snapshots kept 14 days; a copy outside the cloud project | built · bucket to build |
+| Backups | `tr-backup`: online SQLite backup, newest five and weekly copies, each night on the server; daily disk snapshots kept 14 days; a copy outside the cloud project | built (the bucket copy: `TR_BACKUP_COPY_TO`, `deploy.sh bucket`) |
 | Restore | `restore.sh` from any backup; `scripts/restore-drill` proves the newest backup restores, each month on the server | built |
-| Export | the whole record as JSON, a board as Markdown | to build |
+| Export | the whole record as JSON, a board as Markdown (`GET /api/export`, the board's Settings › Links, `tr export`) | built |
 | Retention | nothing deleted by age; the later shelf hides idle cards | built |
 | Moving between sizes | desk to server is a backup and a restore; server to Postgres is an exporter and importer kept in CI | restore squads · Postgres when needed |
 
@@ -245,7 +255,7 @@ e2-micro rather than a capped container.
 | The server is down | the board does not load; agents' calls fail clearly | agents keep their worktrees and branches | the VM restarts the stack; restore from a snapshot if the disk is lost |
 | GitHub is down | PR state is stale on cards | everything else | `pr_sync` catches up from its cursor |
 | A token leaks | `doctor` flags it if it is in a repository | everyone else | the host makes a new link: the old token stops at once |
-| The disk fills | writes fail with a message | reads | grow the disk; an uptime alert before it happens is to build |
+| The disk fills | writes fail with a message | reads | grow the disk; `notify` warns when free space falls under 10% (`TR_NOTIFY_DISK`) |
 
 Upgrades: pull the new image tag; the stack restarts; migrations run on start. Roll back with the previous tag and the backup the
 deploy script takes first. Signals: `/health` on both processes, structured logs, OpenTelemetry when an endpoint is set.
@@ -257,7 +267,7 @@ deploy script takes first. Signals: `/health` on both processes, structured logs
 - **Bridges**: one small loop per service with a cursor, using only the public API and an operator token.
 - **Board links**: each board points to its repositories, architecture, target design and environments; agents read them first.
 - **Checks**: a card's Accept line can name a command; the trust ladder decides how much an agent may do on its own result.
-- **Webhooks out** (to build): card events as signed webhooks.
+- **Webhooks out** (built: `total-recall webhooks`, docs/WEBHOOKS.md): every ledger event as a signed POST, one cursor per URL.
 
 ## Distribution
 
@@ -274,12 +284,12 @@ Semantic versions; a changelog entry per release; a migration never breaks the p
 
 ## Roadmap
 
-| Step | What | Gate |
-|---|---|---|
-| 1. Release and dogfood (weeks 1-2) | merge `feat/squads`; the PyPI publisher; a public repository; tag v0.5.0; the squad server in use by more than one person; security scanning on; this threat model published | two weeks of daily use by at least two people, no data loss, the doctor green on both machines |
-| 2. Windows (weeks 2-4) | a Trello spike, then `trello_sync` if it wins; Slack decisions with buttons and the morning brief; the board as an installable phone app with push; the pilot report on the board | a stakeholder answers decisions from Trello or Slack for a week, and decisions wait less than before |
-| 3. Hardening (weeks 4-6) | token rotation (expiry and "last used" are built on this branch); bucket backups and a monthly restore drill; a load test at 50 agents (built: `tools/loadtest.py`, results in Data and scale); uptime alerts; one outside squad | the outside squad joins in under 10 minutes and keeps using it for two weeks |
-| 4. Organisation (when the numbers say so) | company sign-in through a proxy; Postgres and two Hive instances; an outside security review | a written limit is crossed, or a paying team asks |
+| Step | Built | Still to do | Gate |
+|---|---|---|---|
+| 1. Release and dogfood (weeks 1-2) | squads (server mode, a token per person, `join`, the doctor, `tr-board`); the PyPI package, the image and the plugin; this threat model; CodeQL, Scorecard, pip-audit, pinned actions | the PyPI publisher; a public repository; tag v0.5.0; the squad server in use by more than one person | two weeks of daily use by at least two people, no data loss, the doctor green on both machines |
+| 2. Windows (weeks 2-4) | `notify` (Slack, Teams, Discord, ntfy: decisions, the morning brief, down and up, the disk); the Trello window; the installable board; the pilot report; signed webhooks | a week of a stakeholder deciding from Trello; Slack buttons; Web Push | a stakeholder answers decisions from Trello or Slack for a week, and decisions wait less than before |
+| 3. Hardening (weeks 4-6) | link expiry and last use; nightly backups, a create-only bucket copy, a monthly restore drill; the load test (50 agents; a 50,000-card board); the disk warning; `server-check`; export | one outside squad; an hour-long run on a real e2-micro; an incremental trust ladder | the outside squad joins in under 10 minutes and keeps using it for two weeks |
+| 4. Organisation (when the numbers say so) | company sign-in through a proxy (the header, trusted only from the proxy's address) | verifying the proxy's signed JWT; Postgres and two Hive instances; an outside security review | a written limit is crossed, or a paying team asks |
 
 How we will know it works, from the ledger: the median time decisions wait for a person (good: under 4 working hours), cards closed
 per day, first-try passes (above 60%), cards reopened or given back, minutes a day each person spends in the inbox (under 15), and
