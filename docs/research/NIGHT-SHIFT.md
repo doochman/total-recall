@@ -158,7 +158,7 @@ An agent can read a file cheaply and the file survives a crashed Hive. JSON give
   "night": "2026-12-14",
   "started": "2026-12-14T01:30:04Z",
   "finished": "2026-12-14T04:41:19Z",
-  "host": "dustlabs-pc",
+  "host": "desk",
   "status": "red",
   "preflight": { "ok": true, "disk_free_gb": 51, "docker": true, "hive": true, "notes": [] },
   "totals": { "suites": 4, "green": 2, "red": 1, "flaky": 1, "skipped": 0, "blocked": 0 },

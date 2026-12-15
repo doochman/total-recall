@@ -14,7 +14,7 @@ s3://bucket/folder (aws), or an rclone remote such as b2:bucket/folder. The copy
 or deletes, so the bucket can grant this machine create-only rights. A copy that fails leaves the backup here and exits 1;
 `check` then fails too, until a copy succeeds.
 
-The store is one SQLite file in the volume of the container $HIVE_CONTAINER (default dustlabs-hive). The copy is taken with SQLite's
+The store is one SQLite file in the volume of the container $HIVE_CONTAINER (default total-recall-hive-1, as deploy/gcp names it). The copy is taken with SQLite's
 online backup, so the Hive keeps running and a write in flight cannot tear it. Backups go to $TR_BACKUP_DIR
 (default ~/.local/state/total-recall/backups), one folder per run: total_recall.db, attachments.tar, manifest.json.
 """
@@ -28,7 +28,7 @@ import tarfile
 import time
 from pathlib import Path
 
-CONTAINER = os.environ.get("HIVE_CONTAINER", "dustlabs-hive")
+CONTAINER = os.environ.get("HIVE_CONTAINER", "total-recall-hive-1")
 DEST = Path(os.environ.get("TR_BACKUP_DIR", str(Path.home() / ".local/state/total-recall/backups")))
 KEEP = int(os.environ.get("TR_BACKUP_KEEP", "5"))         # the newest daily copies
 WEEKS = int(os.environ.get("TR_BACKUP_WEEKS", "2"))       # the newest weekly copies: with a daily timer one is always 7 to 14 days old

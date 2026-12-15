@@ -43,7 +43,7 @@ CPU measurement caveat: `getrusage(RUSAGE_CHILDREN)` does not see work done by t
 ```json
 {
  "schema": "nightshift/1", "night": "2026-12-13-h",
- "started": "2026-12-13T09:16:31Z", "finished": "2026-12-13T09:17:41Z", "host": "dustlabs", "status": "green",
+ "started": "2026-12-13T09:16:31Z", "finished": "2026-12-13T09:17:41Z", "host": "desk", "status": "green",
  "preflight": { "ok": true, "disk_free_gb": 20.6, "docker": true, "hive": true, "notes": [] },
  "totals": { "suites": 2, "green": 2, "red": 0, "flaky": 0, "skipped": 0, "blocked": 0 },
  "tokens_used": 0,

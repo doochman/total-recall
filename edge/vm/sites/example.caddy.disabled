@@ -4,7 +4,7 @@
 demo.example.com {
 	import hardening
 	import maintenance
-	reverse_proxy {$HOME_UP:dustlabs}:18081 {
+	reverse_proxy {$HOME_UP:home-pc}:18081 {
 		health_uri /health
 		health_interval 10s
 		fail_duration 10s

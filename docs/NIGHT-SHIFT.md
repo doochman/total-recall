@@ -157,7 +157,7 @@ systemctl --user list-timers 'total-recall-*'
 - The first real night needs: `git fetch` to work from a systemd user service (SSH keys: if it cannot, the run uses the local ref and
   records `fetched: false`); `claude` signed in for the early riser; loopd's token file readable.
 - **Show it on the board's container.** The Explorer (and the Hive) run in Docker and cannot see the state folder. In the platform
-  compose file (`~/00-plenary/dustlabs/total-recall/platform/docker-compose.yml`), add to the `explorer` service (and `hive`, if
+  compose file, add to the `explorer` service (and `hive`, if
   `/api/nightshift` should answer):
 
   ```yaml

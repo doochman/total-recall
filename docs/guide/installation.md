@@ -27,7 +27,7 @@ pip install "total-recall[llama-index]"
 ## Install from source
 
 ```bash
-git clone https://github.com/dustlabs/total-recall
+git clone https://github.com/doochman/total-recall
 cd total-recall
 pip install -e .
 ```

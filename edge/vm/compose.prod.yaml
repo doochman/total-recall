@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
     environment:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
-      HOME_UP: ${HOME_UP:-dustlabs}
+      HOME_UP: ${HOME_UP:-home-pc}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro
