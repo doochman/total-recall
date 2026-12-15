@@ -122,6 +122,16 @@ include = [
     "LICENSE",
     "mcp-registry.json",
     "pyproject.toml",
+    # What the wheel force-includes must be in the sdist too: python -m build makes the wheel from the sdist.
+    "tools/memory_explorer.py",
+    "tools/memory_explorer.html",
+    "tools/board.html",
+    "tools/vision.html",
+    "tools/static/",
+    "tools/proposals/",
+    "scripts/tr",
+    "skills/tr-harness/",
+    "skills/tr-groom/",
 ]
 
 [tool.pytest.ini_options]
