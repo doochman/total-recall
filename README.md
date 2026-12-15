@@ -30,6 +30,11 @@
 </p>
 
 <p align="center">
+  <b>New in 0.5:</b> host one board for your whole squad. Each teammate joins in one line and works with their own Claude Code,
+  <a href="https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md">on a $4 server</a>.
+</p>
+
+<p align="center">
   <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/inbox.png" width="900" alt="The inbox: nine things need you, three decisions and three to review. The top decision, free tier limits for launch, frees three cards; its options are a plain list with the recommended one already picked, and one Decide button. On the right, the agents at work and the agent on the loop.">
 </p>
 
@@ -208,7 +213,7 @@ Each step ends at a gate measured from real use, not a date. The whole plan, wit
 
 | Step | Built | Next |
 |---|---|---|
-| **1. Release and use it daily** | squads, server mode, a token per person, join in one line, the PyPI package, the image, the Claude Code plugin, the threat model and security scanning | the repository public, v0.5.0 on PyPI, two people using it daily for two weeks |
+| **1. Release and use it daily** | squads, server mode, a token per person, join in one line, the PyPI package, the image, the Claude Code plugin, the threat model and security scanning | two people using one squad server daily for two weeks (the repository is public and 0.5.0 is on PyPI) |
 | **2. Windows** | decisions and a morning brief in Slack, Teams, Discord and ntfy; decisions answered from Trello; the installable board; the pilot report; signed webhooks | a stakeholder deciding from Trello for a week; Slack buttons; Web Push |
 | **3. Hardening** | links that expire; backups, a create-only bucket copy and a monthly restore drill; the load test; a disk warning; `server-check`; export | an outside squad joining in under ten minutes; an hour-long run on a real VM; an incremental trust ladder |
 | **4. Organisation** | company sign-in through a proxy | verifying the proxy's signed token; Postgres and two instances; an outside security review, when a written limit is crossed |
@@ -237,8 +242,9 @@ nothing for local models. The night shift's test runs spend no tokens, and the m
 
 <details><summary><b>How mature is it?</b></summary>
 
-It is young, at version 0.5, and in daily use by its author on several real projects. It runs on one machine for one person
-or a small team. Its tests run in CI on Python 3.10 to 3.13, and its browser tests (`tests/e2e`) run locally with Playwright.
+It is young: 0.5.0 is the first public release, and it is in daily use by its author on several real projects, as a squad
+server. Its 1,205 tests run in CI on Python 3.10 to 3.13 (the image runs 3.15), with CodeQL and OpenSSF Scorecard on every
+change; the browser tests (`tests/e2e`) run locally with Playwright. It has been load-tested at 50 agents and 52,000 cards.
 Expect rough edges, and please report them.
 </details>
 
@@ -273,7 +279,7 @@ one click, on your first pull request. Please report security issues privately, 
 
 ```bash
 pip install -e ".[dev,hive]"
-pytest tests/ && ruff check src/ tests/     # what CI runs
+pytest tests/ && ruff check src/ tests/ tools/ benchmarks/     # what CI runs
 ```
 
 Questions and ideas are welcome in [Discussions](https://github.com/doochman/total-recall/discussions), and bugs in

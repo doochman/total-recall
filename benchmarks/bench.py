@@ -361,6 +361,7 @@ def bench_b7_snr() -> None:
 def bench_b8_mcp_smoke() -> None:
     _sep("B8  MCP server smoke test (9 tools)")
 
+    import total_recall.server as _srv
     from total_recall.server import (
         _ask,
         _compress_context,
@@ -373,7 +374,6 @@ def bench_b8_mcp_smoke() -> None:
         _search_memories,
         _store_memory,
     )
-    import total_recall.server as _srv
 
     # Fresh in-memory DB for this test
     _srv._store      = MemoryStore(":memory:")

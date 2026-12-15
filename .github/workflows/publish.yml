@@ -40,7 +40,7 @@ jobs:
         run: pip install -e ".[dev,hive]"   # the Hive and board tests need the web framework
 
       - name: Lint — ruff
-        run: ruff check src/ tests/
+        run: ruff check src/ tests/ tools/ benchmarks/
 
       - name: Tests
         run: pytest tests/ -q --tb=short

@@ -53,34 +53,6 @@ The first public release, on PyPI as **`total-recall-board`** (`uvx total-recall
 ### Fixed
 - The Hive runs every store call on one thread, so concurrent requests can no longer break its SQLite connection (HTTP 500 under load).
 
-## Unreleased — M0 Repo Readiness
-
-Business-plan Month-0 deliverables. No user-visible behaviour changes; all
-additions are project-hygiene, community, and go-to-market surface.
-
-### Added
-- **`LICENSE`** — canonical MIT license file (top-level).
-- **`PRICING.md`** — three-tier pricing (OSS free / Team $29 user/mo / Enterprise from $25k/yr), rationale, and FAQ.
-- **`CONTRIBUTING.md`** — setup, PR checklist, coding conventions, CLA notice.
-- **`CODE_OF_CONDUCT.md`** — trimmed Contributor Covenant v2.1.
-- **`SECURITY.md`** — responsible-disclosure policy, supported versions, SLAs.
-- **`CLA.md`** — Apache-style contributor license agreement enabling relicensing for enterprise deals.
-- **`mcp-registry.json`** — Model Context Protocol registry manifest (all 26 tools, install extras, example client configs).
-- **`.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`** — structured issue templates.
-- **`.github/PULL_REQUEST_TEMPLATE.md`** — PR checklist matching CONTRIBUTING.md.
-- **`.github/dependabot.yml`** — weekly pip + monthly actions/docker updates, grouped patches.
-- **`.github/CODEOWNERS`** — maintainer review routing.
-- **`.github/FUNDING.yml`** — sponsor links.
-- **`.github/workflows/cla.yml`** — CLA-assistant automation for first-time contributors.
-- **`src/total_recall/_usage.py`** — opt-in, off-by-default anonymous usage reporting scaffolding (endpoint is a stub until v0.5).
-- **`docs/telemetry.md`** — exact schema, kill-switches, and source-of-truth pointer for the above.
-
-### Changed
-- **`README.md`** — added Pricing, Community & support, and Telemetry sections; expanded Contributing pointer to `CONTRIBUTING.md`.
-- **`pyproject.toml`** — expanded `[project.urls]` (Homepage, Documentation, Discussions, Pricing, Security); sdist now includes docs, migrations, and all top-level policy files.
-
----
-
 ## v0.4.0 — CLI Consolidation  _(2026-06-03)_
 
 > **tl;dr** — 42 flat commands → organized namespaces. `dream`, `prune`, `hive` now group

@@ -21,6 +21,11 @@ classifiers = [
 dependencies = [
     "mcp>=1.0",
     "numpy>=1.24",
+    # The board and the Hive are the product: `uvx total-recall-board demo` and `total-recall hive start` must work from a plain
+    # install (before 0.5.1 they needed the hive extra, and the demo failed on a fresh machine).
+    "fastapi>=0.100",
+    "uvicorn>=0.24",
+    "httpx>=0.24",
 ]
 
 [project.optional-dependencies]
@@ -144,13 +149,14 @@ log_level = "WARNING"
 source   = ["src/total_recall", "tools", "scripts"]
 patch    = ["subprocess"]
 parallel = true
-omit     = ["tools/benchmark_*.py", "tools/build_repo_map.py", "tools/autonomous_run.py", "tools/seed_project_context.py"]
+omit     = ["tools/build_repo_map.py"]
 
 [tool.coverage.report]
 skip_empty = true
 precision  = 0
 
 [tool.ruff]
+extend-exclude = ["benchmarks/runner_bench/fixture"]   # a deliberately broken fixture the runner benchmark repairs
 line-length    = 100
 target-version = "py310"
 src            = ["src"]
@@ -169,6 +175,7 @@ ignore  = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"benchmarks/*" = ["E402", "F841", "E731"]   # measurement scripts: imports after sys.path set-up, values kept for reading
 # The CLI unpacks its colour helpers as a block (R, B, C, G, Y, D, M) in every command, whether or not each one is used.
 "src/total_recall/__main__.py" = ["F841"]
 

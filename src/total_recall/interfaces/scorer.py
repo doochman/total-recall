@@ -1,8 +1,8 @@
 """
 total_recall/interfaces/scorer.py — Scorer + Selector protocols and defaults.
 
-The One Math (from the-pivot.tex §15.2)
-----------------------------------------
+The scoring equation
+--------------------
 The scoring equation is:
 
   s(c | q, t, task) = ⟨φ(q), φ(c)⟩  ·  π_time(c, t)  ·  π_struct(c)
@@ -30,7 +30,7 @@ Implementations
   LazyGreedySelector     — the headline; replaces LLMLingua-2 for all
                            budget-constrained context assembly.
 
-RamanujanTemporalPrior algorithm (Patent Claim 1)
+RamanujanTemporalPrior algorithm
 --------------------------------------------------
 Transforms a memory's access-log timestamp sequence into a Ramanujan-Fourier
 spectrum and extracts the integer dominant period q* (in days).  At query
@@ -172,7 +172,7 @@ class RamanujanTemporalPrior:
     Temporal prior based on the dominant Ramanujan-Fourier period of the
     access-log time series for each memory.
 
-    Algorithm (Patent Claim 1 — "Integer-Exact Cache Warming")
+    Algorithm ("integer-exact cache warming")
     ----------------------------------------------------------
     1. Load all access timestamps for a memory from the access_log table.
     2. Bin into a daily integer signal: s[d] = number of accesses on day d.

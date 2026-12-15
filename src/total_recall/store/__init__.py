@@ -5,12 +5,9 @@ total_recall.store — Memory store package
 This package wraps the core MemoryStore implementation.  The public API
 surface lives here; internal sub-modules hold the implementation:
 
-  store/_impl.py        — original monolithic implementation (3 k lines)
-  store/_search.py      — (future) search / get_context mixin
-  store/_lifecycle.py   — (future) sleep / consolidate / forget mixin
-  store/_ingest.py      — (future) store / store_file / ingest mixin
-  store/_session.py     — (future) session / task / dream mixin
-  store/_async.py       — (future) async wrappers
+  store/_impl.py        — the MemoryStore implementation
+  store/_search.py      — search and get_context
+  store/_mixins.py      — shared helpers
 
 All existing imports continue to work unchanged::
 

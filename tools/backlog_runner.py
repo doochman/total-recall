@@ -294,7 +294,7 @@ class Branch:
 
 
 # ── one card ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-def files_block(sandbox: "Sandbox", names: list) -> str:
+def files_block(sandbox: Sandbox, names: list) -> str:
     """The files a card names, read for the model before it starts: a weak model does better edited from what it was shown than from what it went looking for.
     A name may carry a range, ``src/app.py:480-520``, for a long file."""
     out = []
@@ -310,7 +310,7 @@ def files_block(sandbox: "Sandbox", names: list) -> str:
     return "\n\n".join(out)
 
 
-def card_prompt(task: dict, accept_cmd: str, sandbox: "Sandbox | None" = None) -> str:
+def card_prompt(task: dict, accept_cmd: str, sandbox: Sandbox | None = None) -> str:
     meta = task.get("metadata") or {}
     names = [str(f) for f in (meta.get("files") or [])]
     shown = f"\n\nThe files the task is about:\n\n{files_block(sandbox, names)}\n" if sandbox and names else ""
