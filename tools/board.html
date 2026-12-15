@@ -1581,7 +1581,10 @@ async function teamHtml(shown) {
   const roleSel = (cur, attr) => `<select ${attr}>${Object.keys(ROLE_NAME).map((r) => `<option value="${r}"${r === cur ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select>`;
   const row = (p) => {
     const all = p.projects === null;
-    return `<tr data-login="${esc(p.login)}"><th scope="row"><b>${esc(p.name)}</b><small>${p.login.startsWith('link:') ? 'personal link' : esc(p.login)}</small></th>
+    const days = p.link_expires ? Math.round((p.link_expires - Date.now() / 1000) / 86400) : null;
+    const life = p.has_link ? [p.link_used_at ? `used ${ago(p.link_used_at)}` : 'not used yet',
+      days === null ? '' : days < 0 ? '<span class="bad">expired: make a new link</span>' : days <= 7 ? `<span class="bad">expires in ${days} d</span>` : `expires in ${days} d`].filter(Boolean).join(' · ') : '';
+    return `<tr data-login="${esc(p.login)}"><th scope="row"><b>${esc(p.name)}</b><small>${p.login.startsWith('link:') ? 'personal link' : esc(p.login)}${life ? ' · ' + life : ''}</small></th>
       <td>${roleSel(p.role, `data-prole aria-label="Role of ${esc(p.name)}"`)}</td>
       <td class="c" data-label="All boards"><input type="checkbox" data-all${all ? ' checked' : ''} aria-label="${esc(p.name)} sees every board"></td>
       ${boards.map((b) => `<td class="c" data-label="${esc(b)}"><input type="checkbox" data-board="${esc(b)}"${all || (p.projects || []).includes(b) ? ' checked' : ''}${all ? ' disabled' : ''} aria-label="${esc(p.name)} sees ${esc(b)}"></td>`).join('')}
