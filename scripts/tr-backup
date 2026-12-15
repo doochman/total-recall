@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""tr-backup: a copy of the Hive's store (every backlog, memory and attachment) outside its Docker volume. Standard library only.
+
+    scripts/tr-backup              take a backup now, check it, and prune: keep the newest $TR_BACKUP_KEEP (default 5) and the
+                                   newest $TR_BACKUP_WEEKS weekly copies (default 2), so a copy about a week old always exists
+    scripts/tr-backup check        how old the newest backup is, and whether it opens (exit 1 when older than 26 hours or broken)
+    scripts/tr-backup list [--json] every backup kept: when, what is in it, and which are the weekly copies
+    scripts/tr-backup install      write and enable a systemd user timer that runs this every day at 03:40
+    scripts/tr-backup restore-help print the steps to put a backup back (it never restores by itself)
+
+The store is one SQLite file in the volume of the container $HIVE_CONTAINER (default total-recall-hive-1). The copy is taken with SQLite's
+online backup, so the Hive keeps running and a write in flight cannot tear it. Backups go to $TR_BACKUP_DIR
+(default ~/.local/state/total-recall/backups), one folder per run: total_recall.db, attachments.tar, manifest.json.
+"""
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+CONTAINER = os.environ.get("HIVE_CONTAINER", "total-recall-hive-1")
+DEST = Path(os.environ.get("TR_BACKUP_DIR", str(Path.home() / ".local/state/total-recall/backups")))
+KEEP = int(os.environ.get("TR_BACKUP_KEEP", "5"))         # the newest daily copies
+WEEKS = int(os.environ.get("TR_BACKUP_WEEKS", "2"))       # the newest weekly copies: with a daily timer one is always 7 to 14 days old
+WEEK_SECONDS = 6.5 * 86400                                # a new copy is a weekly one when the last weekly is at least this old
+MAX_AGE_HOURS = 26
+DOCKER = shutil.which("docker") or "/snap/bin/docker"
+IN_CONTAINER = (
+    "import sqlite3,os;"
+    "src=sqlite3.connect('file:/data/total_recall.db?mode=ro',uri=True);dst=sqlite3.connect('/tmp/tr-backup.db');"
+    "src.backup(dst);dst.close();src.close();print(os.path.getsize('/tmp/tr-backup.db'))"
+)
+
+
+def sh(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if r.returncode:
+        sys.exit(f"failed: {' '.join(cmd[:4])} ...: {(r.stderr or r.stdout).strip()[:300]}")
+    return r.stdout.strip()
+
+
+def stream(source: str, to: Path) -> None:
+    """docker cp <source> - into the file ``to`` (a tar)."""
+    # Through a pipe, not a file handle: a snap-confined Docker cannot write to a handle that points into a hidden folder either.
+    proc = subprocess.Popen([DOCKER, "cp", source, "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with open(to, "wb") as out:
+        shutil.copyfileobj(proc.stdout, out)
+    err = proc.stderr.read().decode(errors="replace")
+    if proc.wait():
+        sys.exit(f"failed: copying {source}: {err[:300]}")
+
+
+def inspect(db: Path) -> dict:
+    """Open a copy read-only and say what is in it. Raises when it is not a sound store."""
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        ok = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        if ok != "ok":
+            raise ValueError(f"integrity check says: {ok}")
+        return {"tasks": conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0],
+                "memories": conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]}
+    finally:
+        conn.close()
+
+
+def runs():
+    """Every finished backup, oldest first, with its manifest (a .partial folder is an unfinished run and never counts)."""
+    out = []
+    for p in sorted(DEST.glob("hive-*")) if DEST.exists() else []:
+        if p.name.endswith(".partial") or not (p / "manifest.json").exists():
+            continue
+        try:
+            out.append((p, json.loads((p / "manifest.json").read_text())))
+        except ValueError:
+            continue
+    return out
+
+
+def newest():
+    r = runs()
+    return r[-1][0] if r else None
+
+
+def to_keep(found, keep=None, weeks=None):
+    """Which backups stay: the newest ``keep`` and the newest ``weeks`` weekly ones. ``found`` is runs()."""
+    keep = KEEP if keep is None else keep
+    weeks = WEEKS if weeks is None else weeks
+    stay = {p for p, _ in found[-keep:]} if keep > 0 else set()
+    weekly = [p for p, m in found if m.get("weekly")]
+    stay |= set(weekly[-weeks:]) if weeks > 0 else set()
+    return stay
+
+
+def mark_weekly(found, now):
+    """Is the copy taken now a weekly one? Yes when no weekly copy is younger than about a week. Backups from before weekly
+    copies existed get one: the oldest is marked, so history is not thrown away on the first run of this version."""
+    weekly = [m for _, m in found if m.get("weekly")]
+    if not weekly and found:
+        p, m = found[0]
+        m["weekly"] = True
+        (p / "manifest.json").write_text(json.dumps(m, indent=1))
+        weekly = [m]
+    return not weekly or now - max(m.get("taken_at", 0) for m in weekly) >= WEEK_SECONDS
+
+
+def prune():
+    found = runs()
+    stay = to_keep(found)
+    for p, _ in found:
+        if p not in stay:
+            shutil.rmtree(p)
+    return len(stay)
+
+
+def backup():
+    DEST.mkdir(parents=True, exist_ok=True)
+    os.chmod(DEST, 0o700)
+    run = DEST / time.strftime("hive-%Y%m%d-%H%M%S")
+    tmp = DEST / (run.name + ".partial")
+    tmp.mkdir()
+    try:
+        sh([DOCKER, "exec", CONTAINER, "python", "-c", IN_CONTAINER])
+        # Everything leaves the container on standard output (docker cp to "-" writes a tar): a snap-installed Docker cannot write
+        # into a hidden folder under the home directory, and this process can.
+        stream(f"{CONTAINER}:/tmp/tr-backup.db", tmp / "db.tar")
+        sh([DOCKER, "exec", CONTAINER, "rm", "-f", "/tmp/tr-backup.db"])
+        with tarfile.open(tmp / "db.tar") as tar:
+            member = tar.getmember("tr-backup.db")
+            with tar.extractfile(member) as src, open(tmp / "total_recall.db", "wb") as out:
+                shutil.copyfileobj(src, out)
+        (tmp / "db.tar").unlink()
+        stream(f"{CONTAINER}:/data/attachments", tmp / "attachments.tar")
+        counts = inspect(tmp / "total_recall.db")
+        now = time.time()
+        manifest = {"taken_at": now, "container": CONTAINER, **counts, "weekly": mark_weekly(runs(), now),
+                    "db_bytes": (tmp / "total_recall.db").stat().st_size, "attachments_bytes": (tmp / "attachments.tar").stat().st_size}
+        (tmp / "manifest.json").write_text(json.dumps(manifest, indent=1))
+        tmp.rename(run)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    kept = prune()
+    print(f"backup {run}{' (weekly)' if manifest['weekly'] else ''}: {counts['tasks']} cards, {counts['memories']} memories, "
+          f"{manifest['db_bytes'] // 1024} KB store, {manifest['attachments_bytes'] // 1024} KB attachments; {kept} kept")
+
+
+def check():
+    run = newest()
+    if run is None:
+        sys.exit(f"no backup in {DEST}. Take one: scripts/tr-backup")
+    m = json.loads((run / "manifest.json").read_text())
+    hours = (time.time() - m["taken_at"]) / 3600
+    try:
+        counts = inspect(run / "total_recall.db")
+    except Exception as exc:
+        sys.exit(f"the newest backup {run.name} does not open: {exc}")
+    line = f"newest backup {run.name}: {hours:.1f} hours old, {counts['tasks']} cards, opens and passes the integrity check"
+    week = [(p, x) for p, x in runs() if time.time() - x.get("taken_at", 0) >= 6 * 86400]
+    line += (f"; a week-old copy: {week[-1][0].name} ({(time.time() - week[-1][1]['taken_at']) / 86400:.0f} days)" if week
+             else "; no copy a week old yet (one is kept once a week)")
+    if hours > MAX_AGE_HOURS:
+        sys.exit(line + f" — older than {MAX_AGE_HOURS} hours: is the timer running? systemctl --user list-timers total-recall-backup.timer")
+    print(line)
+
+
+def listing(as_json=False):
+    now = time.time()
+    rows = [{"name": p.name, "taken_at": m.get("taken_at"), "age_days": round((now - m.get("taken_at", now)) / 86400, 1),
+             "weekly": bool(m.get("weekly")), "tasks": m.get("tasks"), "memories": m.get("memories"),
+             "bytes": (m.get("db_bytes") or 0) + (m.get("attachments_bytes") or 0)} for p, m in reversed(runs())]
+    if as_json:
+        print(json.dumps({"dest": str(DEST), "keep": KEEP, "weeks": WEEKS, "backups": rows}))
+        return
+    for r in rows:
+        print(f"{r['name']}  {r['age_days']:>5} days  {r['tasks']} cards{'  weekly' if r['weekly'] else ''}")
+    print(f"{len(rows)} kept in {DEST} (newest {KEEP} and {WEEKS} weekly)")
+
+
+def install():
+    units = Path.home() / ".config/systemd/user"
+    units.mkdir(parents=True, exist_ok=True)
+    me = Path(__file__).resolve()
+    (units / "total-recall-backup.service").write_text(
+        "[Unit]\nDescription=Back up the Total Recall Hive store (backlogs, memories, attachments)\n\n"
+        f"[Service]\nType=oneshot\nEnvironment=PATH=/snap/bin:/usr/local/bin:/usr/bin:/bin\nExecStart={me}\n")
+    (units / "total-recall-backup.timer").write_text(
+        "[Unit]\nDescription=Daily backup of the Total Recall Hive store\n\n"
+        "[Timer]\nOnCalendar=*-*-* 03:40:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n")
+    sh(["systemctl", "--user", "daemon-reload"])
+    sh(["systemctl", "--user", "enable", "--now", "total-recall-backup.timer"])
+    print("installed: total-recall-backup.timer (daily 03:40; a missed run is caught up at the next start). Check: scripts/tr-backup check")
+
+
+RESTORE = f"""To put a backup back (this stops the backlog for about a minute; nothing here is run for you):
+  1. cd <platform folder> && docker compose stop hive explorer
+  2. docker run --rm -v platform_hive-data:/data -v <backup folder>:/b alpine sh -c \\
+       '{{ [ ! -f /data/total_recall.db ] || cp /data/total_recall.db /data/total_recall.db.before-restore; }} && rm -f /data/total_recall.db-wal /data/total_recall.db-shm && cp /b/total_recall.db /data/total_recall.db && tar -xf /b/attachments.tar -C /data && chown -R 100:101 /data'
+  3. docker compose up -d hive explorer && curl -s http://127.0.0.1:8000/health && curl -s 'http://127.0.0.1:8000/api/tasks?limit=10000' | grep -o '"count": *[0-9]*'
+     The count must equal "tasks" in the backup's manifest.json.
+Backups are in {DEST}. The store that was replaced (if there was one) stays beside the new one as total_recall.db.before-restore.
+Rehearsed on 13 Dec 2026 into an EMPTY scratch volume (the lost-disk case), then a second Hive on another port: 850 cards restored,
+equal to the manifest, and writes work. The first version of step 2 failed on an empty volume (it copied the old store first)."""
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "backup"
+    {"backup": backup, "check": check, "install": install, "restore-help": lambda: print(RESTORE),
+     "list": lambda: listing("--json" in sys.argv)}.get(cmd, lambda: sys.exit(__doc__))()

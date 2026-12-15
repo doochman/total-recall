@@ -1,0 +1,30 @@
+# Total Recall documentation
+
+New here? Start with the [README](../README.md): what Total Recall is, a one-minute demo, and how to use it on your own project.
+
+## Using it
+
+| Page | What it covers |
+|---|---|
+| [The guide](GUIDE.md) | The inbox in depth, how people and agents share the work, roles and the trust ladder, the board's settings, the architecture, and running and sharing it |
+| [Sharing the board](SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
+| [The night shift](NIGHT-SHIFT.md) | Your test suites at night with no AI involved, and the morning brief |
+| [Leaving the desk](LEAVE-THE-DESK.md) | The loop service that runs agents unattended, and deciding from your phone |
+| [Telemetry](telemetry.md) | What leaves your machine: nothing, unless you point it somewhere |
+
+## For agents and the tools they use
+
+| Page | What it covers |
+|---|---|
+| [The agent contract](HARNESS.md) | Claiming a card, the context pack, evidence, handing work back |
+| [The work MCP](WORK-MCP.md) | The six tools any agent host can use, and why there is no decide tool |
+| [API reference](api/) · [CLI reference](cli/) · [The Hive](hive/) | The HTTP API, the command line, and the server |
+
+## Background
+
+| Page | What it covers |
+|---|---|
+| [Research](research/) | The studies behind the design: card replay, unattended work, the night shift |
+| [Vision and roadmap](VISION-AND-ROADMAP-2027.md) | Where Total Recall is going |
+| [Leaving the desk: the options](LEAVE-THE-DESK-OPTIONS.md) | The choices weighed before the loop service was built |
+| [The memory library](guide/MEMORY-LIBRARY.md) | The optional memory layer Total Recall began as (`MemoryStore`), and [its guide](guide/) |

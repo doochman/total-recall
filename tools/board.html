@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-size="comfortable">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Board · Total Recall</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%235B45E0%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2716%27 fill=%27none%27 stroke=%27white%27 stroke-width=%276%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%275%27 fill=%27white%27/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #F5F2EC; --surface: #FFFFFF; --sunken: #ECE8E0; --ink: #1B1A22; --ink-2: #55525F; --ink-3: #6F6B7A; --line: #DDD8CE;
+    --accent: #5B45E0; --accent-ink: #FFFFFF; --accent-soft: #ECE8FF; --good: #177A52; --good-soft: #DDF3E8; --warn: #9A5B00; --warn-soft: #FCEBCB;
+    --bad: #B3261E; --bad-soft: #FBE3E1; --shadow: 0 1px 2px rgba(27,26,34,.06), 0 6px 20px rgba(27,26,34,.06);
+    --ep-0: #5B45E0; --ep-1: #0B7A75; --ep-2: #C2410C; --ep-3: #8A6100; --ep-4: #64748B; --ep-5: #A21CAF; --ep-6: #0369A1; --ep-7: #15803D; --ep-8: #B91C1C; --ep-9: #4D7C0F; --ep-none: #7A7685;
+    --fs: 16px; --radius: 14px; --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  [data-theme="dark"] {
+    --bg: #150F26; --surface: #211A38; --sunken: #1A1430; --ink: #F3F0FF; --ink-2: #C5BEDD; --ink-3: #A39CBF; --line: #3A3157;
+    --accent: #A99BFF; --accent-ink: #150F26; --accent-soft: #2E2552; --good: #6EE7B7; --good-soft: #143629; --warn: #FCD34D; --warn-soft: #3B2E0E;
+    --bad: #FCA5A5; --bad-soft: #43191B; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+    --ep-0: #A99BFF; --ep-1: #5EEAD4; --ep-2: #FDBA74; --ep-3: #FCD34D; --ep-4: #94A3B8; --ep-5: #F0ABFC; --ep-6: #7DD3FC; --ep-7: #86EFAC; --ep-8: #FCA5A5; --ep-9: #BEF264; --ep-none: #A39CBF;
+  }
+  [data-size="large"] { --fs: 19px; }
+  * { box-sizing: border-box; }
+  html { font-size: var(--fs); }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent); }
+
+  /* ── Header ── */
+  .top { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding: .8rem 1.4rem .7rem; }
+  .top__row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+  @media (min-width: 1100px) { .top__row { flex-wrap: nowrap; } .top__row > .search { min-width: 140px; } .top__row > .qa { flex: 1 1 240px; min-width: 160px; } }
+  @media (max-width: 1500px) { .brand small { display: none; } }
+  .brand, .top__row .btn, .me__txt { white-space: nowrap; }
+  .brand { font-weight: 800; font-size: 1.35rem; letter-spacing: -.01em; margin-right: .4rem; }
+  .brand small { font-weight: 600; font-size: .8rem; color: var(--ink-3); margin-left: .5rem; }
+  .seg { display: inline-flex; background: var(--sunken); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: .32rem .85rem; border-radius: 999px; font-weight: 650; font-size: .88rem; color: var(--ink-2); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .search { flex: 1 1 220px; max-width: 360px; padding: .45rem .9rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+  .btn { border: 1px solid var(--line); background: var(--surface); padding: .42rem .95rem; border-radius: 999px; font-weight: 650; font-size: .9rem; }
+  .btn:hover { border-color: var(--ink-3); }
+  .btn--primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn--quiet { border-color: transparent; background: none; color: var(--ink-2); }
+  .btn--danger { color: var(--bad); }
+  .spacer { flex: 1; }
+  /* a button that opens a short list: the board switcher and the epic filter */
+  .pick { position: relative; }
+  .pick__btn { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .32rem .7rem .32rem .9rem; color: var(--ink); max-width: 22rem; }
+  .pick__btn:hover, .pick__btn[aria-expanded="true"] { border-color: var(--accent); }
+  .pick__btn small { color: var(--ink-3); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .pick__btn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .92rem; }
+  .pick__btn svg { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
+  .pick__pop { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 290px; max-width: min(460px, 92vw); max-height: 70vh; overflow-y: auto;
+               background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.18); padding: .35rem; }
+  .pick.is-open .pick__pop { display: block; }
+  .pick__pop .opt-row { display: flex; align-items: center; gap: .6rem; width: 100%; border: 0; background: none; text-align: left; padding: .55rem .7rem; border-radius: 10px; color: var(--ink); font-size: .92rem; }
+  .pick__pop .opt-row:hover, .pick__pop .opt-row:focus-visible { background: var(--sunken); }
+  .pick__pop .opt-row[aria-checked="true"] { font-weight: 750; box-shadow: inset 3px 0 0 var(--accent); }
+  .pick__pop .opt-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick__pop .num { color: var(--ink-3); font-size: .8rem; } .pick__pop .hot { background: var(--warn); color: #fff; border-radius: 9px; padding: 0 .45rem; font-size: .74rem; font-weight: 800; }
+  .pick__pop .pop-foot { border-top: 1px solid var(--line); margin-top: .3rem; padding: .45rem .7rem .3rem; font-size: .85rem; }
+  .blinks { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-top: .55rem; font-size: .88rem; }
+  .blinks > b { margin-right: .2rem; }
+  .blink { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 650; }
+  .blink:hover { border-color: var(--accent); }
+  .blink i { font-style: normal; color: var(--accent); } .blink small { color: var(--ink-3); font-weight: 700; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; }
+  .blink--architecture i { color: #0B7A75; } .blink--target i { color: #A21CAF; } .blink--environment i { color: #2f9e44; }
+  .blinks--card { margin-top: 0; }
+  .mlinks { margin-top: 0; }
+  .blrow { display: grid; grid-template-columns: 9.5rem 1fr 1.6fr 1fr auto; gap: .4rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+  .blrow input, .blrow select { padding: .4rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; }
+  @media (max-width: 700px) { .blrow { grid-template-columns: 1fr 1fr; } .blrow .bl-url, .blrow .bl-note { grid-column: 1 / -1; } }
+  .filters { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .6rem; }
+  .flabel { font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin-left: .3rem; }
+  .is-inbox .filters { display: none !important; }
+  .pick.is-open .pick__pop.epics { display: grid; gap: .2rem; }
+  .pick--epic .pick__pop { min-width: 460px; }
+  [hidden] { display: none !important; }   /* .linkish resets every property, the hidden attribute's display included */
+  .epic { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: 10px; border: 0; background: none; font-size: .9rem; width: 100%; text-align: left; color: var(--ink); }
+  .epic:hover { background: var(--sunken); } .epic span:nth-child(2) { flex: 1; min-width: 0; }
+  .epic[aria-pressed="true"] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+  .epic b { color: var(--c); }
+  .bar { width: 72px; height: 7px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--c); }
+
+  /* ── Board ── */
+  .board { display: grid; grid-template-columns: repeat(4, minmax(270px, 1fr)); gap: 1rem; padding: 1.1rem 1.4rem 4rem; align-items: start; }
+  @media (max-width: 1150px) { .board { grid-template-columns: repeat(2, minmax(260px, 1fr)); } }
+  @media (max-width: 640px) { .board { grid-template-columns: 1fr; } }
+  .col { background: var(--sunken); border-radius: 18px; padding: .7rem; min-height: 180px; }
+  .col.is-over { outline: 3px dashed var(--accent); outline-offset: -3px; }
+  .col__head { display: flex; align-items: baseline; gap: .5rem; padding: .25rem .5rem .6rem; }
+  .col__head h2 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+  .col__head span { color: var(--ink-3); font-weight: 650; font-size: .9rem; }
+  .col__hint { color: var(--ink-3); font-size: .85rem; padding: 0 .5rem .5rem; margin: 0; }
+  .card { display: block; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--c, var(--ep-none)); border-radius: var(--radius);
+          padding: .8rem .9rem .75rem; margin-bottom: .6rem; box-shadow: var(--shadow); transition: transform .12s ease, box-shadow .12s ease; }
+  .card:hover { transform: translateY(-1px); }
+  .card.is-blocked { opacity: .78; }
+  .card__title { font-size: 1.02rem; font-weight: 700; line-height: 1.3; margin: 0 0 .5rem; }
+  .card__meta { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 650; background: var(--sunken); color: var(--ink-2); white-space: nowrap; }
+  .chip--epic { background: none; border: 1.5px solid var(--c); color: var(--c); }
+  .chip--decide { background: var(--warn-soft); color: var(--warn); }
+  .chip--blocked { background: var(--bad-soft); color: var(--bad); }
+  .chip--att, .chip--vision { background: var(--accent-soft); color: var(--accent); }
+  .chip--prio { font-family: var(--mono); font-weight: 600; }
+  .more { width: 100%; border: 1px dashed var(--line); background: none; border-radius: 12px; padding: .5rem; color: var(--ink-2); font-weight: 650; }
+  .empty { color: var(--ink-3); padding: .6rem .5rem 1rem; font-size: .92rem; }
+
+  /* ── Drawer ── */
+  .scrim { position: fixed; inset: 0; background: rgba(20,16,36,.42); z-index: 40; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(780px, 100vw); background: var(--surface); z-index: 41; box-shadow: -12px 0 40px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+  .drawer__head { padding: 1rem 1.3rem .8rem; border-bottom: 1px solid var(--line); }
+  .drawer__body { padding: 1rem 1.3rem 2rem; overflow: auto; flex: 1; }
+  .drawer__foot { padding: .7rem 1.3rem; border-top: 1px solid var(--line); display: flex; gap: .6rem; align-items: center; }
+  .title-in { width: 100%; font-size: 1.4rem; font-weight: 800; border: 1px solid transparent; border-radius: 10px; padding: .25rem .4rem; background: none; }
+  .title-in:hover, .title-in:focus { border-color: var(--line); background: var(--bg); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem .8rem; margin-top: .7rem; }
+  .field label { display: block; font-size: .85rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .15rem; }
+  /* the Settings button in the header: who you are, one click to everything else */
+  .me { display: inline-flex; align-items: center; gap: .5rem; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .2rem .7rem .2rem .25rem; color: var(--ink); min-height: 38px; }
+  .me:hover { border-color: var(--accent); }
+  .me__av { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: .78rem; font-weight: 800; letter-spacing: .02em; }
+  .me__txt { display: grid; line-height: 1.1; text-align: left; } .me__name { font-size: .86rem; } .me__role { font-size: .72rem; color: var(--ink-3); }
+  .me__cog { width: 18px; height: 18px; color: var(--ink-3); }
+  /* the Settings panel: a sheet from the right on a desk, the whole screen on a phone */
+  .set { position: fixed; inset: 0; z-index: 60; }
+  .set[hidden] { display: none; }
+  .set__scrim { position: absolute; inset: 0; background: rgba(20,16,36,.42); }
+  .set__panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(1080px, 100vw); background: var(--bg); display: grid; grid-template-columns: 180px 1fr; grid-template-rows: auto 1fr; box-shadow: -18px 0 50px rgba(0,0,0,.25); }
+  .set__head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: .9rem 1.2rem; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .set__head h2 { margin: 0; font-size: 1.2rem; } .set__head .x { font-size: 1.5rem; min-width: 40px; min-height: 40px; }
+  .set__nav { display: flex; flex-direction: column; gap: .2rem; padding: .9rem .6rem; border-right: 1px solid var(--line); background: var(--surface); }
+  .set__nav button { text-align: left; border: 0; background: none; padding: .6rem .8rem; border-radius: 10px; font-weight: 650; color: var(--ink-2); }
+  .set__nav button[aria-current="true"] { background: var(--sunken); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
+  .set__body { overflow-y: auto; padding: 1rem 1.4rem 2rem; outline: none; }
+  .set__sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+  .set__sec h3 { margin: 0 0 .5rem; font-size: 1rem; } .set__sec p { margin: .3rem 0 .6rem; }
+  .set__row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .35rem 0; }
+  .set__btns { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; }
+  .set__list { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+  .set__list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .45rem 0; border-bottom: 1px solid var(--line); } .set__list li:last-child { border-bottom: 0; }
+  .set__err, .bad { color: var(--bad); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; } .dot--ok { background: #2f9e44; } .dot--down { background: var(--bad); }
+  .meter { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--accent); }
+  .loopnow { font-size: 1.05rem; }
+  .aiopts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .5rem; }
+  .aiopt { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; cursor: pointer; }
+  .aiopt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .aiopt span { display: grid; gap: .15rem; } .aiopt small { color: var(--ink-3); font-size: .8rem; }
+  .set__check { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; font-size: .9rem; }
+  .set__body .ok { color: #2f7d32; font-weight: 650; }
+  .eprow { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+  .epdot { width: 12px; height: 12px; border-radius: 50%; background: var(--ep-none); flex: none; }
+  .epcode { width: 3.6rem; text-transform: uppercase; font-weight: 800; } .epname { flex: 1; min-width: 0; }
+  .eprow input { padding: .4rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  /* who can open which board: a grid, a row per person */
+  .acc-wrap { overflow-x: auto; margin: .4rem -.2rem 0; }
+  .acc { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  .acc th, .acc td { padding: .5rem .55rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  .acc thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); line-height: 1.2; }
+  .acc thead th.c span { display: inline-block; max-width: 7.5rem; }
+  .acc tbody th { min-width: 9.5rem; }
+  .acc .c { text-align: center; } .acc input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+  .acc tbody th small { display: block; color: var(--ink-3); font-weight: 400; font-size: .78rem; }
+  .acc select { padding: .3rem .4rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+  .acc .acts__in { display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; } .acc .acts .btn { padding: .3rem .7rem; font-size: .8rem; white-space: nowrap; }
+  .acc .acts .linkish { font-size: .8rem; color: var(--ink-3); }
+  .acc__host td, .acc__host th { color: var(--ink-3); }
+  .inv { display: flex; flex-wrap: wrap; gap: .7rem; margin-bottom: .6rem; }
+  .inv label, .inv__more label { display: grid; gap: .25rem; font-size: .8rem; font-weight: 700; color: var(--ink-3); flex: 1 1 160px; }
+  .inv input, .inv select, .inv__more input { padding: .45rem .6rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-weight: 400; color: var(--ink); }
+  .inv__boards { border: 0; padding: 0; margin: 0 0 .7rem; display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+  .inv__boards legend { font-size: .8rem; font-weight: 700; color: var(--ink-3); margin-bottom: .3rem; padding: 0; }
+  .inv__boards label { display: inline-flex; gap: .35rem; align-items: center; }
+  .inv__more { margin-bottom: .8rem; } .inv__more summary { cursor: pointer; color: var(--ink-2); font-size: .88rem; margin-bottom: .4rem; }
+  @media (max-width: 700px) {
+    .set__panel { width: 100vw; grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+    .set__nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: .4rem; scrollbar-width: none; }
+    .set__nav button { white-space: nowrap; min-height: 44px; }
+    .set__nav button[aria-current="true"] { box-shadow: inset 0 -3px 0 var(--accent); }
+    .set__body { padding: .8rem .8rem calc(2rem + env(safe-area-inset-bottom)); }
+    /* the grid becomes a card per person */
+    .acc thead { display: none; }
+    .acc, .acc tbody, .acc tr { display: block; } .acc tr { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .7rem; margin-bottom: .6rem; }
+    .acc th, .acc td { display: inline-flex; align-items: center; gap: .35rem; border: 0; padding: .25rem .4rem .25rem 0; }
+    .acc tbody th { display: block; }
+    .acc td.c::after { content: attr(data-label); }
+    .acc .acts { display: flex; justify-content: flex-start; padding-top: .4rem; }
+    .acc .acts__in { flex-direction: row; align-items: center; gap: 1rem; }
+  }
+  /* what a role may not do is hidden (the server refuses it anyway) */
+  .guest #d-save, .guest [data-owner-only] { display: none !important; }
+  .cannot-comment .addrow:has(#d-nbody), .cannot-comment [data-replyopen], .cannot-suggest [data-decide], .cannot-suggest [data-else], .cannot-suggest .opts, .cannot-edit #new, .cannot-edit #qa-form, .cannot-edit .m-l-add, .cannot-edit [data-requeue], .cannot-edit [data-markdone] { display: none !important; }
+  .people { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .8rem; }
+  .people li { display: grid; gap: .35rem; padding: .7rem; border: 1px solid var(--line); border-radius: 8px; }
+  .people li > .muted { font-size: .85em; }
+  .pp { display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+  .pp input, .field .pp input { width: auto; padding: 0; }
+  .newlink .btn { justify-self: start; }
+  .pp label, .field .pp label { display: inline-flex; gap: .3rem; align-items: center; font-weight: 500; font-size: .92rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0; }
+  .people li > div { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
+  .newlink { display: grid; gap: .4rem; padding: .7rem; margin-bottom: 1rem; border: 1px solid var(--accent, #3b5bdb); border-radius: 8px; }
+  .newlink input { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; }
+  .field select, .field input { width: 100%; padding: .38rem .55rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
+  .sec { margin-top: 1.5rem; }
+  .sec > h3 { display: flex; align-items: center; gap: .6rem; font-size: .8rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .55rem; }
+  .sec > h3 .btn { text-transform: none; letter-spacing: 0; font-size: .85rem; padding: .2rem .7rem; }
+  .md { font-size: 1rem; }
+  .md h1, .md h2, .md h3 { font-size: 1.08rem; margin: 1.1em 0 .35em; }
+  .md p { margin: .55em 0; } .md ul, .md ol { margin: .4em 0; padding-left: 1.3em; } .md li { margin: .2em 0; }
+  .md code { font-family: var(--mono); font-size: .88em; background: var(--sunken); padding: .08em .35em; border-radius: 5px; }
+  .md pre { background: var(--sunken); padding: .7rem .9rem; border-radius: 10px; overflow: auto; } .md pre code { background: none; padding: 0; }
+  .md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+  .md strong { font-weight: 750; }
+  textarea.desc { width: 100%; min-height: 340px; padding: .8rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-family: var(--mono); font-size: .9rem; line-height: 1.5; resize: vertical; }
+  .links { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .links li { display: flex; align-items: center; gap: .5rem; }
+  .links .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; flex: none; background: var(--ink-3); }
+  .dot--done { background: var(--good); } .dot--open { background: var(--bad); }
+  .peek { width: 100%; height: 440px; border: 1px solid var(--line); border-radius: 12px; margin-top: .6rem; background: #fff; }
+  .addrow { display: flex; gap: .5rem; margin-top: .5rem; flex-wrap: wrap; }
+  .addrow input { flex: 1 1 160px; padding: .38rem .6rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
+  .drop { border: 2px dashed var(--line); border-radius: 14px; padding: .9rem; text-align: center; color: var(--ink-2); font-size: .93rem; }
+  .drop.is-over { border-color: var(--accent); background: var(--accent-soft); }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .7rem; margin-bottom: .7rem; }
+  .shot { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); }
+  .shot button.open { display: block; width: 100%; border: 0; padding: 0; background: none; }
+  .shot img { display: block; width: 100%; height: 120px; object-fit: cover; object-position: top; }
+  .shot .file { height: 120px; display: grid; place-items: center; font-family: var(--mono); color: var(--ink-2); }
+  .shot figcaption { display: flex; gap: .4rem; align-items: center; padding: .35rem .5rem; font-size: .8rem; color: var(--ink-2); }
+  .shot figcaption span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .x { border: 0; background: none; color: var(--ink-3); font-size: 1rem; padding: 0 .3rem; }
+  .light { position: fixed; inset: 0; z-index: 60; background: rgba(10,8,20,.94); display: flex; flex-direction: column; color: #fff; }
+  .light__bar { display: flex; align-items: center; gap: .8rem; padding: .6rem 1rem; font-size: .95rem; }
+  .light__bar .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .light__bar button, .light__bar a { border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08); color: #fff; border-radius: 999px; padding: .3rem .9rem; font-weight: 650; text-decoration: none; }
+  .light__stage { flex: 1; overflow: auto; display: grid; place-items: center; padding: 0 1rem 1rem; cursor: zoom-in; }
+  .light__stage img { max-width: 100%; max-height: calc(100vh - 5rem); border-radius: 8px; }
+  .light.is-zoomed .light__stage { place-items: start center; cursor: zoom-out; }
+  .light.is-zoomed .light__stage img { max-width: none; max-height: none; }
+  .md img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in; }
+  .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: .6rem 1.1rem; border-radius: 999px; z-index: 80; font-weight: 650; }
+  .toast.bad { background: var(--bad); color: #fff; }
+  .card.drop-before { box-shadow: 0 -4px 0 0 var(--accent), var(--shadow); } .card.drop-after { box-shadow: 0 4px 0 0 var(--accent), var(--shadow); }
+  .qa { flex: 1 1 280px; max-width: 520px; } .qa input { width: 100%; padding: .45rem .9rem; border-radius: 999px; border: 1px dashed var(--accent); background: var(--surface); }
+  .qa input:focus { border-style: solid; }
+  .groom { display: flex; gap: .5rem; flex-wrap: wrap; } .groom + div { margin-top: .8rem; }
+  .sugg { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; background: var(--bg); } .sugg h4 { margin: 0 0 .3rem; font-size: .95rem; }
+  .sugg ul { margin: .3rem 0; padding-left: 1.2rem; }
+  .draftp { margin: .4rem 0 0; padding: .5rem .8rem; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: .92rem; }
+  .draftp.ok { background: var(--good-soft); color: var(--good); }
+  .links { display: contents; }
+  .cc.is-down { border-style: dashed; color: var(--bad); }
+  .muted { color: var(--ink-3); }
+  .badge { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .6rem .12rem .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
+  .badge svg { width: 1.05em; height: 1.05em; flex: none; }
+  .badge--no-regret { background: var(--good-soft); color: var(--good); }
+  .badge--big-ticket { background: var(--accent-soft); color: var(--accent); }
+  .badge--fork { background: var(--warn-soft); color: var(--warn); }
+  .badge--bug { background: var(--bad-soft); color: var(--bad); }
+  .tier { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .6rem; border-radius: 999px; font-size: .85rem; font-weight: 700; background: var(--sunken); color: var(--ink-2); white-space: nowrap; }
+  .tier--local { background: var(--good-soft); color: var(--good); } .tier--frontier { background: var(--accent-soft); color: var(--accent); }
+  button.timer { border: 0; cursor: pointer; }
+  .timer { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .8rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .88rem; }
+  .decide { border: 2px solid var(--warn); background: var(--warn-soft); border-radius: 16px; padding: 1rem 1.1rem; margin-bottom: 1.4rem; }
+  .decide h3 { margin: 0 0 .2rem; font-size: 1.1rem; color: var(--ink); }
+  .decide .opt { display: flex; gap: .7rem; align-items: flex-start; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: .7rem .85rem; margin-top: .55rem; cursor: pointer; }
+  .decide .opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .decide .opt input { margin-top: .3rem; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); flex: none; }
+  .decide .opt b { display: block; } .decide .opt span { color: var(--ink-2); font-size: .93rem; }
+  .rec { display: inline-block; margin-left: .5rem; padding: .05rem .5rem; border-radius: 999px; background: var(--good-soft); color: var(--good); font-size: .85rem; font-weight: 700; }
+  .decide textarea, .modal textarea { width: 100%; margin-top: .6rem; min-height: 4.2rem; padding: .6rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); resize: vertical; }
+  .decided { border: 2px solid var(--good); background: var(--good-soft); border-radius: 16px; padding: .9rem 1.1rem; margin-bottom: 1.4rem; }
+  .ev { color: var(--ink-3); font-size: .88rem; margin: 0 0 .5rem; padding-left: .8rem; }
+  .modal { position: fixed; z-index: 50; top: 12vh; left: 50%; transform: translateX(-50%); width: min(620px, 94vw); background: var(--surface); border-radius: 18px; padding: 1.3rem 1.4rem; box-shadow: 0 20px 60px rgba(0,0,0,.35); max-height: 82vh; overflow: auto; }
+  .modal h2 { margin: 0 0 .8rem; font-size: 1.25rem; }
+  .modal input[type=text] { width: 100%; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 1.05rem; }
+  .chip--prompt { background: var(--accent-soft); color: var(--accent); }
+  /* a long chip (a decision's answer, an agent's name) is cut with an ellipsis; it never widens the page */
+  .col, .card__meta { min-width: 0; } .chip, .badge, .tier { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .chip, .tier { display: inline-block; }
+  .card--broken { border-left-color: var(--bad); }
+  /* ── A phone (up to 700px). The first screen is cards, not controls: a 48px bar on top, four tabs at the bottom in the order a person uses
+        them (answer what waits on you, see what is going on, read the backlog, write a prompt), and everything else in one menu sheet. ── */
+  .mbar, .mtabs, .m-only, .m-label, .m-scrim, .drawer__bar, .card__rec { display: none; }
+  .fwrap > summary { display: none; }
+  @media (max-width: 700px) {
+    html { -webkit-text-size-adjust: 100%; }
+    body { overflow-x: hidden; }
+    input, select, textarea, textarea.desc, .modal input[type=text], .qa input, .search { font-size: max(16px, 1rem); }  /* under 16px iOS zooms the page on focus */
+    .btn, .more, .field select, .field input, .addrow input, .addrow select, .search, .qa input { min-height: 44px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; }
+    .x { min-width: 44px; min-height: 44px; font-size: 1.4rem; }
+    .addrow select { padding: .38rem .6rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
+
+    /* the bar */
+    .mbar { display: flex; align-items: center; gap: .5rem; position: sticky; top: 0; z-index: 20; height: calc(48px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) .3rem 0 .9rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .mbar b { font-size: 1.1rem; font-weight: 800; letter-spacing: -.01em; }
+    .mbar__ctx { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 0; height: 44px; color: var(--ink-3); font-size: .85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mbar__menu { flex: none; width: 44px; height: 44px; border: 0; background: none; border-radius: 12px; display: grid; place-items: center; color: var(--ink); }
+    .mbar__menu svg { width: 22px; height: 22px; }
+
+    /* the tabs */
+    .mtabs { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+    .mtabs button { position: relative; border: 0; background: none; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink-3); font-size: .7rem; font-weight: 700; }
+    .mtabs svg { width: 22px; height: 22px; }
+    .mtabs button[aria-current="true"] { color: var(--accent); }
+    .mtabs i { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sunken); color: var(--ink-2); font-style: normal; font-size: .68rem; line-height: 18px; text-align: center; }
+    .mtabs i.hot { background: var(--warn); color: #fff; }
+
+    /* the views */
+    .board { display: block; padding: .6rem .7rem calc(76px + env(safe-area-inset-bottom)); }
+    .mlead { margin: .2rem .2rem .7rem; color: var(--ink-3); font-size: .88rem; }
+    .msec { margin-bottom: 1.1rem; }
+    .msec > h2 { display: flex; align-items: baseline; gap: .45rem; margin: 0 .2rem .45rem; font-size: .78rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+    .msec > h2 span { font-weight: 650; letter-spacing: 0; }
+    .msec .empty { padding: .2rem .2rem .4rem; }
+    .mscope { display: flex; margin: 0 0 .7rem; } .mscope button { flex: 1 1 auto; min-height: 44px; padding-inline: .4rem; font-size: .84rem; white-space: nowrap; }
+    .mlink { display: block; width: 100%; min-height: 44px; border: 0; background: none; color: var(--accent); font-weight: 700; font-size: .92rem; text-align: left; padding: 0 .2rem; }
+    .card { padding: .75rem .85rem .7rem; margin-bottom: .5rem; box-shadow: none; } .card:hover { transform: none; }
+    .card__title { font-size: 1rem; margin-bottom: .4rem; overflow-wrap: anywhere; }
+    .card__rec { display: block; margin: -.1rem 0 .45rem; color: var(--ink-2); font-size: .88rem; }
+    .card__rec b { color: var(--good); font-weight: 700; }
+    .card__meta { gap: .3rem; } .card__meta .chip, .card__meta .badge { font-size: .76rem; padding-block: .08rem; }
+    .card__meta :is(.chip--minor, .chip--epic, .chip--vision, .tier) { display: none; }  /* the card opens to all of it */
+    .mtimers { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0 .2rem .5rem; } .mtimers button { border: 0; background: none; padding: 0; min-height: 44px; color: var(--accent); font-weight: 650; font-size: .85rem; }
+
+    /* the menu: the desktop header, shown as a sheet */
+    .top { display: none; }
+    .top.is-open { display: flex; flex-wrap: wrap; align-content: flex-start; gap: .45rem; position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 46; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border: 0; border-radius: 18px 18px 0 0;
+                   padding: .4rem 1rem calc(1rem + env(safe-area-inset-bottom)); box-shadow: 0 -12px 40px rgba(0,0,0,.25); }
+    .m-scrim.is-open { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(20,16,36,.42); }
+    .m-only { display: flex; } .m-head { align-items: center; justify-content: space-between; position: sticky; top: -.4rem; background: var(--surface); z-index: 1; margin: 0 -.4rem; padding-left: .4rem; }
+    .m-head b { font-size: 1.1rem; font-weight: 800; }
+    .m-label { display: block; flex: 1 1 100%; margin: .75rem 0 -.1rem; font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+    .top__row, .filters { display: contents; }
+    .m-head { flex: 1 1 100%; } .flabel, .pick__btn, #clear-filters { display: none !important; }
+    .pick { flex: 1 1 100%; } .pick__pop { display: block; position: static; max-height: none; min-width: 0; max-width: none; box-shadow: none; border: 1px solid var(--line); }
+    .pick__pop .opt-row { min-height: 44px; }
+    .brand, .top__row > .spacer, #prompt, #timers, #scope, .m-l-sprint { display: none; }
+    .is-remote .cc { display: none; }  /* the Command Center instances are not served to the phone */
+    .top__row > .seg, .top__row > .search, .top__row > .qa { flex: 1 1 100%; max-width: none; }
+    .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .seg::-webkit-scrollbar { display: none; }
+    .seg button { flex: 1 0 auto; min-height: 44px; padding-inline: .6rem; white-space: nowrap; font-size: .86rem; }
+    .me { flex: 1 1 100%; order: 16; justify-content: flex-start; }
+    .top__row > a.btn, #new { flex: 1 1 40%; text-decoration: none; border-color: var(--line); background: var(--bg); color: var(--ink); }
+    #new { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .epic { min-height: 44px; min-width: 0; } .epic .bar { flex: none; width: 56px; } .epic .muted { flex: none; } .epic span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #q { order: 1; } .m-l-add { order: 2; } #qa-form { order: 3; } #new { order: 4; flex-basis: 100%; }
+    .m-l-project { order: 5; } #bpick { order: 6; } .m-l-sprint { order: 7; } #scope { order: 8; } .m-l-model { order: 9; } #tiers { order: 10; } .m-l-epics { order: 11; } #epick { order: 12; } .m-l-blinks { order: 13; } #blinks { order: 14; flex: 1 1 100%; } .m-l-me { order: 15; } .m-label.is-empty { display: none; }
+
+
+    /* a card, opened: the whole screen, a bar that stays, one button that answers */
+    .drawer { width: 100vw; display: block; overflow-y: auto; overscroll-behavior: contain; box-shadow: none; }
+    .drawer__bar { display: flex; align-items: center; gap: .5rem; position: sticky; top: 0; z-index: 2; height: calc(48px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) .9rem 0 .2rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+    .drawer__bar button { border: 0; background: none; height: 44px; padding: 0 .7rem; font-weight: 700; color: var(--accent); font-size: 1rem; }
+    .drawer__bar span { flex: 1; min-width: 0; text-align: right; color: var(--ink-3); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer__head { padding: .7rem .9rem .2rem; border-bottom: 0; }
+    .drawer__body { overflow: visible; padding: .4rem .9rem 1.5rem; display: flex; flex-direction: column; }
+    .drawer__body > .sec--groom { order: 5; margin-top: 1.5rem !important; } .drawer__body > .sec--id { order: 6; }  /* reading comes first on a phone; grooming is a desk job */
+    .drawer__body > .sec:first-of-type { margin-top: .4rem; }
+    .drawer__foot { position: sticky; bottom: 0; background: var(--surface); padding: .6rem .9rem max(.6rem, env(safe-area-inset-bottom)); }
+    .who { margin-left: auto; padding: .2rem .6rem; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; opacity: .8; white-space: nowrap; }
+    .drawer__foot .btn { min-width: 5.5rem; min-height: 48px; } .drawer__foot #d-dgo { flex: 1; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .drawer__foot .spacer:has(+ #d-state:empty), #d-state:empty { display: none; }
+    .title-in { font-size: 1.25rem; padding: 0; border: 0; resize: none; overflow: hidden; line-height: 1.3; }
+    .fwrap > summary { display: flex; align-items: center; min-height: 44px; font-weight: 650; font-size: .9rem; color: var(--ink-3); cursor: pointer; }
+    .fields { grid-template-columns: 1fr 1fr; margin-top: .2rem; }
+    .md { font-size: 1.02rem; line-height: 1.55; overflow-wrap: anywhere; } .md pre { max-width: 100%; } .ev { overflow-wrap: anywhere; }
+    .decide { padding: 0; border: 0; background: none; margin-bottom: 1.2rem; }
+    .decide h3 { font-size: .78rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--warn); }
+    .decide > p { display: none; }
+    .decide .opt { padding: .8rem .85rem; min-height: 56px; margin-top: .5rem; } .decide .opt input { width: 1.4rem; height: 1.4rem; margin-top: .15rem; }
+    .decide .opt:has(input:checked) { background: var(--accent-soft); }
+    .decide .opt b { font-size: 1rem; } .rec { margin-left: 0; margin-top: .2rem; }
+    .decide textarea { min-height: 5rem; background: var(--bg); }
+    .groom .btn, .addrow > * { flex: 1 1 100%; }
+    .links li { flex-wrap: wrap; } .links .t { white-space: normal; overflow-wrap: anywhere; min-height: 32px; }
+    .peek { height: 60vh; } .shots { grid-template-columns: 1fr 1fr; }
+    .modal { top: auto !important; bottom: 0; left: 0; transform: none; width: 100vw; max-height: 92dvh !important; overflow: auto; border-radius: 18px 18px 0 0; padding: 1.1rem 1rem max(1rem, env(safe-area-inset-bottom)); }
+    .modal .fields { grid-template-columns: 1fr 1fr; } .modal .btn { flex: 1; min-height: 48px; } .modal input[type=text] { min-height: 48px; }
+    .light__bar { flex-wrap: wrap; gap: .4rem; padding-top: max(.6rem, env(safe-area-inset-top)); } .light__bar .t { flex-basis: 100%; }
+    .light__bar button, .light__bar a { min-height: 44px; display: inline-flex; align-items: center; }
+    .toast { max-width: 92vw; width: max-content; border-radius: 16px; text-align: center; bottom: calc(72px + env(safe-area-inset-bottom)); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* ── Inbox: the person on the loop. What waits on you, most freeing first; who is at work; what the grooming agent sees. ── */
+  .mode button i { font-style: normal; margin-left: .35rem; background: var(--bad); color: #fff; border-radius: 999px; padding: 0 .45rem; font-size: .75rem; font-weight: 800; }
+  .inbox { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 1.4rem; padding: 1.2rem 1.4rem 4rem; align-items: start; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 1000px) { .inbox { grid-template-columns: minmax(0, 1fr); } }
+  .ix-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; padding: 1.2rem 1.4rem; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); margin-bottom: .4rem; border: 1px solid var(--line); }
+  .ix-hero .n { font-size: clamp(2.4rem, 5vw, 3.6rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; color: var(--accent); }
+  .ix-hero .l { font-size: 1.2rem; font-weight: 750; }
+  .ix-hero .s { color: var(--ink-2); flex-basis: 100%; margin: .2rem 0 0; }
+  .ix-hero.is-clear .n { color: var(--good); }
+  .ix-group h2 { font-size: .95rem; font-weight: 800; color: var(--ink-2); margin: 1.3rem .2rem .6rem; display: flex; gap: .5rem; align-items: baseline; }
+  .ix-group h2 span { color: var(--ink-3); font-weight: 650; font-size: .85rem; }
+  .ix { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem 1rem; padding: 1rem 1.1rem; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); margin-bottom: .7rem; }
+  .ix[aria-selected="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .ix .k { grid-row: span 3; align-self: start; font-size: .78rem; font-weight: 800; padding: .28rem .6rem; border-radius: 999px; background: var(--sunken); color: var(--ink-2); min-width: 5.6rem; text-align: center; }
+  .ix .k--decide { background: var(--accent); color: var(--accent-ink); }
+  .ix .k--merge { background: var(--good-soft); color: var(--good); }
+  .ix .k--question, .ix .k--returned { background: var(--warn-soft); color: var(--warn); }
+  .ix .k--stalled { background: var(--bad-soft); color: var(--bad); }
+  .ix .t { all: unset; cursor: pointer; font-weight: 750; font-size: 1.06rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .ix .t:hover { text-decoration: underline; } .ix .t:focus-visible { outline: 3px solid var(--accent); border-radius: 4px; }
+  .ix .m { display: flex; flex-wrap: wrap; gap: .25rem .9rem; color: var(--ink-3); font-size: .86rem; }
+  .ix .m b { color: var(--accent); }
+  .ix .w { color: var(--ink-2); font-size: .93rem; margin: .1rem 0 0; overflow-wrap: anywhere; }
+  .ix .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .55rem; }
+  .ix .acts .btn { min-height: 42px; text-align: left; }
+  .ix .acts .is-rec { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .ix .acts .is-arm { background: var(--good); color: #fff; border-color: var(--good); }
+  .side { display: grid; gap: 1rem; position: sticky; top: 1rem; }
+  @media (max-width: 1000px) { .side { position: static; } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 1rem 1.1rem; }
+  .panel h3 { margin: 0 0 .65rem; font-size: 1rem; font-weight: 800; display: flex; gap: .5rem; align-items: baseline; }
+  .panel h3 span { color: var(--ink-3); font-weight: 650; font-size: .85rem; }
+  .panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+  .panel li { font-size: .92rem; line-height: 1.35; }
+  .panel li button.t { all: unset; cursor: pointer; font-weight: 650; overflow-wrap: anywhere; }
+  .panel li button.t:hover { text-decoration: underline; }
+  .panel .r { color: var(--ink-3); font-size: .83rem; display: block; margin-top: .1rem; }
+  .panel p { margin: .3rem 0 .6rem; color: var(--ink-2); font-size: .92rem; }
+  .panel .acts { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .pulse { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--good); margin-right: .4rem; vertical-align: middle; }
+  @media (prefers-reduced-motion: no-preference) { .pulse { animation: pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .3; } } }
+  .nights { display: flex; gap: 3px; margin: 0 0 .7rem; } .nd { display: block; width: 13px; height: 20px; border-radius: 3px; background: var(--sunken); } .nd--green { background: var(--good); } .nd--red, .nd--blocked { background: var(--bad); } .nd--flaky { background: var(--warn); }
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 30px; margin: 0 0 .7rem; } .spark i { flex: 1; background: var(--accent); border-radius: 2px; opacity: .8; }
+  #board .card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pulse.is-off { background: var(--bad); animation: none; }
+  .keys { color: var(--ink-3); font-size: .82rem; margin: 1rem .2rem; }
+  .keys kbd { font-family: var(--mono); background: var(--sunken); border-radius: 5px; padding: 0 .35rem; }
+  .lens { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .7rem; }
+  .lens button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-size: .88rem; font-weight: 650; min-height: 38px; }
+  .lens button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .op { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: .5rem .85rem; margin-bottom: .7rem; background: var(--accent-soft); }
+  .op .muted { margin: 0; font-size: .85rem; }
+  .shelfbar { background: var(--warn-soft); border-radius: 12px; padding: .7rem .9rem; margin-bottom: 1rem; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+  .ix-line { font-size: 1.15rem; margin: .2rem .2rem 1rem; color: var(--ink-2); } .ix-line b { color: var(--ink); } .ix-line.is-clear { color: var(--good); }
+  .ix--decide { grid-template-columns: minmax(0, 1fr); }
+  .ix--decide .t { font-size: 1.12rem; }
+  .opts { border: 0; margin: .6rem 0 0; padding: 0; display: grid; gap: .45rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem; align-items: start; padding: .65rem .85rem; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; background: var(--surface); }
+  .opt:hover { border-color: var(--ink-3); }
+  .opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+  .opt input { margin: .25rem 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .opt b { font-weight: 700; } .opt em { font-style: normal; font-size: .78rem; font-weight: 800; color: var(--good); background: var(--good-soft); border-radius: 999px; padding: .05rem .5rem; margin-left: .3rem; white-space: nowrap; }
+  .opt small { display: block; color: var(--ink-2); font-size: .9rem; margin-top: .15rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .more-opts { margin: .2rem 0 0; color: var(--ink-3); font-size: .85rem; }
+  .ix .else textarea, .ix .reply textarea { width: 100%; margin-top: .6rem; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; background: var(--surface); font-size: 1rem; }
+  .ix .reply { grid-column: 1 / -1; } .ix .reply .btn { margin-top: .5rem; }
+  .ix--decide .acts { grid-column: 1; }
+  .ix .w { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ix-more > summary { list-style: none; cursor: pointer; display: flex; gap: .8rem; align-items: baseline; flex-wrap: wrap; }
+  .ix-more > summary::-webkit-details-marker { display: none; }
+  .ix-more > summary h2 { margin: 1.3rem .2rem .6rem; } .ix-more > summary h2::after { content: ' ▸'; color: var(--ink-3); } .ix-more[open] > summary h2::after { content: ' ▾'; }
+  .ix-more > summary small { color: var(--ink-3); }
+  .linkish { all: unset; cursor: pointer; text-decoration: underline; color: var(--ink-2); }
+  .chip--lens { background: var(--accent-soft); color: var(--ink); }
+  .chip--shelf { background: var(--warn-soft); color: var(--warn); }
+  .chip--pr { background: var(--sunken); } .chip--pr-green, .chip--pr-merged { background: var(--good-soft); color: var(--good); } .chip--pr-red, .chip--pr-conflict { background: var(--bad-soft); color: var(--bad); } .chip--pr-review { background: var(--warn-soft); color: var(--warn); }
+  .ix .k--red { background: var(--bad-soft); color: var(--bad); }
+  .prs { list-style: none; margin: 0 0 .6rem; padding: 0; display: grid; gap: .45rem; } .prs li { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+  /* In the inbox the sprint, model and epic filters do nothing: hide them (project and search still narrow the inbox). */
+
+  @media (max-width: 700px) { .inbox { padding: .8rem .8rem 6rem; gap: .8rem; } .ix { padding: .9rem; gap: .2rem .7rem; } .ix .k { min-width: 0; grid-row: auto; grid-column: 1 / -1; justify-self: start; } .ix .acts, .ix .t, .ix .m, .ix .w { grid-column: 1 / -1; } .ix .acts .btn { flex: 1 1 100%; } .keys { display: none; } }
+</style>
+</head>
+<body>
+<div class="mbar" id="mbar"><b>Total Recall</b><button type="button" class="mbar__ctx" id="m-ctx" aria-label="Filters in use: open the menu"></button><button type="button" class="mbar__menu" id="filters" aria-expanded="false" aria-controls="top" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+<div class="m-scrim" id="m-scrim"></div>
+<header class="top" id="top">
+  <div class="m-only m-head"><b>Menu</b><button type="button" class="x" id="m-close" aria-label="Close the menu">×</button></div>
+  <div class="top__row">
+    <span class="brand">Total Recall<small>the person on the loop</small></span>
+    <div class="seg mode" role="group" aria-label="View" id="mode"></div>
+    <span class="m-label m-l-project">Board</span>
+    <div class="pick pick--board" id="bpick">
+      <button type="button" class="pick__btn" id="bsw" aria-haspopup="true" aria-expanded="false" aria-controls="boards" title="Switch board ( p )"><small>Board</small><b id="bsw-name">All boards</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <div class="pick__pop" id="boards" role="group" aria-label="Boards"></div>
+    </div>
+    <input class="search" id="q" type="search" placeholder="Search cards ( / )" aria-label="Search cards">
+    <span class="m-label m-l-add">Add a card</span>
+    <form id="qa-form" class="qa"><input id="qa" type="text" placeholder="Add a card: describe it in a sentence, press Enter" aria-label="Describe a new card in one sentence" autocomplete="off"></form>
+    <span class="spacer"></span>
+    <span id="timers"></span>
+    <button class="btn" id="prompt" title="Ask the Claude on this computer to do something. It runs under the loop's limits; the answer comes back on a card." hidden>Prompt</button>
+    <button class="btn btn--primary" id="new">New card</button>
+    <span class="m-label m-l-me">You and settings</span>
+    <button type="button" class="me" id="me" aria-haspopup="dialog" title="Settings: you, team and access, the loop, backups, links"><span class="me__av" aria-hidden="true"></span><span class="me__txt"><b class="me__name"></b><small class="me__role"></small></span><svg class="me__cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <span class="m-label m-l-blinks">This board's links</span>
+  <nav class="blinks" id="blinks" aria-label="This board's links" hidden></nav>
+  <div class="filters" id="filters-row" aria-label="Filter the board">
+    <span class="m-label m-l-sprint">Sprint</span><span class="flabel">Sprint</span>
+    <div class="seg" role="group" aria-label="Which cards" id="scope"></div>
+    <span class="m-label m-l-model">Recommended model</span><span class="flabel">Model</span>
+    <div class="seg" role="group" aria-label="Recommended model" id="tiers"></div>
+    <span class="m-label m-l-epics">Epics</span>
+    <div class="pick pick--epic" id="epick">
+      <button type="button" class="pick__btn" id="epbtn" aria-haspopup="true" aria-expanded="false" aria-controls="epics"><small>Epic</small><b id="ep-name">All epics</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <div class="pick__pop epics" id="epics" role="group" aria-label="Epics"></div>
+    </div>
+    <button type="button" class="linkish" id="clear-filters" hidden>Clear filters</button>
+  </div>
+</header>
+<main class="board" id="board" aria-live="polite"></main>
+<nav class="mtabs" id="mtabs" aria-label="Views"></nav>
+<div id="overlay"></div>
+<div class="set" id="settings" hidden>
+  <div class="set__scrim" data-sx></div>
+  <aside class="set__panel" role="dialog" aria-modal="true" aria-labelledby="set-title">
+    <header class="set__head"><h2 id="set-title">Settings</h2><button type="button" class="x" data-sx aria-label="Close settings">×</button></header>
+    <nav class="set__nav" id="set-nav" aria-label="Settings sections"></nav>
+    <div class="set__body" id="set-body" tabindex="-1"></div>
+  </aside>
+</div>
+
+<script>
+'use strict';
+let EPICS = {};
+// Each board's links (Settings › Board links, GET /settings): its architecture, target UI/UX, docs, README, repository, environments.
+let BLINKS = {};
+let LINK_KINDS = { architecture: 'Architecture', target: 'Target UI/UX', docs: 'Docs', readme: 'README', environment: 'Environment', repo: 'Repository', board: 'Backlog view', other: 'Link' };
+const LINK_ICON = { architecture: '◇', target: '▣', docs: '¶', readme: '≡', environment: '●', repo: '⌥', board: '☰', other: '↗' };
+const linkChip = (x) => `<a class="blink blink--${esc(x.kind)}" href="${esc(away(x.url))}" target="_blank" rel="noopener" title="${esc((LINK_KINDS[x.kind] || 'Link') + (x.note ? ' · ' + x.note : '') + ' · ' + x.url)}"><i aria-hidden="true">${LINK_ICON[x.kind] || '↗'}</i><small>${esc(LINK_KINDS[x.kind] || 'Link')}</small>${esc(x.label)}</a>`;
+function boardLinks() {
+  const box = $('blinks'); const links = S.project !== 'all' ? (BLINKS[S.project] || []) : [];
+  const label = document.querySelector('.m-l-blinks');
+  if (!links.length) {
+    box.hidden = !(S.project !== 'all' && can('people'));
+    box.innerHTML = box.hidden ? '' : `<span class="muted">No links for ${esc(S.project)} yet.</span><button type="button" class="linkish" data-settings="blinks">Add its architecture, target UI and environments…</button>`;
+  } else {
+    box.hidden = false;
+    box.innerHTML = `<b>${esc(S.project)}</b>${links.map(linkChip).join('')}${can('people') ? '<button type="button" class="linkish" data-settings="blinks" title="Edit this board\'s links">Edit</button>' : ''}`;
+  }
+  if (label) label.classList.toggle('is-empty', box.hidden);
+}   // the board's epics, {code: name}: Settings › Epics (GET /settings)
+const epVar = (k) => { const i = Object.keys(EPICS).indexOf(k); return i < 0 ? 'var(--ep-none)' : `var(--ep-${i % 10})`; };
+// Optional stages of a product's journey, set per browser (localStorage tr-stages, a JSON list): none by default.
+const jsonSetting = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
+const STAGES = jsonSetting('tr-stages', []);
+// What kind of story a card is, at a glance. Icons are drawn here so the board needs nothing from the network.
+const ICON = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const BADGES = {
+  'no-regret': ['No regrets', 'Worth doing whatever else we decide', ICON('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')],
+  'big-ticket': ['Big ticket', 'Large, and it moves the product', ICON('<path d="M3 9a3 3 0 0 0 0 6v3h18v-3a3 3 0 0 1 0-6V6H3z"/><path d="M14 6v12" stroke-dasharray="2 3"/>')],
+  fork: ['Fork in the road', 'A choice that sends the work one way or another', ICON('<circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V7M12 13v4"/>')],
+  bug: ['Bug', 'Something that is wrong today', ICON('<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M9 4l1.5 3M15 4l-1.5 3M4 10h4M16 10h4M4 16h4M16 16h4M12 11v8"/>')],
+};
+const badgeHtml = (k) => (BADGES[k] ? `<span class="badge badge--${k}" title="${esc(BADGES[k][1])}">${BADGES[k][2]}${esc(BADGES[k][0])}</span>` : '');
+const TIERS = { local: ['Local model', 'Short and mechanical: a small model running on this machine can do it'], capable: ['Capable model', 'A clear specification that takes some reasoning: a good hosted or large local model'], frontier: ['Frontier model', 'Design, security or judgement: the strongest model, with a person watching'] };
+const tierHtml = (t) => { const k = meta(t).model_tier; return k && TIERS[k] ? `<span class="tier tier--${k}" title="${esc(TIERS[k][1] + (meta(t).model_why ? ' · ' + meta(t).model_why : ''))}">${esc(TIERS[k][0])}</span>` : ''; };
+const SPRINTS = [['S1', 'This sprint'], ['S2', 'Next sprint'], ['later', 'Later']];
+const sprintOf = (t) => (meta(t).sprint === 'S1' || meta(t).sprint === 'S2' ? meta(t).sprint : 'later');
+// Where a stage lives in the vision. A card with no vision link of its own gets the one for its stage, so every card can be read against the experience it serves.
+const REMOTE = /\.ts\.net$/.test(location.hostname);
+const VISION_BASE = (localStorage.getItem('tr-vision-base') || '').replace(/\/$/, '');   // where your vision or design pages live, if anywhere
+// Away from the desk (the page was opened at the private network's address) a link to this machine's localhost cannot be reached:
+// each local port has a served port on the same host (tailscale serve). Override one with localStorage tr-port-<local port>.
+const SERVED = Object.assign({ 7331: 8443 }, jsonSetting('tr-served', {}));   // the board's own port; add yours as {"5300": 8444}
+const servedPort = (local) => localStorage.getItem('tr-port-' + local) || SERVED[local];
+const away = (u) => String(u).replace(/\bhttps?:\/\/(?:localhost|127\.0\.0\.1):(\d+)(?=[\/?#]|$|[^\d])/g, (m, port) => (REMOTE && servedPort(port) ? `https://${location.hostname}:${servedPort(port)}` : m));
+const vurl = (u) => away(String(u));
+document.documentElement.classList.toggle('is-remote', REMOTE);
+const STAGE_VISION = jsonSetting('tr-stage-vision', {});   // {stage: [label, path under VISION_BASE]}: a card with no link of its own gets its stage's
+const COLS = [
+  { key: 'decide', title: 'Waiting on you', hint: 'Decisions only a person takes. Agents never pick these up.' },
+  { key: 'todo', title: 'To do', hint: '' },
+  { key: 'in-progress', title: 'In progress', hint: '' },
+  { key: 'done', title: 'Done', hint: '' },
+];
+// A link may name its board (/board?project=tower-products): it opens on that board and remembers it.
+const URL_BOARD = (/^[A-Za-z0-9._-]{1,80}$/.exec(new URLSearchParams(location.search).get('project') || '') || [])[0] || '';
+if (URL_BOARD) localStorage.setItem('tr-project', URL_BOARD);
+const S = { mode: localStorage.getItem('tr-mode') || 'inbox', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', epic: '', q: '', open: null, doneAll: false, editing: false };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const meta = (t) => t.metadata || {};
+const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
+// A card is written by many hands (people, agents, scripts). Whatever arrives, the board reads these fields as lists, so one odd card cannot stop the board.
+const asList = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
+function norm(t) {
+  const m = t.metadata && typeof t.metadata === 'object' && !Array.isArray(t.metadata) ? t.metadata : {};
+  if (m.blocked_by != null) m.blocked_by = asList(m.blocked_by).flatMap((b) => String(b).split(/[\s,]+/)).filter(Boolean);
+  if (m.vision != null) m.vision = asList(m.vision).map((v) => (typeof v === 'string' ? { label: v.replace(/^https?:\/\/[^/]+\//, ''), url: v } : v)).filter((v) => v && typeof v === 'object' && typeof v.url === 'string');
+  if (m.options != null) m.options = asList(m.options).filter((o) => o && typeof o === 'object' && o.key != null);
+  if (m.decision != null && typeof m.decision !== 'object') m.decision = { label: String(m.decision), text: '' };
+  t.metadata = m; t.title = String(t.title ?? ''); return t;
+}
+const isDecide = (t) => meta(t).kind === 'decide' || /^DECIDE/.test(t.title);  // capitals only: "Decide, step 1: ..." is work (card 397cab61)
+const byId = () => new Map(S.tasks.map((t) => [t.id, t]));
+const openBlockers = (t, m = byId()) => (meta(t).blocked_by || []).map((id) => m.get(id)).filter((b) => b && b.status !== 'done' && b.status !== 'rejected');
+
+function toast(msg, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg; d.setAttribute('role', 'status'); document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+/* A person's own model (Settings › AI model): {provider, model, key}. Kept in this browser only, and sent only with the requests
+   that ask a model (drafting, grooming, the test). "host" or nothing means the board's own model. */
+const AI_PATHS = /^\/(tasks\/draft|tasks\/[^/]+\/groom|ai\/test)$/;
+const aiChoice = () => { try { return JSON.parse(localStorage.getItem('tr-ai') || sessionStorage.getItem('tr-ai') || 'null'); } catch { return null; } };
+function aiHeaders(path) {
+  const c = aiChoice(); if (!AI_PATHS.test(path) || !c || !c.provider || c.provider === 'host') return {};
+  return { 'X-TR-AI-Provider': c.provider, 'X-TR-AI-Model': c.model || '', 'X-TR-AI-Key': c.key || '' };
+}
+async function api(method, path, body, raw) {
+  let r;
+  try { r = await fetch(path, { method, headers: { ...aiHeaders(path), ...(raw ? {} : { 'Content-Type': 'application/json', 'X-Editor': 'board' }), ...(localStorage.getItem('tr-name') ? { 'X-Board-Name': localStorage.getItem('tr-name') } : {}) }, body: raw ? body : body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error('the board\'s server did not answer'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || `${r.status}`);
+  return j;
+}
+
+/* ── Markdown, small and safe: everything is escaped first, links are http(s) only ── */
+function md(src) {
+  const inline = (s) => esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+    .replace(/!\[([^\]]*)\]\((\/attachments\/[a-f0-9]+)\)/g, '<img src="$2" alt="$1" data-light="$2" loading="lazy">')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, text, url) => `<a href="${away(url)}" target="_blank" rel="noreferrer noopener">${text}</a>`)
+    // A bare address is a link too (most cards cite one), and away from the desk it points at the served port.
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:])/g, (m, lead, url) => `${lead}<a href="${away(url)}" target="_blank" rel="noreferrer noopener">${url}</a>`);
+  const out = []; let list = null, code = null, para = [];
+  const flush = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } if (list) { out.push(`</${list}>`); list = null; } };
+  for (const line of String(src || '').split('\n')) {
+    if (code !== null) { if (/^```/.test(line)) { out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); code = null; } else code.push(line); continue; }
+    if (/^```/.test(line)) { flush(); code = []; continue; }
+    let m;
+    if ((m = /^(#{1,4})\s+(.*)$/.exec(line))) { flush(); out.push(`<h3>${inline(m[2])}</h3>`); }
+    else if (/^\s*(---+|\*\*\*+)\s*$/.test(line)) { flush(); out.push('<hr>'); }
+    else if ((m = /^\s*([-*]|\d+\.)\s+(.*)$/.exec(line))) { const kind = /\d/.test(m[1]) ? 'ol' : 'ul'; if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } if (list !== kind) { if (list) out.push(`</${list}>`); out.push(`<${kind}>`); list = kind; } out.push('<li>' + inline(m[2]) + '</li>'); }
+    else if (!line.trim()) flush();
+    else { if (list) { out.push(`</${list}>`); list = null; } para.push(line); }
+  }
+  if (code !== null) out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+  flush();
+  return out.join('');
+}
+
+/* ── Header controls ── */
+function seg(el, options, current, onPick) {
+  el.innerHTML = options.map(([v, label]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === current}">${esc(label)}</button>`).join('');
+  el.onclick = (e) => { const b = e.target.closest('button'); if (b) onPick(b.dataset.v); };
+}
+function controls() {
+  const shelved = S.tasks.filter((t) => meta(t).shelf === 'later' && t.status !== 'done' && t.status !== 'rejected').length;
+  modeSeg();
+  seg($('scope'), [...SPRINTS, ['all', 'Everything'], ...(shelved || S.scope === 'shelf' ? [['shelf', `Later shelf (${shelved})`]] : [])], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
+  // Only the projects that have cards in the scope being looked at; the project in use always stays in the list.
+  const inScope = (t) => S.scope === 'all' || sprintOf(t) === S.scope;
+  const projects = [...new Set(S.tasks.filter((t) => inScope(t) || meta(t).project === S.project).map((t) => meta(t).project).filter(Boolean))].sort();
+  boardLinks();
+  boardPicker([...new Set([...projects, ...S.tasks.map((t) => meta(t).project).filter(Boolean)])].sort());
+  seg($('tiers'), [['', 'Any model'], ...Object.entries(TIERS).map(([k, v]) => [k, v[0].replace(' model', '')])], S.tier, (v) => { S.tier = v; render(); });
+}
+
+/* The board switcher: every board this person sees, with its open cards and what waits on you there. */
+function boardPicker(boards) {
+  const open = (p) => S.tasks.filter((t) => t.status !== 'done' && t.status !== 'rejected' && (p === 'all' || meta(t).project === p)).length;
+  const waits = (p) => (S.inbox ? S.inbox.items.filter((i) => p === 'all' || i.project === p).length : 0);
+  if (S.project !== 'all' && !boards.includes(S.project)) boards = [S.project, ...boards];
+  $('bsw-name').textContent = S.project === 'all' ? 'All boards' : S.project;
+  const row = (p, label) => `<button type="button" class="opt-row" role="menuitemradio" data-board="${esc(p)}" aria-checked="${S.project === p}"><span class="grow">${esc(label)}</span>${waits(p) ? `<span class="hot" title="waiting on you">${waits(p)}</span>` : ''}<span class="num">${open(p)} open</span></button>`;
+  $('boards').innerHTML = row('all', 'All boards') + boards.map((p) => row(p, p)).join('')
+    + (can('people') ? '<div class="pop-foot"><button type="button" class="linkish" data-settings="team">Who can open which board…</button></div>' : '');
+}
+/* The epic filter: each epic of the board's settings that has cards here, with its progress. */
+function epicPicker() {
+  const scoped = S.tasks.filter((t) => t.status !== 'rejected' && (S.project === 'all' || meta(t).project === S.project) && (S.scope === 'all' || sprintOf(t) === S.scope));
+  const rows = Object.entries(EPICS).map(([k, name]) => {
+    const mine = scoped.filter((t) => meta(t).epic === k); if (!mine.length) return '';
+    const done = mine.filter((t) => t.status === 'done').length;
+    return `<button type="button" class="epic" data-epic="${esc(k)}" aria-pressed="${S.epic === k}" style="--c: ${epVar(k)}"><b>${esc(k)}</b><span>${esc(name)}</span><span class="bar"><i style="width:${Math.round((100 * done) / mine.length)}%"></i></span><span class="muted">${done} of ${mine.length}</span></button>`;
+  }).join('');
+  $('epics').innerHTML = `<button type="button" class="opt-row" data-epic="" aria-checked="${!S.epic}"><span class="grow">All epics</span></button>${rows}`
+    + (can('people') ? '<div class="pop-foot"><button type="button" class="linkish" data-settings="epics">Edit the epics…</button></div>' : '');
+  $('ep-name').textContent = S.epic ? `${S.epic} · ${EPICS[S.epic] || ''}` : 'All epics';
+  $('epick').hidden = !rows && !S.epic;
+  document.querySelector('.m-l-epics').classList.toggle('is-empty', $('epick').hidden);
+  $('clear-filters').hidden = !(S.epic || S.tier || S.q.trim());
+}
+function closePicks(except) { document.querySelectorAll('.pick.is-open').forEach((p) => { if (p !== except) { p.classList.remove('is-open'); p.querySelector('.pick__btn').setAttribute('aria-expanded', 'false'); } }); }
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.pick__btn');
+  if (btn) { const p = btn.closest('.pick'); const on = !p.classList.contains('is-open'); closePicks(p); p.classList.toggle('is-open', on); btn.setAttribute('aria-expanded', String(on)); if (on) p.querySelector('.pick__pop [aria-checked="true"], .pick__pop button')?.focus(); return; }
+  const b = e.target.closest('[data-board]');
+  if (b) { S.project = b.dataset.board; localStorage.setItem('tr-project', S.project); closePicks(); menu(false); render(); return; }
+  const st = e.target.closest('[data-settings]'); if (st) { closePicks(); return openSettings(st.dataset.settings); }
+  if (e.target.closest('#clear-filters')) { S.epic = ''; S.tier = ''; S.q = ''; $('q').value = ''; return render(); }
+  if (!e.target.closest('.pick__pop')) closePicks();
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.pick.is-open')) { closePicks(); e.stopPropagation(); } }, true);
+
+/* ── What is shown ── */
+function visible() {
+  const q = S.q.trim().toLowerCase();
+  return S.tasks.filter((t) => {
+    const m = meta(t);
+    if (t.status === 'rejected') return false;
+    if (m.kind === 'prompt' && !q && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400)) return true;  // your prompts and their answers, for a day
+    if (S.project !== 'all' && m.project !== S.project) return false;
+    if (S.scope === 'shelf') { if (m.shelf !== 'later') return false; } else if (m.shelf === 'later' && !(isDecide(t) && !m.decision)) return false;
+    if (S.scope !== 'all' && S.scope !== 'shelf' && sprintOf(t) !== S.scope) return false;
+    if (S.epic && m.epic !== S.epic) return false;
+    if (S.tier && (m.model_tier || 'frontier') !== S.tier) return false;
+    if (q && !(t.title + ' ' + (t.description || '') + ' ' + (m.project || '')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+const colOf = (t) => (t.status === 'done' ? 'done' : t.status === 'in-progress' ? 'in-progress' : isDecide(t) ? 'decide' : 'todo');
+
+// On a phone a waiting decision says what is recommended before you open it.
+function recLine(t) { const mt = meta(t); const o = isDecide(t) && t.status !== 'done' && !mt.decision ? (mt.options || []).find((x) => x.key === mt.recommended) : null; return o ? `<span class="card__rec"><b>Recommended:</b> ${esc(o.label)}</span>` : ''; }
+function cardHtml(t, m) {
+  const mt = meta(t); const blockers = t.status === 'done' ? [] : openBlockers(t, m);
+  const chips = [
+    badgeHtml(mt.badge),
+    t.status !== 'done' && !isDecide(t) && mt.kind !== 'map' && mt.kind !== 'prompt' ? tierHtml(t) : '',
+    mt.epic ? `<span class="chip chip--epic" title="${esc(EPICS[mt.epic] || '')}">Epic ${esc(mt.epic)}</span>` : '',
+    S.project === 'all' && mt.project ? `<span class="chip">${esc(mt.project)}</span>` : '',
+    mt.stage ? `<span class="chip chip--minor">${esc(mt.stage)}</span>` : '', mt.size ? `<span class="chip chip--minor">${esc(mt.size)}</span>` : '',
+    mt.kind === 'prompt' ? `<span class="chip chip--prompt" title="A prompt sent to the Claude on this computer; the answer is on its timeline">Prompt${mt.prompt_state ? ' · ' + esc(mt.prompt_state) : ''}</span>` : '',
+    mt.idea && t.status === 'todo' ? '<span class="chip chip--att" title="An idea Claude added while working, to review: move it into a sprint or reject it">Idea to review</span>' : '',
+    isDecide(t) && t.status !== 'done' ? `<span class="chip chip--decide">${(mt.options || []).length ? `${mt.options.length} options` : 'Decision'}</span>` : '',
+    mt.decision ? `<span class="chip" title="${esc(mt.decision.text || '')}">Decided: ${esc(mt.decision.label)}</span>` : '',
+    blockers.length ? `<span class="chip chip--blocked" title="${esc(blockers.map((b) => b.title).join('\n'))}">Blocked by ${blockers.length}</span>` : '',
+    t.attachments ? `<span class="chip chip--att chip--minor">${t.attachments} attached</span>` : '',
+    t.comments ? `<span class="chip chip--minor">${t.comments} on the timeline</span>` : '',
+    mt.claimed_by && t.status === 'in-progress' ? `<span class="chip chip--att" title="Lease until ${esc(new Date((mt.lease_expires || 0) * 1000).toLocaleTimeString())}">Held by ${esc(mt.claimed_by)}</span>` : '',
+    mt.released && t.status === 'todo' ? `<span class="chip chip--decide" title="${esc(mt.released.reason || '')}">Given back by ${esc(mt.released.by || 'an agent')}</span>` : '',
+    (mt.vision || []).length ? '<span class="chip chip--vision">Vision</span>' : '',
+    asList(mt.lenses).length ? `<span class="chip chip--lens" title="Second opinions asked for">Lens: ${esc(asList(mt.lenses).map((k) => LENS_NAME[k] || k).join(', '))}</span>` : '',
+    ...asList(mt.prs).filter((p) => p && p.number).slice(0, 2).map(prChip),
+    S.ladder && S.ladder.levels && S.ladder.levels[t.id] != null && t.status !== 'done' ? `<span class="chip chip--minor" title="${esc((S.ladder.rules || {})[S.ladder.levels[t.id]] || '')}">Trust L${S.ladder.levels[t.id]}</span>` : '',
+    mt.shelf === 'later' ? '<span class="chip chip--shelf" title="Untouched for a month: out of the board and the inbox until it is brought back">On the shelf</span>' : '',
+    `<span class="chip chip--prio" title="Priority: lower is sooner">#${esc(t.priority)}</span>`,
+  ].join('');
+  return `<button type="button" class="card${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}">
+    <p class="card__title">${esc(t.title)}</p>${recLine(t)}<div class="card__meta">${chips}</div></button>`;
+}
+
+const safeCard = (t, m) => { try { return cardHtml(t, m); } catch (e) { return `<button type="button" class="card card--broken" data-id="${esc(t.id)}"><p class="card__title">${esc(t.title)}</p><div class="card__meta"><span class="chip chip--blocked">This card could not be drawn: ${esc(e.message)}</span></div></button>`; } };
+const MI = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const VIEWS = [['you', 'Inbox', MI('<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>')], ['now', 'Now', MI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')],
+  ['backlog', 'Backlog', MI('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>')], ['prompt', 'Prompt', MI('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>')]];
+const SETTINGS_TAB = ['settings', 'Settings', MI('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>')];
+/* The phone: three lists and a prompt, in the order a person away from the desk uses them.
+   For you = every decision that waits, whatever sprint or project is being looked at (a filter must not hide a question).
+   Now = what is being worked, your prompts, the next few workable cards, what closed lately. Backlog = the to-do list of the sprint chosen, then done. */
+function renderPhone(rows, m) {
+  const live = S.tasks.filter((t) => t.status !== 'rejected'); const q = S.q.trim().toLowerCase();
+  const hit = (t) => !q || (t.title + ' ' + (t.description || '') + ' ' + (meta(t).project || '')).toLowerCase().includes(q);
+  const prio = (a, b) => (a.priority ?? 999) - (b.priority ?? 999); const late = (a, b) => b.updated_at - a.updated_at;
+  const you = live.filter((t) => colOf(t) === 'decide' && hit(t)).sort(prio);
+  const mine = (t) => S.project === 'all' || meta(t).project === S.project; const current = (t) => sprintOf(t) !== 'later';
+  const held = (t) => meta(t).claimed_by && (meta(t).lease_expires || 0) * 1000 > Date.now();
+  const doing = live.filter((t) => t.status === 'in-progress' && mine(t) && meta(t).kind !== 'map' && (current(t) || held(t) || meta(t).kind === 'prompt') && hit(t)).sort(late);
+  const prompts = live.filter((t) => meta(t).kind === 'prompt' && t.status !== 'in-progress' && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400) && hit(t)).sort(late);
+  const todo = rows.filter((t) => colOf(t) === 'todo' && meta(t).kind !== 'prompt').sort(prio);
+  const next = live.filter((t) => colOf(t) === 'todo' && current(t) && mine(t) && !meta(t).kind && !openBlockers(t, m).length && hit(t)).sort((a, b) => sprintOf(a).localeCompare(sprintOf(b)) || prio(a, b)).slice(0, 5);
+  const lately = live.filter((t) => t.status === 'done' && mine(t) && meta(t).kind !== 'prompt' && hit(t)).sort(late).slice(0, 5);
+  const done = rows.filter((t) => t.status === 'done' && meta(t).kind !== 'prompt').sort(late);
+  if (!S.view) S.view = (S.inbox ? inboxItems().length : you.length) ? 'you' : 'now';
+  const cards = (list, none) => list.map((t) => safeCard(t, m)).join('') || `<p class="empty">${none}</p>`;
+  const sec = (title, list, none, extra = '') => `<section class="msec"><h2>${esc(title)} <span>${list.length}</span></h2>${cards(list, none)}${extra}</section>`;
+  let html;
+  if (S.view === 'you' && S.inbox) { $('board').className = 'board'; html = `<div class="inbox">${inboxHtml()}</div>`; }
+  else if (S.view === 'you') html = you.length ? `<p class="mlead">${you.length === 1 ? 'One decision waits' : you.length + ' decisions wait'} on you, soonest first. Agents never take these.</p>${cards(you, '')}` : '<p class="empty">Nothing is waiting on you.</p>';
+  else if (S.view === 'now') html = (S.timers.length ? `<p class="mtimers">${S.timers.map((t) => `<button type="button" data-report="${esc(t.name)}">${esc(t.name)} · ${Math.ceil(t.remaining_minutes)} min left</button>`).join('')}</p>` : '')
+    + sec('In progress', doing, 'Nothing is being worked right now.') + (prompts.length ? sec('Your prompts', prompts, '') : '')
+    + sec('Next up', next, 'Nothing is workable: every card left waits on a decision or another card.', '<button type="button" class="mlink" data-view="backlog">The whole backlog →</button>')
+    + sec('Done lately', lately, 'Nothing closed yet.')
+    + (S.project !== 'all' && (BLINKS[S.project] || []).length ? `<section class="msec"><h2>This board's links</h2><p class="blinks mlinks">${BLINKS[S.project].map(linkChip).join('')}</p></section>` : '');
+  else html = '<div class="seg mscope" id="m-scope" role="group" aria-label="Which cards"></div>' + sec('To do', todo, 'Nothing to do here.')
+    + `<section class="msec"><h2>Done <span>${done.length}</span></h2>${S.doneAll ? cards(done, 'Nothing closed yet.') : done.length ? `<button type="button" class="more" id="done-all">Show the ${done.length} done</button>` : '<p class="empty">Nothing closed yet.</p>'}</section>`;
+  $('board').innerHTML = html;
+  if ($('m-scope')) seg($('m-scope'), [...SPRINTS, ['all', 'Everything']], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
+  const count = { you: S.inbox ? inboxItems().length : you.length, now: doing.length, backlog: todo.length };
+  $('mtabs').innerHTML = (can('prompt') ? VIEWS : [...VIEWS.slice(0, 3), SETTINGS_TAB]).map(([k, label, icon]) => `<button type="button" data-view="${k}" aria-current="${S.view === k}">${icon}${esc(label)}${count[k] ? `<i class="${k === 'you' ? 'hot' : ''}">${count[k]}</i>` : ''}</button>`).join('');
+  const using = [S.project !== 'all' ? S.project : '', S.epic ? 'Epic ' + S.epic : '', S.tier ? TIERS[S.tier][0] : '', q ? `"${S.q.trim()}"` : ''].filter(Boolean);
+  $('m-ctx').textContent = using.length ? using.join(' · ') : '';
+}
+function menu(on) { $('top').classList.toggle('is-open', on); $('m-scrim').classList.toggle('is-open', on); $('filters').setAttribute('aria-expanded', String(on)); }
+window.matchMedia('(max-width: 700px)').addEventListener('change', () => { menu(false); if (S.tasks.length) render(); });
+
+/* ── The inbox: what waits on a person, most freeing first (GET /inbox, total_recall.task_inbox). The home view. ── */
+const KLAB = { decide: 'Decide', merge: 'Review', question: 'Answer', returned: 'Unblock', stalled: 'Stalled', you: 'Do', red: 'Fix' };
+const PRW = { red: 'red', conflict: 'conflict', review: 'review', green: 'green', open: 'checks running', draft: 'draft', merged: 'merged', closed: 'closed' };
+const prChip = (p) => `<span class="chip chip--pr chip--pr-${esc(p.state || 'open')}" title="${esc((p.repo || '') + ' · ' + (p.title || ''))}">PR #${esc(p.number)}${p.state ? ' · ' + esc(PRW[p.state] || p.state) : ''}</span>`;
+const KMIN = { decide: 2, merge: 5, question: 3, returned: 4, stalled: 2, you: 10, red: 3 };
+const LENS_NAME = { fork: 'Fork', ux: 'UX', security: 'Security', data: 'Data', cost: 'Cost' };
+const LENS_ASK = { fork: 'Fork in the road: is there a cheaper or reversible path?', ux: 'User experience: what does a person see, do and feel?',
+  security: 'Security: who can reach this, what fails open?', data: 'Data: what is stored, migrated or lost; is it reversible?', cost: 'Cost: tokens, minutes and money per run' };
+const inProject = (x) => S.project === 'all' || x.project === S.project;
+const inboxItems = () => (S.inbox ? S.inbox.items.filter((i) => inProject(i) && (!S.q.trim() || i.title.toLowerCase().includes(S.q.trim().toLowerCase()))) : []);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+function modeSeg() {
+  const n = inboxItems().length;
+  $('mode').innerHTML = [['inbox', 'Inbox'], ['board', 'Board']].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${S.mode === v}">${l}${v === 'inbox' && n ? `<i>${n}</i>` : ''}</button>`).join('');
+}
+/* The tab tells you, even when you are elsewhere: a count on the favicon, and (if you allow it) one desktop notification per new
+   decision. Items already waiting when the board loaded never notify. Off with localStorage tr-notify = off. */
+const ICON_BASE = document.querySelector('link[rel="icon"]')?.href || '';
+let seenAtLoad = null;
+function tabSignals() {
+  const items = S.inbox ? S.inbox.items : [];
+  const n = items.length;
+  const link = document.querySelector('link[rel="icon"]');
+  if (link) {
+    if (!n) link.href = ICON_BASE;
+    else {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+      g.fillStyle = '#5B45E0'; g.beginPath(); g.roundRect(0, 0, 64, 64, 14); g.fill();
+      g.fillStyle = '#B3261E'; g.beginPath(); g.arc(44, 20, 20, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n > 9 ? '9+' : String(n), 44, 21);
+      link.href = c.toDataURL('image/png');
+    }
+  }
+  const decisions = items.filter((i) => i.kind === 'decide');
+  if (seenAtLoad === null) { seenAtLoad = new Set(decisions.map((i) => i.id)); return; }
+  const fresh = decisions.filter((i) => !seenAtLoad.has(i.id));
+  fresh.forEach((i) => seenAtLoad.add(i.id));
+  if (!fresh.length || localStorage.getItem('tr-notify') === 'off' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  for (const i of fresh.slice(0, 3)) {
+    try { const note = new Notification('A decision waits for you', { body: i.title, tag: 'tr-' + i.id }); note.onclick = () => { window.focus(); openDrawer(i.id); }; } catch { /* a browser that refuses: the badge still shows */ }
+  }
+}
+function askNotify() {
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  Notification.requestPermission().then((p) => toast(p === 'granted' ? 'You will get one notification per new decision while the board is open.' : 'No notifications: the tab badge still shows the count.'));
+}
+function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
+/* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
+   Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
+function ixRow(i, n) {
+  const opts = (i.options || []).filter((o) => o && o.key);
+  const meta1 = `<div class="m">${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
+  const head = `<button type="button" class="t" data-open="${esc(i.id)}">${esc(i.title.replace(/^\s*decide\s*:\s*/i, '').replace(/^./, (c) => c.toUpperCase()))}</button>${meta1}`;
+  if (i.kind === 'decide' && opts.length) {
+    const shown = opts.slice(0, 5); const picked = i.recommended && shown.some((o) => o.key === i.recommended) ? i.recommended : shown[0].key;
+    return `<article class="ix ix--decide" data-ix="${n}" data-id="${esc(i.id)}" aria-selected="${S.sel === n}">${head}
+      <fieldset class="opts"><legend class="sr">Options</legend>${shown.map((o) => `<label class="opt${o.key === i.recommended ? ' opt--rec' : ''}"><input type="radio" name="o-${esc(i.id)}" value="${esc(o.key)}"${o.key === picked ? ' checked' : ''}>
+        <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}
+        ${opts.length > 5 ? `<p class="more-opts">${opts.length - 5} more option(s) in the card.</p>` : ''}</fieldset>
+      <div class="else" hidden><textarea rows="2" placeholder="What do you want instead?" aria-label="What you want instead"></textarea></div>
+      <div class="acts"><button type="button" class="btn btn--primary" data-decide="${esc(i.id)}">Decide</button>
+        <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button></div></article>`;
+  }
+  const act = { merge: ['Open the pull request', 'pr'], red: ['Open the pull request', 'pr'], question: ['Reply', 'reply'], returned: ['Reply', 'reply'],
+    stalled: ['Put it back in the queue', 'requeue'], you: ['Done', 'done'] }[i.kind] || ['Open', 'open'];
+  const prUrl = (S.tasks.find((t) => t.id === i.id)?.metadata?.prs || []).find((p) => p && p.url)?.url;
+  const primary = act[1] === 'pr' && prUrl ? `<a class="btn btn--primary" href="${esc(prUrl)}" target="_blank" rel="noopener">${act[0]}</a>`
+    : act[1] === 'reply' ? `<button type="button" class="btn btn--primary" data-replyopen="${esc(i.id)}">Reply</button>`
+    : act[1] === 'requeue' ? `<button type="button" class="btn btn--primary" data-requeue="${esc(i.id)}">${act[0]}</button>`
+    : act[1] === 'done' ? `<button type="button" class="btn btn--primary" data-markdone="${esc(i.id)}">${act[0]}</button>`
+    : `<button type="button" class="btn btn--primary" data-open="${esc(i.id)}">${act[0]}</button>`;
+  return `<article class="ix" data-ix="${n}" data-id="${esc(i.id)}" aria-selected="${S.sel === n}"><span class="k k--${esc(i.kind)}">${KLAB[i.kind] || esc(i.label)}</span>${head}
+    ${i.why ? `<p class="w">${esc(i.why)}</p>` : ''}
+    <div class="reply" hidden><textarea rows="2" placeholder="Your answer: the agent reads it when it picks the card up again" aria-label="Your answer"></textarea>
+      <button type="button" class="btn btn--primary" data-reply="${esc(i.id)}">Send and give it back to the agents</button></div>
+    <div class="acts">${primary}<button type="button" class="btn btn--quiet" data-open="${esc(i.id)}">Open</button>${i.kind === 'returned' || i.kind === 'stalled' || i.kind === 'question' ? `<button type="button" class="btn btn--quiet" data-notnow="${esc(i.id)}">Not now</button>` : ''}</div></article>`;
+}
+function inboxSide() {
+  const ib = S.inbox; const work = ib.working.filter(inProject); const groom = S.groom.filter(inProject).slice(0, 5);
+  const mins = (s) => (s == null ? '' : s <= 0 ? 'lease ran out' : `lease ${Math.ceil(s / 60)} min left`);
+  return `<aside class="side" aria-label="Around the inbox">
+    <section class="panel"><h3>Agents at work <span>${work.length}</span></h3>
+      ${work.length ? `<ul>${work.map((w) => `<li><span class="pulse${w.lease_left_seconds != null && w.lease_left_seconds <= 0 ? ' is-off' : ''}" aria-hidden="true"></span><b>${esc(w.agent)}</b><br><button type="button" class="t" data-open="${esc(w.id)}">${esc(w.title)}</button><span class="r">${esc(mins(w.lease_left_seconds))}${w.since_seconds >= 60 ? ` · for ${Math.round(w.since_seconds / 60)} min` : ' · just started'}</span></li>`).join('')}</ul>`
+        : '<p>No agent holds a card right now. Start one in Settings › Loop, or claim with <code>tr next</code>.</p>'}</section>
+    <section class="panel"><h3>The agent on the loop <span>grooming</span></h3>
+      ${groom.length ? `<ul>${groom.map((g) => `<li><button type="button" class="t" data-open="${esc(g.id)}">${esc(g.title)}</button><span class="r">${esc(g.reasons[0])}${g.reasons.length > 1 ? ` · and ${g.reasons.length - 1} more` : ''}</span></li>`).join('')}</ul>
+        <p style="margin-top:.7rem">It refines, re-ranks and asks for second opinions on these. Run <code>tr groom</code>, or the <code>tr-groom</code> skill.</p>` : '<p>Nothing to groom: every open card has an Accept line and its opinions.</p>'}</section>
+    ${nightPanel()}
+    <section class="panel"><h3>Merge queue <span>${S.prs.filter(inProject).length}</span></h3>
+      ${S.prs.filter(inProject).length ? `<ul>${S.prs.filter(inProject).slice(0, 8).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo.split('/')[1])}</b></a> ${prChip(p)}<br><button type="button" class="t" data-open="${esc(p.card)}">${esc(p.card_title || p.title || '')}</button><span class="r">needs ${esc(p.needs || '')}</span></li>`).join('')}</ul>`
+        : '<p>No open pull request is linked to a card. <code>tr link</code> links one; <code>tools/pr_sync.py</code> finds those on <code>tr/&lt;card&gt;</code> branches.</p>'}</section>
+    ${insightsPanel()}
+    ${ladderPanel()}
+    <section class="panel"><h3>Later shelf <span>${ib.shelved}</span></h3>
+      <p>Cards nobody touched for 30 days rest here, out of the way. Nothing is deleted.</p>
+      <div class="acts"><button type="button" class="btn" data-scope="shelf">Look at the shelf</button><button type="button" class="btn btn--quiet" data-shelfrun="">Find idle cards</button></div></section>
+  </aside>`;
+}
+function nightPanel() {
+  const n = S.night;
+  if (!n) return '';
+  const L = n.latest;
+  if (!n.available || !L) return `<section class="panel"><h3>Night shift <span>not running yet</span></h3><p>Every regression at night, with no model, and a brief by morning. Install it with <code>scripts/leave-desk install-nightshift</code> (docs/NIGHT-SHIFT.md).</p></section>`;
+  const pill = (st) => `<span class="chip chip--pr chip--pr-${st === 'green' ? 'green' : st === 'red' || st === 'blocked' ? 'red' : st === 'flaky' ? 'review' : 'open'}">${esc(st || '?')}</span>`;
+  const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '?');
+  const rows = (L.suites || []).map((x) => {
+    const c = x.counts || {}; const fails = (x.failures || []).filter((f) => !f.known_host_only).length;
+    const mins = x.seconds != null ? (x.seconds < 90 ? `${Math.round(x.seconds)} s` : `${Math.round(x.seconds / 60)} min`) : '';
+    return `<li><b>${esc(x.id)}</b> ${pill(x.status)}<span class="r">${esc(mins)}${c.passed != null ? ` · ${c.passed} passed` : ''}${fails ? ` · ${fails} failing` : ''}${x.compared_to_last_green && x.compared_to_last_green.new_failures ? ` · ${x.compared_to_last_green.new_failures} new since green` : ''}</span></li>`;
+  }).join('');
+  const dots = (n.nights || []).slice().reverse().map((x) => `<i class="nd nd--${esc(x.status)}" title="${esc(x.night)}: ${esc(x.status)}"></i>`).join('');
+  const er = n.early_riser;
+  return `<section class="panel"><h3>Night shift <span>${esc(L.night || '')}</span></h3>
+    <p style="margin:0 0 .5rem">${pill(L.status)} ${hm(L.started)} → ${hm(L.finished)} · ${L.tokens_used ?? 0} tokens</p>
+    <div class="nights" aria-label="The last nights">${dots}</div><ul>${rows}</ul>
+    ${er ? `<p style="margin-top:.7rem">Early riser: started ${esc(String(er.at || '').slice(11, 16))} (${esc(er.via || '')}, cap ${esc(er.minutes ?? '?')} min, $${esc(er.budget_usd ?? '?')}). The brief is on the NIGHT SHIFT card.</p>` : ''}</section>`;
+}
+function ladderPanel() {
+  const L = S.ladder; if (!L || !L.rows) return '';
+  const rows = L.rows.filter(inProject).filter((r) => r.level >= 2 || r.level === 0 || /1 more/.test(r.next)).slice(0, 6);
+  if (!rows.length) return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><p>Every kind of work is at level 1: a branch and a pull request, which a person reviews and merges. Docs, tests and generated work rise after three first-try passes in a row. <code>tr ladder</code> shows the record.</p></section>`;
+  return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><ul>${rows.map((r) => `<li><b>L${r.level}</b> ${esc(r.project)} · ${esc(r.work_kind)} · ${esc(r.tier)}<span class="r">${esc(r.passes)} first-try, ${esc(r.escapes)} escapes · ${esc(r.next)}</span></li>`).join('')}</ul><p style="margin-top:.6rem">A person merges at every level. <code>tr ladder</code> has the evidence.</p></section>`;
+}
+function insightsPanel() {
+  const n = S.ins; if (!n || !n.work) return '';
+  const h = (x) => (x == null ? '–' : x < 48 ? `${x} h` : `${Math.round(x / 24)} days`);
+  const max = Math.max(1, ...n.done_per_day.map((d) => d.done));
+  const bars = n.done_per_day.map((d) => `<i title="${esc(d.day)}: ${d.done} done" style="height:${Math.max(2, Math.round(28 * d.done / max))}px"></i>`).join('');
+  const who = Object.entries(n.agents || {}).slice(0, 4).map(([a, v]) => `<li><b>${esc(a)}</b><span class="r">${v.done} done · ${v.claimed} claimed · ${v.given_back} given back</span></li>`).join('');
+  return `<section class="panel"><h3>The last 14 days <span>${S.project !== 'all' ? esc(S.project) : 'all projects'}</span></h3>
+    <div class="spark" aria-label="Cards done per day">${bars}</div>
+    <ul><li>Decisions waited for you: <b>${h(n.decisions.median_wait_hours)}</b> <span class="r">median of ${n.decisions.answered}${n.decisions.longest_wait_hours != null ? ', longest ' + h(n.decisions.longest_wait_hours) : ''}</span></li>
+    <li>Work done: <b>${n.work.done}</b> <span class="r">created to done ${h(n.work.median_lead_hours)} · claimed to done ${h(n.work.median_cycle_hours)} · given back ${n.work.given_back_per_card ?? '–'} per card</span></li>${who}</ul></section>`;
+}
+function inboxHtml() {
+  const ib = S.inbox;
+  if (!ib) return `<p class="empty" role="status">The inbox is not available from this Explorer (it needs <code>/inbox</code>). <button type="button" class="btn" data-mode="board">Open the board</button></p>`;
+  const items = inboxItems();
+  const decide = items.filter((i) => i.kind === 'decide' && (i.options || []).length);
+  const review = items.filter((i) => i.kind === 'merge' || i.kind === 'red');
+  const other = items.filter((i) => !decide.includes(i) && !review.includes(i));
+  let n = 0;
+  const rows = (list) => list.map((i) => ixRow(i, n++)).join('');
+  const hero = items.length
+    ? `<p class="ix-line"><b>${items.length}</b> ${items.length === 1 ? 'thing needs' : 'things need'} ${can('decide') ? 'you' : 'the host'}${decide.length ? `: <b>${decide.length}</b> ${decide.length === 1 ? 'decision' : 'decisions'}` : ''}${review.length ? `, <b>${review.length}</b> to review` : ''}.</p>`
+    : `<p class="ix-line is-clear">Nothing needs ${can('decide') ? 'you' : 'the host'}. New decisions and finished work land here first.</p>`;
+  return `<div>${hero}
+    ${decide.length ? `<section class="ix-group"><h2>Decide <span>${decide.length}</span></h2>${rows(decide)}</section>` : ''}
+    ${review.length ? `<section class="ix-group"><h2>Review and merge <span>${review.length}</span></h2>${rows(review)}</section>` : ''}
+    ${other.length ? `<details class="ix-group ix-more"${S.moreOpen ? ' open' : ''}><summary><h2>Also waiting on ${can('decide') ? 'you' : 'the host'} <span>${other.length}</span></h2><small>questions, cards given back, steps only you can do</small></summary>${rows(other)}</details>` : ''}
+    <p class="keys"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> opens · <kbd>b</kbd> the board · <kbd>?</kbd> all keys${'Notification' in window && Notification.permission === 'default' && localStorage.getItem('tr-notify') !== 'off' ? ' · <button type="button" class="linkish" data-asknotify>tell me about new decisions</button>' : ''}</p></div>${inboxSide()}`;
+}
+const KEYS = [['i / b', 'the inbox / the board'], ['p', 'switch board'], [',', 'settings'], ['j / k', 'next / previous item or card'], ['Enter', 'open it'], ['Esc', 'close the card'],
+  ['d', 'in a card: go to its decision'], ['s', 'in a card: save'], ['/', 'search'], ['?', 'this list']];
+function keysHelp() {
+  if (document.getElementById('keys-help')) return document.getElementById('keys-help').remove();
+  const d = document.createElement('div'); d.id = 'keys-help';
+  d.innerHTML = `<div class="scrim" style="z-index:59" data-kx></div><div class="modal" role="dialog" aria-modal="true" aria-label="Keyboard" style="z-index:60;max-width:420px">
+    <h2 style="margin:0 0 .8rem;font-size:1.2rem">Keyboard</h2><table style="width:100%;border-collapse:collapse">${KEYS.map(([k, w]) => `<tr><td style="padding:.35rem .8rem .35rem 0;white-space:nowrap"><kbd style="font-family:var(--mono);background:var(--sunken);border-radius:5px;padding:.1rem .45rem">${esc(k)}</kbd></td><td>${esc(w)}</td></tr>`).join('')}</table>
+    <p style="margin:1rem 0 0;text-align:right"><button type="button" class="btn" data-kx>Close</button></p></div>`;
+  d.addEventListener('click', (ev) => { if (ev.target.closest('[data-kx]')) d.remove(); });
+  document.body.appendChild(d); d.querySelector('button').focus();
+}
+function markSel() { document.querySelectorAll('.ix').forEach((x) => x.setAttribute('aria-selected', String(Number(x.dataset.ix) === S.sel))); document.querySelector(`.ix[data-ix="${S.sel}"]`)?.scrollIntoView({ block: 'nearest' }); }
+async function pickOption(b) {
+  const tag = b.dataset.pick + ':' + b.dataset.key;
+  if (S.arm !== tag) {  // first tap arms, second confirms: a stray tap never decides
+    document.querySelectorAll('.is-arm').forEach((x) => { x.classList.remove('is-arm'); x.textContent = x.dataset.text; });
+    S.arm = tag; b.dataset.text = b.textContent; b.classList.add('is-arm'); b.textContent = `Tap again: ${b.dataset.label}`;
+    setTimeout(() => { if (S.arm === tag && b.isConnected) { S.arm = ''; b.classList.remove('is-arm'); b.textContent = b.dataset.text; } }, 5000);
+    return;
+  }
+  S.arm = ''; b.disabled = true;
+  try { const r = await api('POST', `/tasks/${b.dataset.pick}/decide`, { choice: b.dataset.key }); toast(r.suggested ? 'Suggestion added: its owner decides' : `Decided: ${b.dataset.label}`); await load(); }
+  catch (err) { b.disabled = false; toast(err.message, true); }
+}
+function render() {
+  controls();
+  const waiting = S.inbox ? inboxItems().length : S.tasks.filter((t) => isDecide(t) && t.status !== 'done' && t.status !== 'rejected').length;
+  document.title = `${waiting ? `(${waiting}) ` : ''}Board · Total Recall`;
+  $('timers').innerHTML = S.timers.map((t) => `<button type="button" class="timer" data-report="${esc(t.name)}" title="What this loop has done so far${t.owner ? ' · ' + esc(t.owner) : ''}">${esc(t.name)}: ${Math.ceil(t.remaining_minutes)} min left · report</button>`).join(' ');
+  const m = byId(); const rows = visible();
+  if (isPhone()) renderPhone(rows, m);
+  epicPicker();
+  document.body.classList.toggle('is-inbox', S.mode === 'inbox' && !isPhone());
+  if (isPhone()) return;
+  if (S.mode === 'inbox') { $('board').className = 'inbox'; $('board').innerHTML = inboxHtml(); return; }
+  $('board').className = 'board';
+  $('board').innerHTML = COLS.map((c) => {
+    let list = rows.filter((t) => colOf(t) === c.key);
+    if (c.key === 'done') list.sort((a, b) => b.updated_at - a.updated_at);
+    const total = list.length; const cut = c.key === 'done' && !S.doneAll && total > 6;
+    if (cut) list = list.slice(0, 6);
+    return `<section class="col" data-col="${c.key}" aria-label="${esc(c.title)}"><div class="col__head"><h2>${esc(c.title)}</h2><span>${total}</span></div>
+      ${c.hint ? `<p class="col__hint">${esc(c.hint)}</p>` : ''}
+      ${list.map((t) => safeCard(t, m)).join('') || '<p class="empty">Nothing here.</p>'}
+      ${cut ? `<button type="button" class="more" id="done-all">Show all ${total} done</button>` : ''}</section>`;
+  }).join('');
+}
+
+/* ── Drawer ── */
+function field(label, html) { return `<div class="field"><label>${esc(label)}</label>${html}</div>`; }
+function select(name, options, current) { return `<select data-meta="${name}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(current ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+
+function decisionHtml(t) {
+  const mt = meta(t);
+  if (mt.decision) return `<div class="decided"><b>Decided: ${esc(mt.decision.label)}</b> <span class="muted">· ${esc(mt.decision.by || '')}, ${new Date(mt.decision.at * 1000).toLocaleString()}${mt.decision.followed_recommendation ? ' · as recommended' : ''}</span>${mt.decision.text ? `<div class="md">${md(mt.decision.text)}</div>` : ''}</div>`;
+  if (!isDecide(t) || t.status === 'done') return '';
+  const opts = mt.options || [];
+  return `<div class="decide" id="d-decide"><h3>${S.me && !can('decide') ? 'Your suggestion (the host decides)' : 'Your decision'}</h3>
+    <p class="muted" style="margin:0">${opts.length ? 'Pick one, or say what you want instead. The reasoning is in the description below.' : 'This card has no options yet. Say what you decide.'}</p>
+    ${opts.map((o) => `<label class="opt"><input type="radio" name="d-choice" value="${esc(o.key)}"${o.key === mt.recommended ? ' checked' : ''}><div><b>${esc(o.label)}${o.key === mt.recommended ? '<span class="rec">Recommended</span>' : ''}</b>${o.detail ? `<span>${esc(o.detail)}</span>` : ''}</div></label>`).join('')}
+    <label class="opt"><input type="radio" name="d-choice" value="other"${opts.length ? '' : ' checked'}><div><b>Something else</b><span>Write what you want below.</span></div></label>
+    <textarea id="d-dtext" placeholder="Anything to add, or what you want instead" aria-label="Your note"></textarea>
+    ${isPhone() ? '' : '<div style="margin-top:.6rem"><button class="btn btn--primary" id="d-dgo">Decide</button></div>'}</div>`;
+}
+async function openDrawer(id) {
+  const t = S.tasks.find((x) => x.id === id); if (!t) return;
+  S.open = id; S.editing = false;
+  const mt = meta(t); const m = byId();
+  const blockers = (mt.blocked_by || []).map((b) => m.get(b)).filter(Boolean);
+  const blocks = S.tasks.filter((x) => (meta(x).blocked_by || []).includes(t.id));
+  const links = (mt.vision || []).slice();
+  const stageLink = STAGE_VISION[mt.stage];
+  const projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const linkRow = (b) => `<li><span class="dot dot--${b.status === 'done' || b.status === 'rejected' ? 'done' : 'open'}"></span><a href="#" class="t" data-goto="${esc(b.id)}">${esc(b.title)}</a><span class="muted">${esc(b.status)}</span></li>`;
+  $('overlay').innerHTML = `<div class="scrim" data-close></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="Card">
+    <div class="drawer__bar"><button type="button" data-close>‹ Back</button><span>${esc([mt.project, '#' + t.priority, t.status === 'todo' ? '' : t.status].filter(Boolean).join(' · '))}</span></div>
+    <div class="drawer__head">
+      ${isPhone() ? `<textarea class="title-in" id="d-title" rows="1" aria-label="Title">${esc(t.title)}</textarea>` : `<input class="title-in" id="d-title" value="${esc(t.title)}" aria-label="Title">`}
+      <details class="fwrap"${isPhone() ? '' : ' open'}><summary>Status, priority and tags</summary><div class="fields">
+        ${field('Status', `<select id="d-status">${['todo', 'in-progress', 'done', 'rejected'].map((s) => `<option${s === t.status ? ' selected' : ''}>${s}</option>`).join('')}</select>`)}
+        ${field('Priority (lower is sooner)', `<input id="d-prio" type="number" value="${esc(t.priority)}">`)}
+        ${field('Project', select('project', projects.map((p) => [p, p]), mt.project))}
+        ${field('Sprint', select('sprint', [...SPRINTS, ['', 'Not set']], mt.sprint))}
+        ${field('Badge', select('badge', [['', 'None'], ...Object.entries(BADGES).map(([k, b]) => [k, b[0]])], mt.badge))}
+        ${field('Recommended model', select('model_tier', [['', 'Not set (frontier)'], ...Object.entries(TIERS).map(([k, v]) => [k, v[0]])], mt.model_tier))}
+        ${field('Epic', select('epic', [['', 'None'], ...Object.entries(EPICS).map(([k, n]) => [k, `${k} · ${n}`])], mt.epic))}
+        ${STAGES.length || mt.stage ? field('Stage', select('stage', [['', 'Not set'], ...[...new Set([...STAGES, ...(mt.stage ? [mt.stage] : [])])].map((s) => [s, s])], mt.stage)) : ''}
+        ${field('Size', select('size', [['', 'Not set'], ['S', 'S · days'], ['M', 'M · a week'], ['L', 'L · weeks']], mt.size))}
+        ${field('Kind', select('kind', [['', 'Work'], ['decide', 'Decision (yours)'], ['map', 'Map / note'], ['prompt', 'Prompt (sent to this computer)']], mt.kind))}
+      </div></details>
+    </div>
+    <div class="drawer__body" id="d-body">
+      ${mt.shelf === 'later' ? `<div class="shelfbar"><span>On the later shelf since ${esc(new Date((mt.shelved_at || t.updated_at) * 1000).toLocaleDateString())}. It stays out of the board and the inbox until it comes back.</span><button type="button" class="btn" data-unshelve="${esc(t.id)}">Bring it back</button></div>` : ''}
+      ${decisionHtml(t)}
+      ${mt.model_why ? `<p class="muted" style="margin:0 0 1rem">${tierHtml(t)} <span>${esc(mt.model_why)}</span></p>` : ''}
+      <div class="sec sec--groom" style="margin-top:0"><h3>Groom</h3><div class="groom"><button class="btn" data-groom="duplicates">Find look-alikes</button><button class="btn" data-groom="accept">Suggest an Accept line</button><button class="btn" data-groom="split">Split into smaller cards</button></div><div id="d-groom"></div></div>
+      <div class="sec"><h3>What and why <button class="btn" id="d-edit">Edit</button></h3>
+        <div class="md" id="d-md">${md(t.description) || '<p class="muted">No description yet. A good card says what is wrong, what to do, and the Accept line.</p>'}</div></div>
+      <div class="sec"><h3>The experience this serves</h3>
+        <ul class="links" id="d-vision">${links.map((l, i) => `<li><a class="t" href="${esc(vurl(l.url))}" target="_blank" rel="noreferrer noopener">${esc(l.label || l.url)}</a><button class="btn" data-peek="${esc(vurl(l.url))}">Peek</button><button class="x" data-unlink="${i}" aria-label="Remove link">×</button></li>`).join('')}
+        ${stageLink && VISION_BASE ? `<li><a class="t" href="${esc(VISION_BASE + stageLink[1])}" target="_blank" rel="noreferrer noopener">${esc(stageLink[0])}</a><span class="muted">from stage ${esc(mt.stage)}</span><button class="btn" data-peek="${esc(VISION_BASE + stageLink[1])}">Peek</button></li>` : ''}</ul>
+        ${!links.length && !(stageLink && VISION_BASE) ? '<p class="muted">No link yet. Add the page or design this card moves towards.</p>' : ''}
+        <div class="addrow"><input id="d-vlabel" placeholder="What it shows" aria-label="Link label"><input id="d-vurl" placeholder="https://… the page or design this card moves towards" aria-label="Link address"><button class="btn" id="d-vadd">Add link</button></div>
+        <div id="d-peek"></div></div>
+      ${(BLINKS[mt.project] || []).length ? `<div class="sec"><h3>This board's links</h3><div class="blinks blinks--card">${BLINKS[mt.project].map(linkChip).join('')}</div></div>` : ''}
+      <div class="sec"><h3>Screenshots and files</h3>
+        <div class="shots" id="d-shots"><p class="muted">Loading…</p></div>
+        <div class="drop" id="d-drop">Paste a screenshot (Ctrl+V), drop a file here, or <label style="color:var(--accent);font-weight:700;cursor:pointer">choose one<input type="file" id="d-file" hidden multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.log,.json,.csv"></label></div></div>
+      <div class="sec"><h3>Pull requests</h3>${asList(mt.prs).filter((p) => p && p.number).length ? `<ul class="prs">${asList(mt.prs).filter((p) => p && p.number).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo)}#${esc(p.number)}</b></a>${prChip(p)}<span class="muted">${esc(p.title || '')}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0 0 .6rem">None linked. Paste a pull request link; its checks, reviews and merge then show here by themselves.</p>'}
+        <div class="addrow"><input id="d-pr" placeholder="https://github.com/owner/repo/pull/12 or owner/repo#12" aria-label="Pull request link"><button class="btn" id="d-pradd">Link</button></div></div>
+      <div class="sec"><h3>Second opinions</h3><p class="muted" style="margin:0 0 .6rem">Ask for a second look through a lens. The agent on the loop answers here (<code>tr opinion</code>).</p>
+        <div class="lens" role="group" aria-label="Lenses">${Object.keys(LENS_NAME).map((k) => `<button type="button" data-lens="${k}" aria-pressed="${asList(mt.lenses).includes(k)}" title="${esc(S.lenses[k] || LENS_ASK[k])}">${LENS_NAME[k]}</button>`).join('')}</div>
+        <div id="d-ops"></div></div>
+      <div class="sec"><h3>Timeline</h3><div id="d-notes"><p class="muted">Loading…</p></div>
+        <div class="addrow"><select id="d-nkind" aria-label="Kind of comment"><option value="note">Note</option><option value="decision">Decision</option><option value="question">Question</option><option value="evidence">Evidence</option><option value="opinion">Opinion (start with "Lens: ux")</option></select>
+        <input id="d-nbody" placeholder="Add to the timeline (markdown)" aria-label="Comment"><button class="btn" id="d-nadd">Add</button></div></div>
+      ${blockers.length || blocks.length ? `<div class="sec"><h3>Order of work</h3>
+        ${blockers.length ? `<p class="muted" style="margin:.2rem 0">Waits for</p><ul class="links">${blockers.map(linkRow).join('')}</ul>` : ''}
+        ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}</div>` : ''}
+      <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
+    </div>
+    <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button><span class="spacer"></span><span class="muted" id="d-state"></span></div>
+  </aside>`;
+  // A phone: no keyboard until you ask for one, and the title shown whole. A card open is an address you can send: /board#card=<id>.
+  const ti = $('d-title');
+  decideLabel();
+  if (isPhone()) { const fit = () => { ti.style.height = 'auto'; ti.style.height = ti.scrollHeight + 'px'; }; fit(); ti.addEventListener('input', fit); document.querySelector('.drawer').scrollTop = 0; }
+  else ti.focus({ preventScroll: true });
+  history.replaceState(null, '', '#card=' + id.slice(0, 8));
+  if (isPhone()) document.body.style.overflow = 'hidden';
+  loadShots(id); loadNotes(id);
+}
+// The button that answers says what it will answer: "Decide: <the option picked>".
+function decideLabel() { const b = $('d-dgo'); if (!b || !isPhone()) return; const v = document.querySelector('input[name="d-choice"]:checked')?.value; const o = (meta(S.tasks.find((x) => x.id === S.open) || {}).options || []).find((x) => x.key === v); b.textContent = o ? `Decide: ${o.label}` : v === 'other' ? 'Decide: what I wrote' : 'Decide'; }
+function closeDrawer() { S.open = null; S.editing = false; $('overlay').innerHTML = ''; document.body.style.overflow = ''; if (location.hash.startsWith('#card=')) history.replaceState(null, '', location.pathname + location.search); }
+// /board#card=<id or 8-character prefix>: show the card's own board, then open it; a card that is not there (or not yours to
+// see) says so once and leaves the board as it was (card 08b54d4f).
+function openFromHash() {
+  const m = /^#card=([a-f0-9-]{6,})/i.exec(location.hash); if (!m || S.open) return;
+  const want = m[1].toLowerCase(); const t = S.tasks.find((x) => x.id.startsWith(want));
+  if (!t) { history.replaceState(null, '', location.pathname + location.search); return toast(`No card ${want.slice(0, 8)} on the boards you can see.`, true); }
+  const p = meta(t).project;
+  if (p && S.project !== 'all' && S.project !== p) { S.project = p; localStorage.setItem('tr-project', p); render(); }
+  openDrawer(t.id);
+}
+window.addEventListener('hashchange', openFromHash);
+
+async function saveDrawer(quiet) {
+  const t = S.tasks.find((x) => x.id === S.open); if (!t) return;
+  const body = { expected_updated_at: t.updated_at, metadata: {} };
+  const title = $('d-title').value.replace(/\s*\n\s*/g, ' ').trim(); if (title && title !== t.title) body.title = title;
+  if ($('d-status').value !== t.status) {
+    body.status = $('d-status').value;
+    if (body.status === 'rejected') { const why = (window.__reason || '').trim(); if (!why) return askReason(); body.reason = why; window.__reason = ''; }
+  }
+  if (Number($('d-prio').value) !== t.priority) body.priority = Number($('d-prio').value);
+  const ta = document.querySelector('textarea.desc'); if (ta && ta.value !== (t.description || '')) body.description = ta.value;
+  document.querySelectorAll('[data-meta]').forEach((el) => { const k = el.dataset.meta; if ((meta(t)[k] ?? '') !== el.value) body.metadata[k] = el.value || null; });
+  if (!Object.keys(body.metadata).length) delete body.metadata;
+  if (Object.keys(body).length === 1) { if (!quiet) toast('Nothing to save'); return; }
+  try {
+    await api('PATCH', `/tasks/${t.id}`, body); await load();
+    if (quiet && !body.description && !body.status) { const st = $('d-state'); if (st) st.textContent = `Saved ${new Date().toLocaleTimeString()}`; }
+    else { toast('Saved'); if (S.open === t.id) openDrawer(t.id); }
+  }
+  catch (e) { toast(e.message === 'conflict' ? 'Someone changed this card. Reopen it to see their version.' : `Not saved: ${e.message}`, true); }
+}
+// Rejecting a card always records why: the reason is what makes a decision not taken worth keeping.
+function askReason() {
+  const d = document.createElement('div');
+  d.innerHTML = `<div class="scrim" style="z-index:49"></div><div class="modal" role="dialog" aria-modal="true" aria-label="Why reject"><h2>Why is this card rejected?</h2><textarea id="r-why" placeholder="One or two sentences. It stays on the card."></textarea><div style="margin-top:.8rem;display:flex;gap:.6rem"><button class="btn btn--primary" id="r-ok">Reject the card</button><button class="btn" id="r-no">Keep it</button></div></div>`;
+  document.body.appendChild(d); d.querySelector('#r-why').focus();
+  d.querySelector('#r-no').onclick = () => { d.remove(); const t = S.tasks.find((x) => x.id === S.open); if (t) $('d-status').value = t.status; };
+  d.querySelector('#r-ok').onclick = () => { const v = d.querySelector('#r-why').value.trim(); if (!v) return toast('Say why first', true); window.__reason = v; d.remove(); saveDrawer(); };
+}
+async function draftCard(sentence) {
+  const ds = document.createElement('div');
+  ds.innerHTML = `<div class="scrim" style="z-index:49"></div><div class="modal" role="dialog" aria-modal="true" aria-label="Drafting a card"><h2>Drafting…</h2><p class="muted">Asking the model. A card you accept is saved; nothing is saved before.</p></div>`;
+  document.body.appendChild(ds);
+  let r; try { r = await api('POST', '/tasks/draft', { sentence, project: S.project === 'all' ? (allBoards()[0] || '') : S.project }); } catch (e) { ds.remove(); return toast(`No draft: ${e.message}`, true); }
+  const c = r.card, m = c.metadata, projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const errs = r.problems.filter((p) => p.level === 'error');
+  ds.innerHTML = `<div class="scrim" style="z-index:49" data-x></div><form class="modal" role="dialog" aria-modal="true" aria-label="Review the drafted card" style="max-height:90vh;overflow:auto;top:5vh">
+    <h2>Review the card</h2>
+    ${r.model_error ? `<p class="draftp">Your model did not answer: ${esc(r.model_error)} <button type="button" class="linkish" data-settings="ai">Check Settings › AI model</button></p>` : ''}
+    <p class="draftp ${r.needs_work ? '' : 'ok'}">${r.needs_work ? (r.model ? 'The model\'s draft needs work: ' : 'No model answered, so this is a plain template: ') + esc(errs.map((p) => p.message).join(' · ') || 'the Accept line is yours to write.') : `Drafted by ${esc(r.model)}. Read it before you save it: it is a suggestion.`}</p>
+    <input type="text" id="dr-title" value="${esc(c.title)}" aria-label="Title">
+    <div class="fields">
+      ${field('Project', `<select id="dr-project">${projects.map((p) => `<option${p === m.project ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
+      ${field('Sprint', `<select id="dr-sprint">${SPRINTS.map(([v, l]) => `<option value="${v}"${v === (S.scope === 'all' ? 'later' : S.scope) ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${field('Badge', `<select id="dr-badge">${Object.entries(BADGES).map(([k, b]) => `<option value="${k}"${k === m.badge ? ' selected' : ''}>${b[0]}</option>`).join('')}</select>`)}
+      ${field('Recommended model', `<select id="dr-tier">${Object.entries(TIERS).map(([k, v]) => `<option value="${k}"${k === (m.model_tier || 'frontier') ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>`)}
+      ${field('Size', `<select id="dr-size">${['S', 'M', 'L'].map((z) => `<option${z === m.size ? ' selected' : ''}>${z}</option>`).join('')}</select>`)}
+    </div>
+    <textarea id="dr-desc" style="min-height:14rem;font-family:var(--mono);font-size:.9rem" aria-label="Description">${esc(c.description)}</textarea>
+    <div style="margin-top:.8rem;display:flex;gap:.6rem"><button class="btn btn--primary" type="submit">Save the card</button><button class="btn" type="button" data-x>Discard</button></div></form>`;
+  ds.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) ds.remove(); });
+  ds.querySelector('form').onsubmit = async (ev) => {
+    ev.preventDefault(); const sprint = ds.querySelector('#dr-sprint').value;
+    const metadata = { sprint, badge: ds.querySelector('#dr-badge').value, size: ds.querySelector('#dr-size').value, model_tier: ds.querySelector('#dr-tier').value, model_why: m.model_why || '', created_by: r.model ? `board-draft:${r.model}` : 'board' };
+    try { const made = await api('POST', '/tasks', { title: ds.querySelector('#dr-title').value.trim(), description: ds.querySelector('#dr-desc').value, priority: sprint === 'S1' ? 60 : sprint === 'S2' ? 160 : 260, project: ds.querySelector('#dr-project').value, metadata }); ds.remove(); await load(); openDrawer(made.task_id); }
+    catch (e) { toast(`Not saved: ${e.message}`, true); }
+  };
+}
+async function groom(action) {
+  const t = S.tasks.find((x) => x.id === S.open); const box = $('d-groom'); if (!t || !box) return;
+  box.innerHTML = '<p class="muted">Looking…</p>';
+  let r; try { r = await api('POST', `/tasks/${t.id}/groom`, { action }); } catch (e) { box.innerHTML = ''; return toast(e.message, true); }
+  if (r.model_error) toast(`Your model did not answer: ${r.model_error}`, true);
+  if (action === 'duplicates') box.innerHTML = `<div class="sugg"><h4>Cards that read like this one</h4>${r.duplicates.length ? `<ul>${r.duplicates.map((d) => `<li><a href="#" data-goto="${esc(d.id)}">${esc(d.title)}</a> <span class="muted">${esc(d.project)} · ${Math.round(d.score * 100)}% alike</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">None found.</p>'}</div>`;
+  if (action === 'accept') box.innerHTML = r.accept ? `<div class="sugg"><h4>A suggested Accept line</h4><div class="md">${md(r.accept)}</div><button class="btn btn--primary" id="g-use" data-accept="${esc(r.accept)}">Add it to the description</button></div>` : '<div class="sugg"><p class="muted" style="margin:0">No model answered, so there is no suggestion. Write it yourself: what is true when this is done, and how to check it.</p></div>';
+  if (action === 'split') box.innerHTML = r.cards ? `<div class="sugg"><h4>Split into ${r.cards.length} cards</h4><ul>${r.cards.map((c) => `<li><b>${esc(c.title)}</b><br><span class="muted">${esc(c.accept)}</span></li>`).join('')}</ul><button class="btn btn--primary" id="g-split" data-cards="${esc(JSON.stringify(r.cards))}">Create these cards (this one stays)</button></div>` : '<div class="sugg"><p class="muted" style="margin:0">No usable split came back.</p></div>';
+}
+function newCard() {
+  const projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const d = document.createElement('div');
+  d.innerHTML = `<div class="scrim" style="z-index:49" id="n-scrim"></div><form class="modal" role="dialog" aria-modal="true" aria-label="New card"><h2>New card</h2>
+    <input type="text" id="n-title" placeholder="What needs to change? One line." aria-label="Title" required>
+    <div class="fields">
+      ${field('Project', `<select id="n-project">${projects.map((p) => `<option${p === (S.project === 'all' ? 'command-center' : S.project) ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
+      ${field('Sprint', `<select id="n-sprint">${SPRINTS.map(([v, l]) => `<option value="${v}"${v === (S.scope === 'all' ? 'later' : S.scope) ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${field('Badge', `<select id="n-badge"><option value="">None</option>${Object.entries(BADGES).map(([k, b]) => `<option value="${k}">${b[0]}</option>`).join('')}</select>`)}
+      ${field('Kind', '<select id="n-kind"><option value="">Work</option><option value="decide">Decision (yours)</option></select>')}
+    </div>
+    <div style="margin-top:1rem;display:flex;gap:.6rem"><button class="btn btn--primary" type="submit">Create and open</button><button class="btn" type="button" id="n-no">Cancel</button></div></form>`;
+  document.body.appendChild(d); d.querySelector('#n-title').focus();
+  const close = () => d.remove(); d.querySelector('#n-no').onclick = close; d.querySelector('#n-scrim').onclick = close;
+  d.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); const title = d.querySelector('#n-title').value.trim(); if (!title) return;
+    const sprint = d.querySelector('#n-sprint').value; const metadata = { sprint, created_by: 'board' };
+    if (d.querySelector('#n-badge').value) metadata.badge = d.querySelector('#n-badge').value;
+    if (d.querySelector('#n-kind').value) metadata.kind = d.querySelector('#n-kind').value;
+    const r = await api('POST', '/tasks', { title, description: '**What is wrong.**\n\n**Do.**\n\n**Accept.**\n', priority: sprint === 'S1' ? 60 : sprint === 'S2' ? 160 : 260, project: d.querySelector('#n-project').value, metadata });
+    close(); await load(); openDrawer(r.task_id || r.id);
+  };
+}
+async function patchMeta(id, metadata) { await api('PATCH', `/tasks/${id}`, { metadata }); await load(); }
+
+async function loadShots(id) {
+  const box = $('d-shots'); if (!box) return;
+  const { results } = await api('GET', `/tasks/${id}/attachments`);
+  if (S.open !== id) return;
+  box.innerHTML = results.map((a) => `<figure class="shot" style="margin:0">
+    ${a.is_image ? `<button class="open" data-light="/attachments/${esc(a.id)}" aria-label="Open ${esc(a.name)}"><img src="/attachments/${esc(a.id)}" alt="${esc(a.caption || a.name)}" loading="lazy"></button>` : `<a class="file" href="/attachments/${esc(a.id)}" target="_blank" rel="noreferrer">${esc(a.name.split('.').pop().toUpperCase())}</a>`}
+    <figcaption><span title="${esc(a.name)}">${esc(a.caption || a.name)}</span><span class="muted">${esc(a.added_by || '')}</span><button class="x" data-del-att="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></figcaption></figure>`).join('') || '<p class="muted" style="margin:0">Nothing attached yet.</p>';
+}
+async function loadNotes(id) {
+  const box = $('d-notes'); if (!box) return;
+  const { results } = await api('GET', `/tasks/${id}/comments`);
+  if (S.open !== id) return;
+  const ops = results.filter((c) => c.kind === 'opinion'); const want = asList(meta(S.tasks.find((x) => x.id === id) || {}).lenses);
+  if ($('d-ops')) $('d-ops').innerHTML = ops.map((c) => { const lens = (/^\s*lens\s*:\s*([a-z-]+)/i.exec(c.body) || [])[1] || 'general'; return `<div class="op"><p class="muted"><b style="color:var(--ink)">${esc(LENS_NAME[lens.toLowerCase()] || lens)}</b> · ${esc(c.author)} · ${new Date(c.at * 1000).toLocaleString()}</p><div class="md">${md(c.body.replace(/^\s*lens\s*:[^\n]*\n*/i, ''))}</div></div>`; }).join('')
+    + (want.filter((k) => !ops.some((c) => new RegExp('^\\s*lens\\s*:\\s*' + k, 'i').test(c.body))).map((k) => `<p class="muted" style="margin:.2rem 0">Waiting for a ${esc(LENS_NAME[k] || k)} opinion.</p>`).join(''));
+  box.innerHTML = results.filter((c) => c.kind !== 'opinion').map((c) => c.kind === 'event' ? `<p class="ev">${new Date(c.at * 1000).toLocaleString()} · ${md(c.body).replace(/^<p>|<\/p>$/g, '')} <span>(${esc(c.author)})</span></p>` : `<div style="border-left:3px solid var(--line);padding:.1rem 0 .1rem .8rem;margin-bottom:.8rem">
+    <p class="muted" style="margin:0;font-size:.85rem"><b style="color:var(--ink)">${esc(c.author)}</b> · ${esc(c.kind)} · ${new Date(c.at * 1000).toLocaleString()}</p><div class="md">${md(c.body)}</div></div>`).join('') || '<p class="muted" style="margin:0 0 .6rem">Nothing yet. Evidence, questions and decisions go here, so the description stays the specification.</p>';
+}
+async function upload(files) {
+  const id = S.open; if (!id) return;
+  for (const f of files) {
+    const name = f.name && f.name !== 'image.png' ? f.name : `screenshot-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    try { await api('POST', `/tasks/${id}/attachments?name=${encodeURIComponent(name)}`, f, true); toast(`Attached ${name}`); }
+    catch (e) { toast(`Not attached: ${e.message}`, true); }
+  }
+  await load(); loadShots(id);
+}
+
+/* ── The viewer: an image full screen, at fit or at its real size, with the card's other images one key away ── */
+function viewer(src) {
+  const all = [...new Set([...document.querySelectorAll('.drawer [data-light]')].map((n) => n.dataset.light))];
+  let i = Math.max(0, all.indexOf(src)); if (!all.length) all.push(src);
+  document.querySelector('.light')?.remove();
+  const d = document.createElement('div'); d.className = 'light'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Image');
+  const show = () => {
+    const el = document.querySelector(`.drawer [data-light="${all[i]}"]`); const cap = el?.querySelector('img')?.alt || el?.alt || '';
+    d.classList.remove('is-zoomed');
+    d.innerHTML = `<div class="light__bar"><span class="t">${esc(cap)}${all.length > 1 ? ` · ${i + 1} of ${all.length}` : ''}</span>
+      ${all.length > 1 ? '<button data-v="prev" aria-label="Previous image">←</button><button data-v="next" aria-label="Next image">→</button>' : ''}
+      <button data-v="zoom">Actual size</button><a href="${esc(all[i])}" target="_blank" rel="noreferrer">Open in a tab</a><button data-v="close">Close (Esc)</button></div>
+      <div class="light__stage"><img src="${esc(all[i])}" alt="${esc(cap)}"></div>`;
+  };
+  const step = (n) => { i = (i + n + all.length) % all.length; show(); };
+  d.addEventListener('click', (e) => {
+    e.stopPropagation(); const v = e.target.dataset?.v;
+    if (v === 'close') return d.remove(); if (v === 'prev') return step(-1); if (v === 'next') return step(1);
+    if (v === 'zoom' || e.target.closest('.light__stage')) { d.classList.toggle('is-zoomed'); const b = d.querySelector('[data-v=zoom]'); if (b) b.textContent = d.classList.contains('is-zoomed') ? 'Fit to screen' : 'Actual size'; }
+  });
+  d.__step = step; document.body.appendChild(d); show();
+}
+
+/* ── Events ── */
+document.addEventListener('click', async (e) => {
+  const el = e.target;
+  const pk = el.closest('[data-pick]'); if (pk) return pickOption(pk);
+  const dc = el.closest('[data-decide]');
+  if (dc) {
+    const art = dc.closest('.ix'); const id = dc.dataset.decide;
+    const words = art.querySelector('.else:not([hidden]) textarea')?.value.trim() || '';
+    const key = words ? 'other' : art.querySelector('input[type=radio]:checked')?.value;
+    if (!key) return toast('Pick an option first', true);
+    const label = words ? 'what you wrote' : art.querySelector('input[type=radio]:checked').closest('.opt').querySelector('b').textContent;
+    dc.disabled = true;
+    try { const r = await api('POST', `/tasks/${id}/decide`, { choice: key, text: words }); toast(r.suggested ? 'Suggestion added: its owner decides' : `Decided: ${label}`); await load(); }
+    catch (err) { dc.disabled = false; toast(err.message, true); }
+    return;
+  }
+  const ec = el.closest('[data-else]');
+  if (ec) { const box = ec.closest('.ix').querySelector('.else'); box.hidden = !box.hidden; ec.textContent = box.hidden ? 'Something else' : 'Use the options'; if (!box.hidden) box.querySelector('textarea').focus(); return; }
+  const ro = el.closest('[data-replyopen]');
+  if (ro) { const box = ro.closest('.ix').querySelector('.reply'); box.hidden = false; box.querySelector('textarea').focus(); return; }
+  const rp = el.closest('[data-reply]');
+  if (rp) {
+    const id = rp.dataset.reply; const text = rp.closest('.reply').querySelector('textarea').value.trim();
+    if (!text) return toast('Write your answer first', true);
+    try { await api('POST', `/tasks/${id}/comments`, { body: `**Answer:** ${text}`, kind: 'note' }); await api('PATCH', `/tasks/${id}`, { status: 'todo', metadata: { released: null } });
+      toast('Answered: the card is back with the agents'); await load(); } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const rq = el.closest('[data-requeue]');
+  if (rq) { try { await api('PATCH', `/tasks/${rq.dataset.requeue}`, { status: 'todo', metadata: { claimed_by: null, lease_expires: null } }); toast('Back in the queue'); await load(); } catch (err) { toast(err.message, true); } return; }
+  const md_ = el.closest('[data-markdone]');
+  if (md_) { try { await api('PATCH', `/tasks/${md_.dataset.markdone}`, { status: 'done' }); toast('Done'); await load(); } catch (err) { toast(err.message, true); } return; }
+  const op = el.closest('[data-open]'); if (op) return openDrawer(op.dataset.open);
+  const mo = el.closest('[data-mode]'); if (mo) return setMode(mo.dataset.mode);
+  const sc = el.closest('[data-scope]'); if (sc) { S.scope = sc.dataset.scope; localStorage.setItem('tr-scope', S.scope); return setMode('board'); }
+  const un = el.closest('[data-unshelve]'); if (un) { await api('POST', `/tasks/${un.dataset.unshelve}/unshelve`); toast('Back from the shelf'); await load(); return openDrawer(un.dataset.unshelve); }
+  const nn = el.closest('[data-notnow]'); if (nn) { await api('PATCH', `/tasks/${nn.dataset.notnow}`, { metadata: { shelf: 'later', shelved_at: Date.now() / 1000 } }); toast('On the later shelf. Bring it back from the shelf view.'); return load(); }
+  const ln = el.closest('[data-lens]'); if (ln && S.open) { const t = S.tasks.find((x) => x.id === S.open); const cur = asList(meta(t).lenses); const k = ln.dataset.lens; const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; await patchMeta(t.id, { lenses: next.length ? next : null }); return openDrawer(t.id); }
+  if (el.closest('[data-asknotify]')) return askNotify();
+  const sr = el.closest('[data-shelfrun]');
+  if (sr) {
+    if (sr.dataset.shelfrun === 'go') { const r = await api('POST', '/shelf', { days: 30, apply: true }); toast(`Moved ${r.count} to the later shelf`); return load(); }
+    const r = await api('POST', '/shelf', { days: 30, apply: false });
+    if (!r.count) return toast('No card has been idle for 30 days.');
+    sr.dataset.shelfrun = 'go'; sr.className = 'btn btn--primary'; sr.textContent = `Move ${r.count} idle cards to the shelf`; return;
+  }
+  const card = el.closest('.card'); if (card) return openDrawer(card.dataset.id);
+  const ep = el.closest('[data-epic]'); if (ep) { S.epic = ep.dataset.epic && S.epic !== ep.dataset.epic ? ep.dataset.epic : ''; closePicks(); return render(); }
+  if (el.id === 'done-all') { S.doneAll = true; return render(); }
+  const view = el.closest('[data-view]'); if (view) { if (view.dataset.view === 'prompt') return promptBox(); if (view.dataset.view === 'settings') return openSettings(); S.view = view.dataset.view; render(); return window.scrollTo(0, 0); }
+  if (el.closest('#filters, #m-ctx')) return menu(!$('top').classList.contains('is-open'));
+  if (el.closest('#m-close, #m-scrim')) return menu(false);
+  if (isPhone() && el.id === 'new') menu(false);
+  if (el.id === 'retry') { $('board').innerHTML = '<p class="empty">Reading the backlog…</p>'; return load(); }
+  if (el.id === 'prompt') return promptBox();
+  if (el.closest('[data-close]')) return closeDrawer();
+  if (el.id === 'd-save') return saveDrawer();
+  if (el.id === 'd-edit') { const t = S.tasks.find((x) => x.id === S.open); S.editing = true; $('d-md').outerHTML = `<textarea class="desc" aria-label="Description, in markdown">${esc(t.description || '')}</textarea>`; el.remove(); return; }
+  if (el.dataset.goto) { e.preventDefault(); return openDrawer(el.dataset.goto); }
+  if (el.dataset.peek) { $('d-peek').innerHTML = `<iframe class="peek" src="${esc(el.dataset.peek)}" title="Vision preview" loading="lazy"></iframe>`; return; }
+  const rep = el.closest('[data-report]');
+  if (rep) {
+    const d = document.createElement('div');
+    try { const r = await api('GET', `/timers/${encodeURIComponent(rep.dataset.report)}/report`); d.innerHTML = `<div class="scrim" style="z-index:49" data-x></div><div class="modal" role="dialog" aria-modal="true" aria-label="Loop report" style="max-height:78vh;overflow:auto"><div class="md">${md(r.markdown)}</div><div style="margin-top:1rem"><button class="btn" data-x>Close</button></div></div>`; }
+    catch (err) { return toast(`No report: ${err.message}`, true); }
+    d.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) d.remove(); }); document.body.appendChild(d); return;
+  }
+  const lit = el.closest('[data-light]'); if (lit) return viewer(lit.dataset.light);
+  if (el.dataset.delAtt) { await api('DELETE', `/attachments/${el.dataset.delAtt}`); await load(); return loadShots(S.open); }
+  if (el.dataset.unlink !== undefined) { const t = S.tasks.find((x) => x.id === S.open); const v = (meta(t).vision || []).slice(); v.splice(Number(el.dataset.unlink), 1); await patchMeta(t.id, { vision: v.length ? v : null }); return openDrawer(t.id); }
+  if (el.id === 'd-nadd') { const body = $('d-nbody').value.trim(); if (!body) return; await api('POST', `/tasks/${S.open}/comments`, { body, kind: $('d-nkind').value }); $('d-nbody').value = ''; await load(); return loadNotes(S.open); }
+  if (el.id === 'd-vadd') {
+    const url = $('d-vurl').value.trim(); if (!/^https?:\/\//.test(url)) return toast('A link starts with http:// or https://', true);
+    const t = S.tasks.find((x) => x.id === S.open); await patchMeta(t.id, { vision: [...(meta(t).vision || []), { label: $('d-vlabel').value.trim() || url, url }] }); return openDrawer(t.id);
+  }
+  if (el.id === 'd-pradd') { const v = $('d-pr').value.trim(); if (!/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+|^[\w.-]+\/[\w.-]+#\d+$/.test(v)) return toast('A pull request link, or owner/repo#12', true); const t = S.tasks.find((x) => x.id === S.open); await patchMeta(t.id, { prs: [...asList(meta(t).prs), v] }); toast('Linked'); return openDrawer(t.id); }
+  if (el.id === 'new') return newCard();
+  if (el.dataset.groom) return groom(el.dataset.groom);
+  if (el.id === 'g-use') { const t = S.tasks.find((x) => x.id === S.open); const line = el.dataset.accept; const desc = (t.description || '').replace(/\*\*Accept\.?\*\*[^\n]*\n?/i, '').trimEnd() + `\n\n**Accept.** ${line}\n`; await api('PATCH', `/tasks/${t.id}`, { description: desc, expected_updated_at: t.updated_at }); toast('Added'); await load(); return openDrawer(t.id); }
+  if (el.id === 'g-split') {
+    const t = S.tasks.find((x) => x.id === S.open); const parts = JSON.parse(el.dataset.cards); const mt = meta(t); const made = [];
+    for (const [i, c] of parts.entries()) { const r = await api('POST', '/tasks', { title: c.title, description: `**What is wrong.** Part ${i + 1} of "${t.title}".\n\n**Accept.** ${c.accept}\n`, priority: t.priority + i + 1, project: mt.project, metadata: { sprint: mt.sprint, epic: mt.epic, stage: mt.stage, badge: mt.badge || 'no-regret', size: 'S', model_tier: mt.model_tier || 'capable', created_by: 'board-split' } }); made.push(r.task_id); }
+    await api('POST', `/tasks/${t.id}/comments`, { body: `Split into ${made.length} cards: ${made.map((x) => x.slice(0, 8)).join(', ')}. This card stays open until you close it.`, kind: 'note' });
+    toast(`Created ${made.length} cards`); await load(); return openDrawer(t.id);
+  }
+  if (el.id === 'd-dgo') {
+    const choice = document.querySelector('input[name="d-choice"]:checked')?.value; const text = $('d-dtext').value.trim();
+    if (!choice) return toast('Pick an option first', true);
+    if (choice === 'other' && !text) return toast('Write what you want first', true);
+    try { const res = await api('POST', `/tasks/${S.open}/decide`, { choice, text }); toast(res.suggested ? 'Suggestion added to the card: its owner decides' : 'Decision recorded'); const id = S.open; if (isPhone()) closeDrawer(); await load(); if (!isPhone()) openDrawer(id); }
+    catch (err) { toast(err.message, true); }
+    return;
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const l = document.querySelector('.light');
+  if (l && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return l.__step(e.key === 'ArrowLeft' ? -1 : 1); }
+  if (e.key === 'Escape') { if (!$('settings').hidden) return closeSettings(); if (l) return l.remove(); const kh = document.getElementById('keys-help'); if (kh) return kh.remove(); if (S.open) return closeDrawer(); }
+  if (e.key === '/' && !e.target.closest('input, textarea, select')) { e.preventDefault(); $('q').focus(); }
+  if (!S.open && !l && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, select')) {
+    const n = document.querySelectorAll('.ix').length;
+    if (S.mode === 'inbox' && n && (e.key === 'j' || e.key === 'ArrowDown')) { e.preventDefault(); S.sel = Math.min(n - 1, S.sel + 1); return markSel(); }
+    if (S.mode === 'inbox' && n && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); S.sel = Math.max(0, S.sel - 1); return markSel(); }
+    if (S.mode === 'inbox' && n && e.key === 'Enter' && !e.target.closest('button, a')) { const id = document.querySelector(`.ix[data-ix="${S.sel}"] [data-open]`)?.dataset.open; if (id) return openDrawer(id); }
+    if (e.key === 'b' || e.key === 'i') return setMode(e.key === 'b' ? 'board' : 'inbox');
+    if (e.key === 'p' && !isPhone()) { e.preventDefault(); return $('bsw').click(); }
+    if (e.key === ',') { e.preventDefault(); return openSettings(); }
+    if (e.key === '?') { e.preventDefault(); return keysHelp(); }
+    if (S.mode === 'board' && (e.key === 'j' || e.key === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const cards = [...document.querySelectorAll('#board .card')]; if (!cards.length) return;
+      e.preventDefault();
+      const at = cards.indexOf(document.activeElement);
+      const next = at < 0 ? 0 : Math.max(0, Math.min(cards.length - 1, at + (e.key === 'j' || e.key === 'ArrowDown' ? 1 : -1)));
+      cards[next].focus(); cards[next].scrollIntoView({ block: 'nearest' }); return;
+    }
+  }
+  if (S.open && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, select')) {
+    if (e.key === 'd') { const r = document.querySelector('input[name="d-choice"]:checked') || document.querySelector('input[name="d-choice"]'); if (r) { e.preventDefault(); r.focus(); r.scrollIntoView({ block: 'center' }); } return; }
+    if (e.key === 's') { e.preventDefault(); return saveDrawer(); }
+    if (e.key === '?') { e.preventDefault(); return keysHelp(); }
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === 's' && S.open) { e.preventDefault(); saveDrawer(); }
+});
+$('q').addEventListener('input', (e) => { S.q = e.target.value; render(); });
+$('qa-form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('qa').value.trim(); if (v) { $('qa').value = ''; menu(false); draftCard(v); } });
+document.addEventListener('paste', (e) => { if (!S.open) return; const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); upload(files); } });
+document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('ix-more')) S.moreOpen = e.target.open; }, true);
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'd-file') return upload([...e.target.files]);
+  if (e.target.name === 'd-choice') return decideLabel();
+  // Fields save as you go: a tag, the status, the priority or the title is stored the moment it changes.
+  if (S.open && e.target.closest('.drawer__head')) saveDrawer(true);
+});
+document.addEventListener('dragstart', (e) => { const c = e.target.closest?.('.card'); if (c) { e.dataTransfer.setData('text/task', c.dataset.id); S.dragging = c.dataset.id; } });
+document.addEventListener('dragend', () => { S.dragging = null; document.querySelectorAll('.drop-before, .drop-after, .is-over').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'is-over')); });
+// Over a card in the same column the card lands before or after it (the half of the card the pointer is in); over the column's empty part it moves there.
+function dropPlace(e) {
+  const card = e.target.closest?.('.card'); if (!card || !S.dragging || card.dataset.id === S.dragging) return null;
+  const col = card.closest('.col'); const dragged = col.querySelector(`.card[data-id="${S.dragging}"]`);
+  if (!dragged) return null; // another column: it is a move, handled by the column
+  const r = card.getBoundingClientRect(); return { card, col, after: e.clientY > r.top + r.height / 2 };
+}
+document.addEventListener('dragover', (e) => {
+  const z = e.target.closest?.('.col, #d-drop'); if (!z) return; e.preventDefault();
+  document.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+  const p = dropPlace(e); if (p) p.card.classList.add(p.after ? 'drop-after' : 'drop-before'); else z.classList.add('is-over');
+});
+document.addEventListener('dragleave', (e) => e.target.closest?.('.col, #d-drop')?.classList.remove('is-over'));
+document.addEventListener('drop', async (e) => {
+  const drop = e.target.closest?.('#d-drop'); const col = e.target.closest?.('.col');
+  document.querySelectorAll('.is-over').forEach((n) => n.classList.remove('is-over'));
+  if (drop || (S.open && e.dataTransfer.files.length)) { e.preventDefault(); return upload([...e.dataTransfer.files]); }
+  const id = e.dataTransfer.getData('text/task'); if (!col || !id) return;
+  e.preventDefault();
+  const place = dropPlace(e);
+  if (place) {  // reorder inside the column: send the new order; the Hive hands the cards the priorities they already hold, in that order
+    const ids = [...place.col.querySelectorAll('.card')].map((c) => c.dataset.id).filter((x) => x !== id);
+    const at = ids.indexOf(place.card.dataset.id) + (place.after ? 1 : 0); ids.splice(at, 0, id);
+    try { await api('POST', '/tasks/reorder', { ids }); await load(); } catch (err) { toast(`Not reordered: ${err.message}`, true); }
+    return;
+  }
+  const key = col.dataset.col; const t = S.tasks.find((x) => x.id === id);
+  // "Waiting on you" is a kind of card, not a status: dropping there marks it a decision; dropping a decision elsewhere keeps it one.
+  const body = key === 'decide' ? { status: 'todo', metadata: { kind: 'decide' } } : { status: key };
+  if (key === 'todo' && isDecide(t) && !/^DECIDE/.test(t.title)) body.metadata = { kind: null };
+  try { await api('PATCH', `/tasks/${id}`, body); await load(); } catch (err) { toast(`Not moved: ${err.message}`, true); }
+});
+
+async function load() {
+  let tasks, timers;
+  try {
+    const j = await api('GET', '/tasks');
+    if (!Array.isArray(j.tasks)) throw new Error('the backlog answered, but not with a list of cards');
+    tasks = j.tasks.filter((t) => t && typeof t === 'object' && t.id).map(norm);
+    timers = (await api('GET', '/clock').catch(() => ({}))).timers;
+    const [ib, gr, pq] = await Promise.all([api('GET', '/inbox').catch(() => null), api('GET', '/groom').catch(() => null), api('GET', '/prs').catch(() => null)]);
+    S.prs = pq && Array.isArray(pq.queue) ? pq.queue : [];
+    S.night = await api('GET', '/nightshift').catch(() => null);
+    S.ladder = await api('GET', '/ladder').catch(() => null);
+    S.ins = await api('GET', '/insights' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
+    S.inbox = ib && Array.isArray(ib.items) ? ib : null; S.groom = gr && Array.isArray(gr.queue) ? gr.queue : []; S.lenses = (gr && gr.lenses) || {};
+  } catch (e) {
+    // Reading failed. If a board is already on screen it stays (it is at most 15 seconds old) and a line says so; otherwise the message is the page.
+    if (S.tasks.length) return toast(`Not refreshed: ${e.message}. Trying again shortly.`, true);
+    $('board').innerHTML = `<p class="empty" role="alert" style="grid-column:1/-1">The board could not read the backlog: ${esc(e.message)}. Nothing is lost. It tries again every 15 seconds. <button type="button" class="btn" id="retry">Try again now</button></p>`;
+    return;
+  }
+  S.tasks = tasks; S.timers = Array.isArray(timers) ? timers : [];
+  try { tabSignals(); } catch { /* never stop the board for a badge */ }
+  if (S.editing) return;
+  try { render(); openFromHash(); }
+  catch (e) { $('board').innerHTML = `<p class="empty" role="alert" style="grid-column:1/-1">The backlog was read (${S.tasks.length} cards) but the board could not draw it: ${esc(e.message)}. This is a fault in the board, not in your cards. <button type="button" class="btn" id="retry">Try again</button></p>`; }
+}
+// A prompt for the Claude on this computer, in one step. The board's server checks that you may send prompts, makes the card and
+// signs it; the loop service on this computer runs only signed prompt cards. The answer comes back on the card. When the loop
+// service is not set up here (no key), the old way still works: the words go to the loop page and you press Run there.
+const LOOP_URL = localStorage.getItem('tr-loop') || (/\.ts\.net$/.test(location.hostname) ? `https://${location.hostname}` : `http://${location.hostname}:7340`);
+function promptBox() {
+  const projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const direct = !!(S.me && S.me.prompts);
+  const d = document.createElement('div');
+  d.innerHTML = `<div class="scrim" style="z-index:49" data-x></div><form class="modal" role="dialog" aria-modal="true" aria-label="Prompt this computer"><h2>Prompt this computer</h2>
+    <p class="muted" style="margin:0 0 .6rem">${direct ? 'Write what you want done. A Claude on this computer does it in the repository you choose, under the loop\'s limits, when nothing else is running. The answer comes back on a card here.'
+      : 'The loop service is not set up on this computer, so this board cannot start a prompt itself. Continue on the loop page and press Run there (see docs/LEAVE-THE-DESK.md to set it up).'}</p>
+    <textarea id="p-text" style="min-height:9rem;margin-top:0" maxlength="4000" placeholder="For example: run the tests and tell me what fails" aria-label="Your prompt" required></textarea>
+    <div class="fields">
+      ${field('Repository', `<select id="p-project">${projects.map((p) => `<option${p === S.project ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
+      ${field('Model', '<select id="p-tier"><option value="capable">Capable (faster)</option><option value="frontier">Frontier (strongest)</option></select>')}
+    </div>
+    <div style="margin-top:1rem;display:flex;gap:.6rem"><button class="btn btn--primary" type="submit">${direct ? 'Send' : 'Continue on the loop page'}</button><button class="btn" type="button" data-x>Cancel</button></div></form>`;
+  d.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) d.remove(); });
+  document.body.appendChild(d); if (!isPhone()) d.querySelector('#p-text').focus();
+  const toLoop = (q) => { window.open(`${LOOP_URL}/#${q}`, '_blank', 'noopener'); d.remove(); toast('Opened the loop page: press Run there'); };
+  d.querySelector('form').onsubmit = async (ev) => {
+    ev.preventDefault(); const text = d.querySelector('#p-text').value.trim(); if (!text) return;
+    const body = { text, project: d.querySelector('#p-project').value, tier: d.querySelector('#p-tier').value };
+    const q = new URLSearchParams({ prompt: text, project: body.project, tier: body.tier });
+    if (!direct) return toLoop(q);
+    const btn = d.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const j = await api('POST', '/prompts', body);
+      d.remove(); toast('Sent. The answer comes back on the card.'); await load(); openDrawer(j.card);
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'Send';
+      if (/loop service/.test(e.message)) return toLoop(q);
+      toast(`Not sent: ${e.message}`, true);
+    }
+  };
+}
+// Links to the other things this board's host runs (TR_BOARD_LINKS on the server, a JSON list of {label, url, hint, health}).
+// A link with a health address says when what it opens is down. None by default: a fresh board shows only its own.
+function linkRows(links) {
+  return (Array.isArray(links) ? links : []).filter((l) => l && /^https?:\/\//.test(String(l.url || ''))).map((l, n) =>
+    `<li><a href="${esc(away(l.url))}" target="_blank" rel="noopener" data-health="${esc(l.health ? away(l.health) : '')}" id="lnk-${n}">${esc(l.label || l.url)}</a><span class="muted">${esc(l.hint || '')}</span></li>`).join('');
+}
+function checkLinks(root) {
+  root.querySelectorAll('a[data-health]').forEach((a) => { if (!a.dataset.health) return;
+    fetch(a.dataset.health, { mode: 'no-cors', cache: 'no-store' }).then(() => a.insertAdjacentHTML('afterend', ' <span class="dot dot--ok" title="running"></span>'),
+      () => a.insertAdjacentHTML('afterend', ' <span class="dot dot--down" title="not running"></span><span class="muted">not running</span>')); });
+}
+document.documentElement.dataset.theme = localStorage.getItem('tr-theme') || 'light';
+document.documentElement.dataset.size = localStorage.getItem('tr-size') || 'comfortable';
+/* Who is at the board (GET /whoami): a role and what it may do. The server refuses what a role may not do; the page only hides
+   the controls that would be refused. Roles: viewer reads; guest also comments and suggests; maintainer also decides and edits;
+   admin (the host) also deletes, sends prompts and manages People. A guest the network did not name is asked once. */
+const can = (cap) => !S.me || !Array.isArray(S.me.can) || S.me.can.includes(cap);
+async function whoami() {
+  try { S.me = await api('GET', '/whoami'); } catch { S.me = { role: 'admin', name: '', can: null }; }
+  if (S.me.role === 'guest' && !S.me.name) {
+    const typed = (window.prompt('Your name, shown beside your comments on this board') || '').trim().slice(0, 40);
+    if (typed) { localStorage.setItem('tr-name', typed); try { S.me = await api('GET', '/whoami'); } catch { /* keep what we have */ } }
+  }
+  document.body.classList.toggle('guest', !can('edit'));
+  for (const c of ['comment', 'suggest', 'decide', 'edit', 'delete', 'prompt', 'people']) document.body.classList.toggle('cannot-' + c, !can(c));
+  $('prompt').hidden = !can('prompt');
+  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; } catch { EPICS = {}; BLINKS = {}; }
+  const nm = S.me.name || 'You';
+  document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  document.querySelector('.me__name').textContent = nm;
+  document.querySelector('.me__role').textContent = ROLE_NAME[S.me.role] || S.me.role;
+  if (/^#settings/.test(location.hash)) openSettings(location.hash.split('/')[1]);
+}
+/* ── Settings: one place for you, the team, the loop, backups and links. #settings/<section> opens it; Escape or × closes it.
+   What a role may not use is not shown (the server refuses it anyway). ── */
+const ROLE_NAME = { viewer: 'Viewer', guest: 'Guest', maintainer: 'Maintainer', admin: 'Admin' };
+const ROLE_SELF = { viewer: 'you read the cards', guest: 'you read, comment and suggest answers', maintainer: 'you read, comment, decide and edit cards',
+  admin: 'you can do everything, including who opens which board, the loop and backups' };
+const ROLE_TEXT = { viewer: 'reads the cards', guest: 'reads, comments, suggests answers', maintainer: 'also decides and edits cards', admin: 'everything, like you' };
+const SECTIONS = [
+  ['you', 'You', () => true],
+  ['team', 'Team & access', () => can('people')],
+  ['ai', 'AI model', () => can('edit')],
+  ['epics', 'Epics', () => can('people')],
+  ['blinks', 'Board links', () => can('people')],
+  ['loop', 'Loop', () => can('loop')],
+  ['backups', 'Backups', () => can('loop')],
+  ['links', 'Links', () => true],
+];
+let setTimer = null;
+function openSettings(tab) {
+  const ok = SECTIONS.filter(([, , show]) => show());
+  S.setTab = ok.some(([k]) => k === tab) ? tab : (S.setTab && ok.some(([k]) => k === S.setTab) ? S.setTab : 'you');
+  history.replaceState(null, '', `#settings/${S.setTab}`);
+  $('set-nav').innerHTML = ok.map(([k, label]) => `<button type="button" data-tab="${k}" aria-current="${k === S.setTab}">${esc(label)}</button>`).join('');
+  $('settings').hidden = false; document.body.style.overflow = 'hidden'; menu(false);
+  renderSection();
+}
+function closeSettings() {
+  $('settings').hidden = true; document.body.style.overflow = ''; clearInterval(setTimer); setTimer = null;
+  if (/^#settings/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
+async function renderSection() {
+  clearInterval(setTimer); setTimer = null;
+  const body = $('set-body'), tab = S.setTab;
+  body.innerHTML = '<p class="muted">Loading…</p>';
+  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, ai: aiHtml, epics: epicsHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
+  catch (e) { body.innerHTML = `<p class="set__err" role="alert">${esc(e.message)}</p>`; }
+  if (tab === 'you') {
+    seg($('set-size'), [['comfortable', 'Normal'], ['large', 'Larger']], document.documentElement.dataset.size, (v) => { document.documentElement.dataset.size = v; localStorage.setItem('tr-size', v); renderSection(); });
+    seg($('set-theme'), [['light', 'Light'], ['dark', 'Dark']], document.documentElement.dataset.theme, (v) => { document.documentElement.dataset.theme = v; localStorage.setItem('tr-theme', v); renderSection(); });
+  }
+  if (tab === 'links') checkLinks(body);
+  if (tab === 'loop' || tab === 'backups') setTimer = setInterval(() => { if (!$('settings').hidden && !body.contains(document.activeElement)) renderSection(); }, 10000);
+}
+const allBoards = (extra = []) => [...new Set([...S.tasks.map((x) => meta(x).project), ...extra].filter(Boolean))].sort();
+const ago = (ts) => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
+/* You */
+async function youHtml() {
+  const me = S.me || {};
+  return `<section class="set__sec"><h3>${esc(me.name || 'You')}</h3>
+    <p>${esc(ROLE_NAME[me.role] || me.role)}: ${esc(ROLE_SELF[me.role] || '')}.${me.projects ? ` You see ${me.projects.length === 1 ? 'the board' : 'the boards'} <b>${me.projects.map(esc).join(', ')}</b>.` : ' You see every board.'}</p>
+    ${me.login && me.login.startsWith('link:') ? '<p><a class="btn" href="/leave">Sign out on this browser</a></p>' : ''}</section>
+    <section class="set__sec"><h3>Display</h3>
+      <div class="set__row"><span>Text size</span><div class="seg" id="set-size" role="group" aria-label="Text size"></div></div>
+      <div class="set__row"><span>Theme</span><div class="seg" id="set-theme" role="group" aria-label="Theme"></div></div></section>
+    <section class="set__sec"><h3>Notifications</h3><p class="muted">A notice on this device when a new decision waits on you, while the board is open.</p>
+      <button type="button" class="btn" data-snotify>${'Notification' in window && Notification.permission === 'granted' ? 'On for this browser' : 'Tell me about new decisions'}</button></section>`;
+}
+
+/* Team & access: a grid of people and boards. Every change is saved at once. */
+async function teamHtml(shown) {
+  const [j, pj] = await Promise.all([api('GET', '/people'), api('GET', '/tasks/projects').catch(() => ({ projects: [] }))]);
+  const boards = allBoards([...pj.projects.map((x) => x.name), ...j.people.flatMap((p) => p.projects || [])]);
+  const roleSel = (cur, attr) => `<select ${attr}>${Object.keys(ROLE_NAME).map((r) => `<option value="${r}"${r === cur ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select>`;
+  const row = (p) => {
+    const all = p.projects === null;
+    return `<tr data-login="${esc(p.login)}"><th scope="row"><b>${esc(p.name)}</b><small>${p.login.startsWith('link:') ? 'personal link' : esc(p.login)}</small></th>
+      <td>${roleSel(p.role, `data-prole aria-label="Role of ${esc(p.name)}"`)}</td>
+      <td class="c" data-label="All boards"><input type="checkbox" data-all${all ? ' checked' : ''} aria-label="${esc(p.name)} sees every board"></td>
+      ${boards.map((b) => `<td class="c" data-label="${esc(b)}"><input type="checkbox" data-board="${esc(b)}"${all || (p.projects || []).includes(b) ? ' checked' : ''}${all ? ' disabled' : ''} aria-label="${esc(p.name)} sees ${esc(b)}"></td>`).join('')}
+      <td class="acts"><div class="acts__in"><button type="button" class="btn" data-plink title="A new link; the old one stops working">New link</button><button type="button" class="linkish" data-pdel>Remove</button></div></td></tr>`;
+  };
+  return `${shown ? `<div class="newlink" role="status"><strong>Send this link to ${esc(shown.name)}</strong><span class="muted">It is shown once. Opening it signs them in on that browser.</span>${/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(shown.link) ? '<span class="bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</span>' : ''}<input readonly value="${esc(shown.link)}" aria-label="Personal link"><button type="button" class="btn btn--primary" data-copy>Copy link</button></div>` : ''}
+    <section class="set__sec"><h3>Who can open which board</h3>
+      <p class="muted">Tick the boards each person can open. Changes are saved as you make them. ${Object.entries(ROLE_TEXT).map(([r, t]) => `<b>${ROLE_NAME[r]}</b> ${t}`).join(' · ')}.</p>
+      <div class="acc-wrap"><table class="acc"><thead><tr><th>Person</th><th>Role</th><th class="c">All boards</th>${boards.map((b) => `<th class="c"><span>${esc(b).replace(/[-_]/g, '$&<wbr>')}</span></th>`).join('')}<th></th></tr></thead>
+      <tbody><tr class="acc__host"><th scope="row"><b>${esc(S.me.name || 'You')}</b><small>the host, at this computer</small></th><td>Admin</td><td class="c" data-label="All boards">✓</td>${boards.map((b) => `<td class="c acc__b" data-label="${esc(b)}">✓</td>`).join('')}<td></td></tr>
+      ${j.people.map(row).join('')}</tbody></table></div>
+      ${j.people.length ? '' : '<p class="muted">Only you use this board now, and everyone who can reach it counts as you. Invite the first person below: from then on the board checks everyone.</p>'}</section>
+    <section class="set__sec"><h3>Invite someone</h3>
+      <div class="inv"><label>Name<input id="iv-name" maxlength="40" placeholder="Their name" autocomplete="off"></label>
+        <label>Role${roleSel('guest', 'id="iv-role"')}</label></div>
+      <fieldset class="inv__boards"><legend>Boards they can open</legend>
+        <label><input type="checkbox" id="iv-all"> All boards</label>${boards.map((b) => `<label><input type="checkbox" data-ivb="${esc(b)}"${b === S.project ? ' checked' : ''}> ${esc(b)}</label>`).join('')}</fieldset>
+      <details class="inv__more"><summary>They reach the board through Tailscale</summary><label>Their Tailscale login (optional)<input id="iv-login" placeholder="name@example.com"></label></details>
+      <button type="button" class="btn btn--primary" data-invite>Invite and make their link</button></section>`;
+}
+async function teamAgain(shown) { $('set-body').innerHTML = await teamHtml(shown); $('set-body').scrollTop = 0; if (shown) $('set-body').querySelector('.newlink input').select(); }
+async function saveRow(tr) {
+  const all = tr.querySelector('[data-all]').checked;
+  tr.querySelectorAll('[data-board]').forEach((c) => { c.disabled = all; if (all) c.checked = true; });
+  const projects = all ? ['*'] : [...tr.querySelectorAll('[data-board]:checked')].map((c) => c.dataset.board);
+  const name = tr.querySelector('b').textContent;
+  await api('PATCH', `/people/${encodeURIComponent(tr.dataset.login)}`, { role: tr.querySelector('[data-prole]').value, projects });
+  toast(`Saved: ${name} ${all ? 'sees every board' : projects.length ? `sees ${projects.length === 1 ? projects[0] : projects.length + ' boards'}` : 'sees no board'}`);
+}
+
+/* AI model: the board's own, or the person's own key for Claude, OpenAI or OpenRouter. */
+async function aiHtml() {
+  const ai = (S.me && S.me.ai) || { providers: {} }; const c = aiChoice() || { provider: 'host' };
+  const P = ai.providers || {}; const want = S.aiPick || c.provider; const cur = P[want] ? want : 'host';
+  const opt = (k, title, sub) => `<label class="aiopt"><input type="radio" name="ai-p" value="${k}"${k === cur ? ' checked' : ''}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`;
+  const spec = P[cur] || {};
+  const remembered = !!localStorage.getItem('tr-ai');
+  return `<section class="set__sec"><h3>Which model drafts and grooms your cards</h3>
+      <p class="muted">The board asks a model when it drafts a card from one sentence, suggests an Accept line, or splits a card. Agents and the loop are not affected: they use the AI their own owner set up.</p>
+      <div class="aiopts">${opt('host', "The board's model", ai.host ? `set up by the host: ${ai.host}` : 'none set up: you get a plain template')}
+        ${Object.entries(P).map(([k, v]) => opt(k, v.label, 'your own key')).join('')}</div></section>
+    ${cur === 'host' ? '' : `<section class="set__sec"><h3>${esc(spec.label || '')}</h3>
+      <div class="inv"><label>Model${spec.models && spec.models.length
+        ? `<select id="ai-model">${spec.models.map((m) => `<option${m === (c.provider === cur && c.model ? c.model : spec.default) ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`
+        : `<input id="ai-model" value="${esc(c.provider === cur ? c.model || '' : spec.default || '')}" placeholder="the model's name, as ${esc(spec.label)} lists it" autocomplete="off" spellcheck="false">`}</label>
+        <label>Your API key<input id="ai-key" type="password" value="${esc(c.provider === cur ? c.key || '' : '')}" placeholder="paste it here" autocomplete="off" spellcheck="false"></label></div>
+      <p class="muted">No key yet? <a href="${esc(spec.keys || '#')}" target="_blank" rel="noopener">Make one at ${esc((spec.keys || '').replace(/^https:\/\/([^/]+).*/, '$1'))}</a>. Use a key with a spending limit.</p>
+      <label class="set__check"><input type="checkbox" id="ai-remember"${remembered || !c.key ? ' checked' : ''}> Remember it on this device (otherwise it is forgotten when you close the tab)</label>
+      <p class="muted">Your key stays in this browser. The board's server uses it only for the request that needs it and never stores or logs it. Anyone who uses this browser profile can use it.</p></section>`}
+    <div class="set__btns"><button type="button" class="btn btn--primary" data-ai="save">Save</button><button type="button" class="btn" data-ai="test">Save and test</button>
+      ${c.key ? '<button type="button" class="btn btn--quiet" data-ai="forget">Forget my key</button>' : ''}</div>
+    <p id="ai-status" class="muted" role="status"></p>`;
+}
+function aiSave() {
+  const b = $('set-body'); const provider = b.querySelector('input[name="ai-p"]:checked')?.value || 'host';
+  localStorage.removeItem('tr-ai'); sessionStorage.removeItem('tr-ai');
+  if (provider === 'host') { S.aiPick = ''; localStorage.setItem('tr-ai', JSON.stringify({ provider })); return { provider }; }
+  S.aiPick = '';
+  const c = { provider, model: (b.querySelector('#ai-model')?.value || '').trim(), key: (b.querySelector('#ai-key')?.value || '').trim() };
+  (b.querySelector('#ai-remember')?.checked ? localStorage : sessionStorage).setItem('tr-ai', JSON.stringify(c));
+  return c;
+}
+
+/* Epics: the board's epics, a short code and a name each. Cards name their epic by its code. */
+async function epicsHtml() {
+  const used = {}; S.tasks.forEach((t) => { const k = meta(t).epic; if (k) used[k] = (used[k] || 0) + 1; });
+  const codes = [...new Set([...Object.keys(EPICS), ...Object.keys(used)])];
+  const row = (k, n) => `<div class="eprow"><span class="epdot" style="background:${epVar(k)}"></span><input class="epcode" value="${esc(k)}" maxlength="3" aria-label="Code"><input class="epname" value="${esc(n)}" maxlength="80" placeholder="What this epic delivers" aria-label="Name"><span class="muted">${used[k] || 0} cards</span><button type="button" class="linkish" data-eprm>Remove</button></div>`;
+  return `<section class="set__sec"><h3>Epics</h3><p class="muted">An epic groups cards toward one outcome; the board shows its progress and filters by it. A card names its epic by its code (one to three letters).</p>
+      <div id="eplist">${codes.map((k) => row(k, EPICS[k] || '')).join('') || '<p class="muted">No epics yet.</p>'}</div>
+      <div class="set__btns"><button type="button" class="btn" data-epadd>Add an epic</button><button type="button" class="btn btn--primary" data-epsave>Save the epics</button></div></section>`;
+}
+
+/* Board links: each board's architecture page, target UI/UX, docs, README, repository and environments. People see them on
+   the board and on each card; agents get them at the top of every context pack (tr context, tr start, the work MCP). */
+async function blinksHtml() {
+  const boards = allBoards(Object.keys(BLINKS));
+  const pick = S.blinkBoard && boards.includes(S.blinkBoard) ? S.blinkBoard : (S.project !== 'all' && boards.includes(S.project) ? S.project : boards[0]);
+  S.blinkBoard = pick;
+  const kinds = Object.entries(LINK_KINDS);
+  const row = (x) => `<div class="blrow"><select class="bl-kind" aria-label="Kind">${kinds.map(([k, l]) => `<option value="${k}"${k === x.kind ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <input class="bl-label" value="${esc(x.label || '')}" maxlength="60" placeholder="What it is" aria-label="Label">
+    <input class="bl-url" value="${esc(x.url || '')}" placeholder="https://… or http://localhost:…" aria-label="Address">
+    <input class="bl-note" value="${esc(x.note || '')}" maxlength="140" placeholder="Note (optional)" aria-label="Note">
+    <button type="button" class="linkish" data-blrm>Remove</button></div>`;
+  const links = BLINKS[pick] || [];
+  return `<section class="set__sec"><h3>Board links</h3>
+      <p class="muted">The places someone working this board needs: its architecture page, the running target UI/UX, docs, the README, the repository and its deployed environments. They show on the board and on every card, and agents get them at the top of each card's context pack. They are data on the board, not part of Total Recall.</p>
+      <div class="inv"><label>Board<select id="bl-board">${boards.map((b) => `<option${b === pick ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label></div>
+      <div id="bllist">${links.map(row).join('') || '<p class="muted">No links yet.</p>'}</div>
+      <div class="set__btns"><button type="button" class="btn" data-bladd>Add a link</button><button type="button" class="btn btn--primary" data-blsave>Save ${esc(pick || '')}'s links</button></div></section>`;
+}
+
+/* Loop */
+async function loopHtml() {
+  const r = await fetch('/loop', { headers: { 'X-Editor': 'board' } }); const st = await r.json().catch(() => ({}));
+  if (!r.ok) return `<section class="set__sec"><h3>The loop is not connected</h3><p>${esc(st.error || r.status)}</p>
+    <p class="muted">Run <code>~/tr-bring-up.sh</code> on the computer (or see docs/LEAVE-THE-DESK.md): it starts the loop service and connects it to this board.</p></section>`;
+  const a = st.away || {}, run = st.run, used = Math.round(st.minutes_today || 0), limit = Math.round(st.daily_limit || 0);
+  const projects = st.projects || [];
+  const opt = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const now = run ? `<b>Working</b> on ${esc(run.project)} with the ${esc(run.tier)} model${run.remaining_minutes != null ? `, ${Math.round(run.remaining_minutes)} min left` : ''}${run.prompt ? ' (a prompt)' : ''}.`
+    : st.paused ? '<b>Paused.</b> Nothing starts until you resume.' : a.active ? '<b>Keep working is on.</b> The next window starts when there is a workable card.' : '<b>Idle.</b> Nothing is running.';
+  return `<section class="set__sec"><h3>Now</h3><p class="loopnow">${now}</p>
+      <div class="meter" role="img" aria-label="${used} of ${limit} minutes used today"><i style="width:${limit ? Math.min(100, used / limit * 100) : 0}%"></i></div>
+      <p class="muted">${used} of ${limit} minutes used today. ${st.waiting ? `${plural(st.waiting, 'decision waits', 'decisions wait')} on you.` : ''}</p>
+      <div class="set__btns">${run ? '<button type="button" class="btn" data-loop="stop">Stop this run</button>' : ''}
+        ${st.paused ? '<button type="button" class="btn btn--primary" data-loop="resume">Resume</button>' : '<button type="button" class="btn" data-loop="pause">Pause everything</button>'}</div></section>
+    <section class="set__sec"><h3>Keep working</h3>
+      ${a.active ? `<p>On${a.until ? ` until ${new Date(a.until * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ' until you stop it'}, on ${esc((a.projects || []).join(', '))}: ${a.windows || 0} windows so far, ${a.closed || 0} cards closed.</p>
+        <button type="button" class="btn" data-loop="away-off">Turn off</button>`
+      : `<p class="muted">The loop picks the next card it can do, works ${'45'} minutes, and starts again, within the daily minutes. Three windows that close nothing pause it.</p>
+        <div class="inv"><label>For${'<select id="lw-hours">' + opt([['4', '4 hours'], ['8', '8 hours'], ['24', '24 hours'], ['0', 'Until I stop it']], '0') + '</select>'}</label>
+          <label>Model<select id="lw-tier">${opt([['capable', 'Capable'], ['frontier', 'Frontier']], 'capable')}</select></label></div>
+        <fieldset class="inv__boards"><legend>Boards</legend>${projects.map((p) => `<label><input type="checkbox" data-lwb="${esc(p)}" checked> ${esc(p)}</label>`).join('')}</fieldset>
+        <button type="button" class="btn btn--primary" data-loop="away-on">Start keep working</button>`}</section>
+    <section class="set__sec"><h3>One run now</h3>
+      <div class="inv"><label>Board<select id="lr-project">${opt(projects.map((p) => [p, p]), S.project)}</select></label>
+        <label>Model<select id="lr-tier">${opt([['capable', 'Capable'], ['frontier', 'Frontier']], 'capable')}</select></label>
+        <label>Minutes<select id="lr-min">${opt([['15', '15'], ['30', '30'], ['45', '45'], ['60', '60']], '45')}</select></label></div>
+      <button type="button" class="btn" data-loop="start"${run ? ' disabled title="A run is going"' : ''}>Start a run</button></section>
+    <section class="set__sec"><h3>What it may do</h3><p class="muted">${esc(st.autonomy_text || '')}</p></section>
+    <section class="set__sec"><h3>Last runs</h3><ul class="set__list">${(st.runs || []).map((x) => `<li><b>${esc(x.project)}</b><span class="muted">${esc(x.state || '')}${x.closed != null ? ` · ${x.closed} closed` : ''} · ${x.started ? ago(x.started) : ''}${x.prompt ? ' · prompt' : ''}</span></li>`).join('') || '<li class="muted">None yet.</li>'}</ul></section>`;
+}
+
+/* Backups */
+async function backupsHtml() {
+  const r = await fetch('/backups', { headers: { 'X-Editor': 'board' } }); const b = await r.json().catch(() => ({}));
+  if (!r.ok) return `<section class="set__sec"><h3>Backups cannot be read here</h3><p>${r.status === 404 ? 'The loop service on the computer is older than this board. Restart it: <code>systemctl --user restart total-recall-loopd</code>' : esc(b.error || r.status)}</p></section>`;
+  const list = b.backups || [];
+  const week = list.find((x) => x.age_days >= 6);
+  const next = b.timer && b.timer.next ? b.timer.next : null;
+  return `<section class="set__sec"><h3>Backups</h3>
+      <p>${list.length ? `Newest: <b>${esc(ago(list[0].taken_at))}</b>.` : '<b>No backup yet.</b>'}
+        ${week ? `A week-old copy: <b>${esc(week.age_days)} days</b>.` : 'No week-old copy yet: one is kept every week.'}</p>
+      <p class="muted">Every night${next ? ` (next: ${esc(next)})` : ''}${b.timer && !b.timer.active ? ' <b class="bad">the nightly timer is off: scripts/tr-backup install</b>' : ''}. Kept: the newest ${b.keep || 5}, plus ${b.weeks || 2} weekly copies, so one is always about a week old. Each copy holds every card, memory and attachment, and is checked to open.</p>
+      <div class="set__btns"><button type="button" class="btn btn--primary" data-backup${b.now_running ? ' disabled' : ''}>${b.now_running ? 'Backing up…' : 'Back up now'}</button></div>
+      ${b.last_run ? `<p class="${b.last_run.ok ? 'muted' : 'bad'}">Last “back up now”: ${esc(b.last_run.out || '')}</p>` : ''}</section>
+    <section class="set__sec"><h3>Kept</h3><ul class="set__list">${list.map((x) => `<li><b>${esc(new Date(x.taken_at * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</b>
+      <span class="muted">${x.tasks ?? '?'} cards · ${Math.round((x.bytes || 0) / 1048576)} MB</span>${x.weekly ? '<span class="chip">weekly</span>' : ''}</li>`).join('') || '<li class="muted">None.</li>'}</ul>
+      <p class="muted">To put one back: <code>scripts/tr-backup restore-help</code> on the computer.</p></section>`;
+}
+
+/* Links */
+async function linksHtml() {
+  return `<section class="set__sec"><h3>Open</h3><ul class="set__list">
+      <li><a href="/vision" target="_blank" rel="noopener">Plan</a><span class="muted">Total Recall's own vision, architecture and plan</span></li>
+      ${linkRows(can('edit') ? S.me.links : [])}
+      ${can('memory') ? '<li><a href="/">Memory explorer</a><span class="muted">the memory store, its graph and search</span></li>' : ''}
+      ${can('loop') ? `<li><a href="${esc(LOOP_URL)}/" target="_blank" rel="noopener">Loop page</a><span class="muted">the loop's own page, for the phone</span></li>` : ''}</ul></section>`;
+}
+
+$('me').addEventListener('click', () => openSettings());
+window.addEventListener('hashchange', () => { if (/^#settings/.test(location.hash)) openSettings(location.hash.split('/')[1]); });
+$('settings').addEventListener('click', async (ev) => {
+  const t = ev.target;
+  if (t.closest('[data-sx]')) return closeSettings();
+  const tab = t.closest('[data-tab]'); if (tab) { S.setTab = tab.dataset.tab; return openSettings(S.setTab); }
+  if (t.closest('[data-snotify]')) return askNotify();
+  if (t.closest('[data-copy]')) { const i = $('set-body').querySelector('.newlink input'); i.select(); try { await navigator.clipboard.writeText(i.value); toast('Copied'); } catch { document.execCommand('copy'); toast('Copied'); } return; }
+  const tr = t.closest('tr[data-login]'); const login = tr && encodeURIComponent(tr.dataset.login);
+  try {
+    if (t.closest('[data-invite]')) {
+      const b = $('set-body'); const name = b.querySelector('#iv-name').value.trim(); if (!name) { b.querySelector('#iv-name').focus(); return toast('Write their name first', true); }
+      const projects = b.querySelector('#iv-all').checked ? ['*'] : [...b.querySelectorAll('[data-ivb]:checked')].map((c) => c.dataset.ivb);
+      if (!projects.length) return toast('Tick at least one board', true);
+      const r = await api('POST', '/people', { name, role: b.querySelector('#iv-role').value, projects, login: b.querySelector('#iv-login').value.trim() || null });
+      return teamAgain({ name, link: r.link });
+    }
+    if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${login}/link`); return teamAgain({ name: tr.querySelector('b').textContent, link: r.link }); }
+    if (t.closest('[data-pdel]')) { if (!confirm(`Remove ${tr.querySelector('b').textContent}? Their link stops working.`)) return; await api('DELETE', `/people/${login}`); toast('Removed'); return teamAgain(); }
+    const lb = t.closest('[data-loop]');
+    if (lb) {
+      const b = $('set-body'); const act = lb.dataset.loop; lb.disabled = true;
+      const body = act === 'start' ? { project: b.querySelector('#lr-project').value, tier: b.querySelector('#lr-tier').value, minutes: +b.querySelector('#lr-min').value }
+        : act === 'away-on' ? { on: true, hours: +b.querySelector('#lw-hours').value, tier: b.querySelector('#lw-tier').value, projects: [...b.querySelectorAll('[data-lwb]:checked')].map((c) => c.dataset.lwb) }
+        : act === 'away-off' ? { on: false } : {};
+      if (act === 'stop' && !confirm('Stop the run now? The card it holds is given back.')) { lb.disabled = false; return; }
+      await api('POST', `/loop/${act.startsWith('away') ? 'away' : act}`, body);
+      toast({ start: 'Started', stop: 'Stopped', pause: 'Paused', resume: 'Resumed', 'away-on': 'Keep working is on', 'away-off': 'Keep working is off' }[act]);
+      return renderSection();
+    }
+    if (t.closest('[data-backup]')) { await api('POST', '/backups'); toast('Backing up: it takes a minute'); return renderSection(); }
+    const ai = t.closest('[data-ai]');
+    if (ai) {
+      if (ai.dataset.ai === 'forget') { localStorage.removeItem('tr-ai'); sessionStorage.removeItem('tr-ai'); toast('Your key is forgotten on this device'); return renderSection(); }
+      const c = aiSave(); if (ai.dataset.ai === 'save') { toast('Saved'); return renderSection(); }
+      await renderSection();
+      let st = $('ai-status'); st.className = 'muted'; st.textContent = 'Asking the model…';
+      const r = await api('POST', '/ai/test', {}).catch((e) => ({ ok: false, error: e.message }));
+      st = $('ai-status'); st.className = r.ok ? 'ok' : 'bad';
+      st.textContent = r.ok ? `It works: ${r.model} answered in ${r.ms} ms.` : `It does not work yet: ${r.error || 'no answer'}`;
+      return;
+    }
+    if (t.closest('[data-bladd]')) {
+      const list = $('bllist'); if (list.querySelector('p.muted')) list.innerHTML = '';
+      const kinds = Object.entries(LINK_KINDS);
+      list.insertAdjacentHTML('beforeend', `<div class="blrow"><select class="bl-kind" aria-label="Kind">${kinds.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select><input class="bl-label" maxlength="60" placeholder="What it is" aria-label="Label"><input class="bl-url" placeholder="https://… or http://localhost:…" aria-label="Address"><input class="bl-note" maxlength="140" placeholder="Note (optional)" aria-label="Note"><button type="button" class="linkish" data-blrm>Remove</button></div>`);
+      return list.lastElementChild.querySelector('.bl-label').focus();
+    }
+    if (t.closest('[data-blrm]')) { t.closest('.blrow').remove(); return; }
+    if (t.closest('[data-blsave]')) {
+      const links = [...$('bllist').querySelectorAll('.blrow')].map((r) => ({ kind: r.querySelector('.bl-kind').value, label: r.querySelector('.bl-label').value.trim(), url: r.querySelector('.bl-url').value.trim(), note: r.querySelector('.bl-note').value.trim() })).filter((x) => x.label || x.url);
+      const r = await api('PUT', `/settings/links/${encodeURIComponent(S.blinkBoard)}`, { links });
+      BLINKS[r.project] = r.links; toast(`Saved ${r.links.length} link${r.links.length === 1 ? '' : 's'} for ${r.project}`); render(); return renderSection();
+    }
+    if (t.closest('[data-epadd]')) { $('eplist').insertAdjacentHTML('beforeend', '<div class="eprow"><span class="epdot"></span><input class="epcode" maxlength="3" aria-label="Code" placeholder="E"><input class="epname" maxlength="80" placeholder="What this epic delivers" aria-label="Name"><span class="muted">new</span><button type="button" class="linkish" data-eprm>Remove</button></div>'); return $('eplist').lastElementChild.querySelector('.epcode').focus(); }
+    if (t.closest('[data-eprm]')) { t.closest('.eprow').remove(); return; }
+    if (t.closest('[data-epsave]')) {
+      const epics = {}, unnamed = [];
+      for (const r of $('eplist').querySelectorAll('.eprow')) { const k = r.querySelector('.epcode').value.trim().toUpperCase(); const n = r.querySelector('.epname').value.trim(); if (k && n) epics[k] = n; else if (k) unnamed.push(k); }
+      EPICS = (await api('PUT', '/settings/epics', { epics })).epics; render(); await renderSection();
+      return toast(unnamed.length ? `Saved. Not saved, no name yet: ${unnamed.join(', ')}` : 'Epics saved');
+    }
+  } catch (e) { toast(`Not done: ${e.message}`, true); renderSection(); }
+});
+$('settings').addEventListener('change', async (ev) => {
+  const t = ev.target; const tr = t.closest('tr[data-login]');
+  if (tr && (t.matches('[data-prole]') || t.matches('[data-all]') || t.matches('[data-board]'))) {
+    try { await saveRow(tr); } catch (e) { toast(`Not saved: ${e.message}`, true); teamAgain(); }
+  }
+  if (t.id === 'iv-all') $('set-body').querySelectorAll('[data-ivb]').forEach((c) => { c.checked = t.checked; c.disabled = t.checked; });
+  if (t.name === 'ai-p') { S.aiPick = t.value; renderSection(); }   // shown, not saved, until Save
+  if (t.id === 'bl-board') { S.blinkBoard = t.value; renderSection(); }
+});
+
+whoami().then(load);
+setInterval(() => { if (!S.open && !document.hidden) load(); }, 15000);
+</script>
+</body>
+</html>

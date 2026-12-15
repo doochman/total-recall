@@ -1,0 +1,30 @@
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.git
+.github
+*.db
+*.log
+.env
+docker/
+benchmarks/
+papers/
+tools/
+# ...except the Memory Explorer files the Docker image's `explore` command
+# actually needs at runtime (see docker/Dockerfile) — everything else under
+# tools/ (dev scripts, benchmarks) stays excluded from the image.
+!tools/memory_explorer.py
+!tools/memory_explorer.html
+!tools/board.html
+!tools/vision.html
+!tools/proposals/
+!tools/proposals/**
+!tools/static/
+!tools/static/**
+tests/
+*.egg-info
+dist/
+build/

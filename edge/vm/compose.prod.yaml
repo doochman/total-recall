@@ -1,0 +1,29 @@
+# The production front door on the rented server. Host networking: Caddy reaches the tailnet (the home computer) through the host.
+# Apps that run ON this server go on the `apps` network below and are reached as http://<service>:<port> only if you add `networks: [apps]`
+# to caddy instead of host networking; keep it simple: publish an on-server app on 127.0.0.1:<port> and proxy to http://127.0.0.1:<port>.
+services:
+  caddy:
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      HOME_UP: ${HOME_UP:-desk}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - caddy_data:/data
+      - caddy_logs:/var/log/caddy
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/config", "/tmp"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "--no-check-certificate", "https://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  caddy_data: {}
+  caddy_logs: {}

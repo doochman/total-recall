@@ -1,0 +1,635 @@
+{
+  "k": 5,
+  "n_tasks": 20,
+  "mean_system_ndcg": 0.9067,
+  "mean_base_ndcg": 0.9067,
+  "delta": 0.0,
+  "wins": 0,
+  "ties": 20,
+  "losses": 0,
+  "gate_pass": true,
+  "gate_threshold": 0.65,
+  "per_task": [
+    {
+      "task": "debugging the authentication system",
+      "system_ndcg": 0.8529,
+      "baseline_ndcg": 0.8529,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "The session middleware checks the Authorization header first.",
+        "Alice is a Python developer on the ML team.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "The auth service uses JWT tokens with a 24h expiry.",
+        "Rate limiting on /login: 5 attempts per minute per IP."
+      ],
+      "baseline_top5": [
+        "The session middleware checks the Authorization header first.",
+        "Alice is a Python developer on the ML team.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "The auth service uses JWT tokens with a 24h expiry.",
+        "Rate limiting on /login: 5 attempts per minute per IP."
+      ],
+      "relevant": [
+        "The auth service uses JWT tokens with a 24h expiry.",
+        "Login failures are logged to auth_errors table in Postgres.",
+        "The session middleware checks the Authorization header first.",
+        "Rate limiting on /login: 5 attempts per minute per IP.",
+        "Bug: JWT secret was rotated on 2026-05-30; old tokens still accepted until 2026-06-01."
+      ]
+    },
+    {
+      "task": "understanding the RFC memory compression codec",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 0.8,
+      "baseline_p": 0.8,
+      "system_r": 0.8,
+      "baseline_r": 0.8,
+      "system_top5": [
+        "The RFC codec uses Ramanujan-Fourier transforms as a basis for lossy vector compression.",
+        "Semantic tier: K_rft=10, K_dct=0, achieving ~17x compression ratio.",
+        "Episodic tier: K_rft=40, K_dct=40, achieving ~6x compression with good SNR.",
+        "SNR of 0.2 dB for semantic memories \u2014 decoded embedding is approximate, but emb_f16 is used for search.",
+        "Bob prefers dark mode in VS Code."
+      ],
+      "baseline_top5": [
+        "The RFC codec uses Ramanujan-Fourier transforms as a basis for lossy vector compression.",
+        "Semantic tier: K_rft=10, K_dct=0, achieving ~17x compression ratio.",
+        "Episodic tier: K_rft=40, K_dct=40, achieving ~6x compression with good SNR.",
+        "SNR of 0.2 dB for semantic memories \u2014 decoded embedding is approximate, but emb_f16 is used for search.",
+        "Bob prefers dark mode in VS Code."
+      ],
+      "relevant": [
+        "The RFC codec uses Ramanujan-Fourier transforms as a basis for lossy vector compression.",
+        "Semantic tier: K_rft=10, K_dct=0, achieving ~17x compression ratio.",
+        "Episodic tier: K_rft=40, K_dct=40, achieving ~6x compression with good SNR.",
+        "The dominant period in Ramanujan sums is used as a fingerprint for fast approximate dedup.",
+        "SNR of 0.2 dB for semantic memories \u2014 decoded embedding is approximate, but emb_f16 is used for search."
+      ]
+    },
+    {
+      "task": "planning the next sprint for total-recall",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 1.0,
+      "baseline_p": 1.0,
+      "system_r": 1.0,
+      "baseline_r": 1.0,
+      "system_top5": [
+        "Priority T3.1: write total-recall init zero-friction onboarding wizard.",
+        "Decision 2026-05-30: Ramanujan prior promoted to default temporal scorer.",
+        "Priority T0.4: split store.py (3361 lines) into sub-modules using mixins.",
+        "T1.1: add code-aware BM25 tokenizer to improve hybrid search on code queries.",
+        "Priority T0.3: fix sleep() to consult access_log, not just access_count."
+      ],
+      "baseline_top5": [
+        "Priority T3.1: write total-recall init zero-friction onboarding wizard.",
+        "Decision 2026-05-30: Ramanujan prior promoted to default temporal scorer.",
+        "Priority T0.4: split store.py (3361 lines) into sub-modules using mixins.",
+        "T1.1: add code-aware BM25 tokenizer to improve hybrid search on code queries.",
+        "Priority T0.3: fix sleep() to consult access_log, not just access_count."
+      ],
+      "relevant": [
+        "Priority T0.3: fix sleep() to consult access_log, not just access_count.",
+        "Priority T0.4: split store.py (3361 lines) into sub-modules using mixins.",
+        "Priority T3.1: write total-recall init zero-friction onboarding wizard.",
+        "T1.1: add code-aware BM25 tokenizer to improve hybrid search on code queries.",
+        "Decision 2026-05-30: Ramanujan prior promoted to default temporal scorer."
+      ]
+    },
+    {
+      "task": "what do I know about Alice",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 1.0,
+      "baseline_p": 1.0,
+      "system_r": 1.0,
+      "baseline_r": 1.0,
+      "system_top5": [
+        "Alice is 26 years old.",
+        "Alice joined the company in 2024.",
+        "Alice is leading the RFC codec research effort.",
+        "Alice works on the ML team as a Python developer.",
+        "Alice prefers to work async; rarely in meetings before 10am."
+      ],
+      "baseline_top5": [
+        "Alice is 26 years old.",
+        "Alice joined the company in 2024.",
+        "Alice is leading the RFC codec research effort.",
+        "Alice works on the ML team as a Python developer.",
+        "Alice prefers to work async; rarely in meetings before 10am."
+      ],
+      "relevant": [
+        "Alice is 26 years old.",
+        "Alice works on the ML team as a Python developer.",
+        "Alice joined the company in 2024.",
+        "Alice prefers to work async; rarely in meetings before 10am.",
+        "Alice is leading the RFC codec research effort."
+      ]
+    },
+    {
+      "task": "setting up the Python development environment",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "Run tests with: python -m pytest tests/ -q",
+        "Python 3.14 is used; venv at /home/dev/myproject/.venv.",
+        "Package manager: hatchling with pyproject.toml src layout.",
+        "Alice is 26 years old.",
+        "The billing service charges monthly on the 1st."
+      ],
+      "baseline_top5": [
+        "Run tests with: python -m pytest tests/ -q",
+        "Python 3.14 is used; venv at /home/dev/myproject/.venv.",
+        "Package manager: hatchling with pyproject.toml src layout.",
+        "Alice is 26 years old.",
+        "The S3 bucket for uploads is in us-east-1."
+      ],
+      "relevant": [
+        "Python 3.14 is used; venv at /home/dev/myproject/.venv.",
+        "Always activate with: source /home/dev/myproject/.venv/bin/activate",
+        "Package manager: hatchling with pyproject.toml src layout.",
+        "Run tests with: python -m pytest tests/ -q",
+        "Install dev dependencies: pip install -e '.[dev]'"
+      ]
+    },
+    {
+      "task": "reviewing the MCP server tool list",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 0.8,
+      "baseline_p": 0.8,
+      "system_r": 0.8,
+      "baseline_r": 0.8,
+      "system_top5": [
+        "MCP server is configured in VS Code via ~/.config/Code/User/mcp.json.",
+        "total-recall v0.3.9 exposes 26 MCP tools over stdio.",
+        "Tool count was 15 in v0.3.7, 18 in v0.3.8, 26 in v0.3.9.",
+        "The search_memories tool supports rrf=true for Reciprocal Rank Fusion.",
+        "The billing service charges monthly on the 1st."
+      ],
+      "baseline_top5": [
+        "MCP server is configured in VS Code via ~/.config/Code/User/mcp.json.",
+        "total-recall v0.3.9 exposes 26 MCP tools over stdio.",
+        "Tool count was 15 in v0.3.7, 18 in v0.3.8, 26 in v0.3.9.",
+        "The search_memories tool supports rrf=true for Reciprocal Rank Fusion.",
+        "The billing service charges monthly on the 1st."
+      ],
+      "relevant": [
+        "total-recall v0.3.9 exposes 26 MCP tools over stdio.",
+        "Primary tools: remember, ask, get_context, find_conflicts, update_memory, delete_memory, get_memory_stats, ingest_conversation.",
+        "The search_memories tool supports rrf=true for Reciprocal Rank Fusion.",
+        "MCP server is configured in VS Code via ~/.config/Code/User/mcp.json.",
+        "Tool count was 15 in v0.3.7, 18 in v0.3.8, 26 in v0.3.9."
+      ]
+    },
+    {
+      "task": "improving search recall quality",
+      "system_ndcg": 0.3869,
+      "baseline_ndcg": 0.3869,
+      "delta_ndcg": 0.0,
+      "system_p": 0.2,
+      "baseline_p": 0.2,
+      "system_r": 0.2,
+      "baseline_r": 0.2,
+      "system_top5": [
+        "The billing service charges monthly on the 1st.",
+        "Login failures are logged to auth_errors table.",
+        "Alice is 26 years old.",
+        "Bob prefers dark mode in VS Code.",
+        "HyDE query expansion: generate hypothetical answer, embed, average with query vector."
+      ],
+      "baseline_top5": [
+        "The billing service charges monthly on the 1st.",
+        "Login failures are logged to auth_errors table.",
+        "Alice is 26 years old.",
+        "Bob prefers dark mode in VS Code.",
+        "HyDE query expansion: generate hypothetical answer, embed, average with query vector."
+      ],
+      "relevant": [
+        "BM25 flat +15% bonus hurts structured queries \u2014 cosine MRR 0.664, rrf MRR 0.537.",
+        "Auto-dedup threshold lowered from 0.90 to 0.78 \u2014 RFC compression squashes paraphrase scores.",
+        "find_conflicts default threshold lowered from 0.80 to 0.65.",
+        "ask() now applies min_score=0.20 floor to suppress BM25 false positives.",
+        "HyDE query expansion: generate hypothetical answer, embed, average with query vector."
+      ]
+    },
+    {
+      "task": "working on the billing and payment system",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 1.0,
+      "baseline_p": 1.0,
+      "system_r": 1.0,
+      "baseline_r": 1.0,
+      "system_top5": [
+        "The billing service charges monthly on the 1st.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "Stripe is used for payment processing; webhook endpoint is /api/stripe/webhook.",
+        "Failed payments retry 3 times over 7 days before subscription cancellation.",
+        "Invoice PDFs are generated by a Lambda function and stored in S3."
+      ],
+      "baseline_top5": [
+        "The billing service charges monthly on the 1st.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "Stripe is used for payment processing; webhook endpoint is /api/stripe/webhook.",
+        "Failed payments retry 3 times over 7 days before subscription cancellation.",
+        "Invoice PDFs are generated by a Lambda function and stored in S3."
+      ],
+      "relevant": [
+        "The billing service charges monthly on the 1st.",
+        "Stripe is used for payment processing; webhook endpoint is /api/stripe/webhook.",
+        "Failed payments retry 3 times over 7 days before subscription cancellation.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "Invoice PDFs are generated by a Lambda function and stored in S3."
+      ]
+    },
+    {
+      "task": "understanding the tier system and memory lifecycle",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "Working tier: volatile scratchpad, no compression, cap 2000, evicted on session end.",
+        "Semantic tier: permanent long-term, ~17x compression, cap 100000.",
+        "Episodic tier: session facts, ~2x compression, cap 10000, promoted to semantic via sleep().",
+        "Login failures are logged to auth_errors table.",
+        "Bob prefers dark mode in VS Code."
+      ],
+      "baseline_top5": [
+        "Working tier: volatile scratchpad, no compression, cap 2000, evicted on session end.",
+        "Semantic tier: permanent long-term, ~17x compression, cap 100000.",
+        "Episodic tier: session facts, ~2x compression, cap 10000, promoted to semantic via sleep().",
+        "Login failures are logged to auth_errors table.",
+        "Bob prefers dark mode in VS Code."
+      ],
+      "relevant": [
+        "Working tier: volatile scratchpad, no compression, cap 2000, evicted on session end.",
+        "Episodic tier: session facts, ~2x compression, cap 10000, promoted to semantic via sleep().",
+        "Semantic tier: permanent long-term, ~17x compression, cap 100000.",
+        "sleep() Pass 1 promotes episodic \u2192 semantic when: acc\u22653, OR aged\u22657d+accessed, OR aged\u226530d.",
+        "store_or_update(): upsert helper \u2014 finds conflicts at threshold 0.85, updates or stores."
+      ]
+    },
+    {
+      "task": "CI/CD pipeline and deployment",
+      "system_ndcg": 0.9558,
+      "baseline_ndcg": 0.9558,
+      "delta_ndcg": 0.0,
+      "system_p": 0.8,
+      "baseline_p": 0.8,
+      "system_r": 0.8,
+      "baseline_r": 0.8,
+      "system_top5": [
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "GitHub environment named 'pypi' must exist for the publish step.",
+        "The billing service charges monthly on the 1st.",
+        "The publish workflow: test matrix \u2192 build \u2192 OIDC publish.",
+        "Lint runs ruff + mypy on every PR; tests run with pytest 9.0.3."
+      ],
+      "baseline_top5": [
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "GitHub environment named 'pypi' must exist for the publish step.",
+        "The billing service charges monthly on the 1st.",
+        "The publish workflow: test matrix \u2192 build \u2192 OIDC publish.",
+        "Lint runs ruff + mypy on every PR; tests run with pytest 9.0.3."
+      ],
+      "relevant": [
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "PyPI publish triggered by pushing a v* tag; uses OIDC Trusted Publisher.",
+        "The publish workflow: test matrix \u2192 build \u2192 OIDC publish.",
+        "GitHub environment named 'pypi' must exist for the publish step.",
+        "Lint runs ruff + mypy on every PR; tests run with pytest 9.0.3."
+      ]
+    },
+    {
+      "task": "optimising database performance",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "Periodic IDF refresh every 50 stores keeps BM25 scores calibrated.",
+        "The HNSW index is built lazily on first search() call; cached in memory.",
+        "SQLite WAL mode is enabled for total-recall; journal_mode=WAL.",
+        "Rate limiting on /login: 5 attempts per minute.",
+        "The RFC codec uses Ramanujan-Fourier transforms."
+      ],
+      "baseline_top5": [
+        "Periodic IDF refresh every 50 stores keeps BM25 scores calibrated.",
+        "The HNSW index is built lazily on first search() call; cached in memory.",
+        "SQLite WAL mode is enabled for total-recall; journal_mode=WAL.",
+        "Rate limiting on /login: 5 attempts per minute.",
+        "The RFC codec uses Ramanujan-Fourier transforms."
+      ],
+      "relevant": [
+        "Postgres vacuum runs every Sunday at 2am.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "SQLite WAL mode is enabled for total-recall; journal_mode=WAL.",
+        "The HNSW index is built lazily on first search() call; cached in memory.",
+        "Periodic IDF refresh every 50 stores keeps BM25 scores calibrated."
+      ]
+    },
+    {
+      "task": "code review for the search module",
+      "system_ndcg": 0.9197,
+      "baseline_ndcg": 0.9197,
+      "delta_ndcg": 0.0,
+      "system_p": 0.4,
+      "baseline_p": 0.4,
+      "system_r": 0.4,
+      "baseline_r": 0.4,
+      "system_top5": [
+        "search() pipeline: float16 cosine \u2192 FTS5 BM25 \u2192 union \u2192 re-rank.",
+        "Bob prefers dark mode.",
+        "Fusion modes: rrf=False (flat +15% BM25 bonus) vs rrf=True (Reciprocal Rank Fusion).",
+        "The billing service charges monthly on the 1st.",
+        "Stripe webhook endpoint is /api/stripe/webhook."
+      ],
+      "baseline_top5": [
+        "search() pipeline: float16 cosine \u2192 FTS5 BM25 \u2192 union \u2192 re-rank.",
+        "Bob prefers dark mode.",
+        "Fusion modes: rrf=False (flat +15% BM25 bonus) vs rrf=True (Reciprocal Rank Fusion).",
+        "The billing service charges monthly on the 1st.",
+        "Stripe webhook endpoint is /api/stripe/webhook."
+      ],
+      "relevant": [
+        "search() pipeline: float16 cosine \u2192 FTS5 BM25 \u2192 union \u2192 re-rank.",
+        "Fusion modes: rrf=False (flat +15% BM25 bonus) vs rrf=True (Reciprocal Rank Fusion).",
+        "Per-source deduplication keeps only the highest-scoring chunk per file.",
+        "Decision-anchor boost: memories starting with 'DECISION' get 1.4x score.",
+        "Temporal prior: Ramanujan (default) / frecency / off; controlled by TOTAL_RECALL_TEMPORAL."
+      ]
+    },
+    {
+      "task": "onboarding a new team member",
+      "system_ndcg": 0.9675,
+      "baseline_ndcg": 0.9675,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "Alice is a Python developer on the ML team.",
+        "Bob prefers dark mode in VS Code.",
+        "The billing service charges monthly on the 1st.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "Rate limiting on /login: 5 attempts per minute."
+      ],
+      "baseline_top5": [
+        "Alice is a Python developer on the ML team.",
+        "Bob prefers dark mode in VS Code.",
+        "The billing service charges monthly on the 1st.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "Rate limiting on /login: 5 attempts per minute."
+      ],
+      "relevant": [
+        "Python 3.14 is used; venv at /home/dev/myproject/.venv.",
+        "Always activate with: source /home/dev/myproject/.venv/bin/activate",
+        "Alice is a Python developer on the ML team.",
+        "Bob prefers dark mode in VS Code.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13."
+      ]
+    },
+    {
+      "task": "writing the quarterly engineering report",
+      "system_ndcg": 0.7328,
+      "baseline_ndcg": 0.7328,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "Rate limiting on /login: 5 attempts per minute.",
+        "Decision 2026-05-30: Ramanujan prior promoted to default temporal scorer.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "308 tests passing as of v0.3.9.",
+        "The billing service charges monthly on the 1st."
+      ],
+      "baseline_top5": [
+        "Rate limiting on /login: 5 attempts per minute.",
+        "Decision 2026-05-30: Ramanujan prior promoted to default temporal scorer.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13.",
+        "308 tests passing as of v0.3.9.",
+        "The billing service charges monthly on the 1st."
+      ],
+      "relevant": [
+        "total-recall v0.3.9 ships 26 MCP tools (was 18 in v0.3.8).",
+        "308 tests passing as of v0.3.9.",
+        "Decision 2026-05-30: Ramanujan prior promoted to default temporal scorer.",
+        "v0.3.9 key additions: store_or_update(), session(), store_directory skipped list.",
+        "The CI pipeline uses GitHub Actions with matrix builds on Python 3.10-3.13."
+      ]
+    },
+    {
+      "task": "setting up frontend React application",
+      "system_ndcg": 1.0,
+      "baseline_ndcg": 1.0,
+      "delta_ndcg": 0.0,
+      "system_p": 1.0,
+      "baseline_p": 1.0,
+      "system_r": 1.0,
+      "baseline_r": 1.0,
+      "system_top5": [
+        "The frontend is built with React 18 and TypeScript.",
+        "ESLint and Prettier are configured for the frontend.",
+        "The frontend build uses Vite; output to dist/.",
+        "Frontend environment variables are prefixed VITE_.",
+        "The frontend calls the backend API at /api/*."
+      ],
+      "baseline_top5": [
+        "The frontend is built with React 18 and TypeScript.",
+        "ESLint and Prettier are configured for the frontend.",
+        "The frontend build uses Vite; output to dist/.",
+        "Frontend environment variables are prefixed VITE_.",
+        "The frontend calls the backend API at /api/*."
+      ],
+      "relevant": [
+        "The frontend is built with React 18 and TypeScript.",
+        "The frontend build uses Vite; output to dist/.",
+        "ESLint and Prettier are configured for the frontend.",
+        "The frontend calls the backend API at /api/*.",
+        "Frontend environment variables are prefixed VITE_."
+      ]
+    },
+    {
+      "task": "infrastructure and cloud setup",
+      "system_ndcg": 0.906,
+      "baseline_ndcg": 0.906,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "The CI pipeline uses GitHub Actions with matrix builds.",
+        "JWT tokens expire after 24 hours.",
+        "The S3 bucket for uploads is in us-east-1.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "Bob prefers dark mode."
+      ],
+      "baseline_top5": [
+        "The CI pipeline uses GitHub Actions with matrix builds.",
+        "JWT tokens expire after 24 hours.",
+        "The S3 bucket for uploads is in us-east-1.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "Bob prefers dark mode."
+      ],
+      "relevant": [
+        "The S3 bucket for uploads is in us-east-1.",
+        "Invoice PDFs are generated by a Lambda function and stored in S3.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "GitHub environment named 'pypi' must exist for PyPI OIDC publish.",
+        "The CI pipeline uses GitHub Actions with matrix builds."
+      ]
+    },
+    {
+      "task": "security review and penetration testing",
+      "system_ndcg": 0.9469,
+      "baseline_ndcg": 0.9469,
+      "delta_ndcg": 0.0,
+      "system_p": 0.6,
+      "baseline_p": 0.6,
+      "system_r": 0.6,
+      "baseline_r": 0.6,
+      "system_top5": [
+        "Rate limiting on /login: 5 attempts per minute per IP.",
+        "The session middleware checks the Authorization header first.",
+        "Invoice PDFs are generated by a Lambda.",
+        "The RFC codec uses Ramanujan-Fourier transforms.",
+        "Stripe webhook endpoint is /api/stripe/webhook \u2014 must verify Stripe signature."
+      ],
+      "baseline_top5": [
+        "Rate limiting on /login: 5 attempts per minute per IP.",
+        "The session middleware checks the Authorization header first.",
+        "Invoice PDFs are generated by a Lambda.",
+        "The RFC codec uses Ramanujan-Fourier transforms.",
+        "Stripe webhook endpoint is /api/stripe/webhook \u2014 must verify Stripe signature."
+      ],
+      "relevant": [
+        "JWT tokens expire after 24 hours; secret was rotated 2026-05-30.",
+        "Rate limiting on /login: 5 attempts per minute per IP.",
+        "Login failures are logged to auth_errors table in Postgres.",
+        "The session middleware checks the Authorization header first.",
+        "Stripe webhook endpoint is /api/stripe/webhook \u2014 must verify Stripe signature."
+      ]
+    },
+    {
+      "task": "data backup and disaster recovery",
+      "system_ndcg": 0.5,
+      "baseline_ndcg": 0.5,
+      "delta_ndcg": 0.0,
+      "system_p": 0.2,
+      "baseline_p": 0.2,
+      "system_r": 0.2,
+      "baseline_r": 0.2,
+      "system_top5": [
+        "Rate limiting on /login: 5 attempts per minute.",
+        "The RFC codec uses Ramanujan-Fourier transforms.",
+        "total-recall SQLite DB defaults to ~/.total_recall.db \u2014 back this up.",
+        "total-recall v0.3.9 exposes 26 MCP tools.",
+        "The frontend uses React 18."
+      ],
+      "baseline_top5": [
+        "Rate limiting on /login: 5 attempts per minute.",
+        "The RFC codec uses Ramanujan-Fourier transforms.",
+        "total-recall SQLite DB defaults to ~/.total_recall.db \u2014 back this up.",
+        "total-recall v0.3.9 exposes 26 MCP tools.",
+        "The frontend uses React 18."
+      ],
+      "relevant": [
+        "Postgres vacuum runs every Sunday at 2am.",
+        "The billing DB is a separate Postgres instance from the main app DB.",
+        "The S3 bucket for uploads is in us-east-1.",
+        "Invoice PDFs are generated by a Lambda function and stored in S3.",
+        "total-recall SQLite DB defaults to ~/.total_recall.db \u2014 back this up."
+      ]
+    },
+    {
+      "task": "resolving memory conflicts and stale facts",
+      "system_ndcg": 0.9829,
+      "baseline_ndcg": 0.9829,
+      "delta_ndcg": 0.0,
+      "system_p": 0.8,
+      "baseline_p": 0.8,
+      "system_r": 0.8,
+      "baseline_r": 0.8,
+      "system_top5": [
+        "find_conflicts(text, threshold=0.65) \u2014 finds similar memories before storing a new fact.",
+        "update_memory(id, new_text) \u2014 replace stale fact in-place and re-embed.",
+        "forget_stale(half_life_days=30) \u2014 prunes memories below recency\u00d7frequency threshold.",
+        "The billing service charges monthly.",
+        "store_or_update(text, threshold=0.85) \u2014 upsert helper; returns (id, 'updated'|'stored')."
+      ],
+      "baseline_top5": [
+        "find_conflicts(text, threshold=0.65) \u2014 finds similar memories before storing a new fact.",
+        "update_memory(id, new_text) \u2014 replace stale fact in-place and re-embed.",
+        "forget_stale(half_life_days=30) \u2014 prunes memories below recency\u00d7frequency threshold.",
+        "The billing service charges monthly.",
+        "store_or_update(text, threshold=0.85) \u2014 upsert helper; returns (id, 'updated'|'stored')."
+      ],
+      "relevant": [
+        "find_conflicts(text, threshold=0.65) \u2014 finds similar memories before storing a new fact.",
+        "update_memory(id, new_text) \u2014 replace stale fact in-place and re-embed.",
+        "store_or_update(text, threshold=0.85) \u2014 upsert helper; returns (id, 'updated'|'stored').",
+        "Auto-dedup fires when cosine > 0.78 (TOTAL_RECALL_DEDUP_THRESHOLD env var).",
+        "forget_stale(half_life_days=30) \u2014 prunes memories below recency\u00d7frequency threshold."
+      ]
+    },
+    {
+      "task": "integrating total-recall into an existing LangChain pipeline",
+      "system_ndcg": 0.9829,
+      "baseline_ndcg": 0.9829,
+      "delta_ndcg": 0.0,
+      "system_p": 0.8,
+      "baseline_p": 0.8,
+      "system_r": 0.8,
+      "baseline_r": 0.8,
+      "system_top5": [
+        "LangChain adapter: pip install total-recall[langchain]; use LangChainVectorStore.",
+        "total-recall v0.3.9 ships 26 MCP tools over stdio.",
+        "MemoryStore can be used directly in Python: from total_recall import MemoryStore.",
+        "Rate limiting on /login: 5 attempts per minute.",
+        "LangChainVectorStore implements add_texts, similarity_search, as_retriever."
+      ],
+      "baseline_top5": [
+        "LangChain adapter: pip install total-recall[langchain]; use LangChainVectorStore.",
+        "total-recall v0.3.9 ships 26 MCP tools over stdio.",
+        "MemoryStore can be used directly in Python: from total_recall import MemoryStore.",
+        "Rate limiting on /login: 5 attempts per minute.",
+        "LangChainVectorStore implements add_texts, similarity_search, as_retriever."
+      ],
+      "relevant": [
+        "total-recall v0.3.9 ships 26 MCP tools over stdio.",
+        "LangChain adapter: pip install total-recall[langchain]; use LangChainVectorStore.",
+        "LangChainVectorStore implements add_texts, similarity_search, as_retriever.",
+        "MemoryStore can be used directly in Python: from total_recall import MemoryStore.",
+        "The session() context manager handles lifecycle: enter loads context, exit persists facts."
+      ]
+    }
+  ],
+  "elapsed_s": 1.52
+}

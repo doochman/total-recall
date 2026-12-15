@@ -1,0 +1,86 @@
+name: 🐛 Bug report
+description: Something isn't working the way it should
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a bug. A minimal reproducer gets fixed fastest.
+
+  - type: input
+    id: version
+    attributes:
+      label: Total Recall version
+      description: "Run `total-recall --version` (or `pip show total-recall`)"
+      placeholder: "0.4.0"
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: "Run `python --version`"
+      placeholder: "3.12.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other (specify in description)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install mode
+      options:
+        - "pip install total-recall (core only)"
+        - "pip install total-recall[neural]"
+        - "pip install total-recall[hive]"
+        - "pip install total-recall[all]"
+        - "editable install (git clone + pip install -e)"
+        - "Docker"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of what you expected vs what occurred.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproducer
+      description: Ideally a ≤20-line Python snippet or a sequence of CLI commands.
+      render: python
+    validations:
+      required: true
+
+  - type: textarea
+    id: traceback
+    attributes:
+      label: Traceback or logs
+      description: Paste the full traceback. Set `TOTAL_RECALL_LOG_LEVEL=DEBUG` for more detail.
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this isn't a duplicate
+          required: true
+        - label: I'm on the latest version, or I've explained why I can't upgrade
+          required: true

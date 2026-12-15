@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""leave-desk: can I walk away from this computer? Standard library only.
+
+    scripts/leave-desk doctor [--json]    every check, green / amber / red, with the exact fix
+    scripts/leave-desk install            write and enable the loop service; write (not enable) the remote-control service; print what needs a person
+    scripts/leave-desk install-prsync     write the pull request sync service (every five minutes); enable NOTHING
+    scripts/leave-desk install-nightshift write the night shift (01:30) and early riser (04:00) service and timer units; enable NOTHING; print the enable command
+    scripts/leave-desk status             one line
+
+Red means the loop or your way in will fail while you are away. Amber means it works but you should know, or it is yours to turn on.
+It changes nothing except in `install`, and `install` run twice changes nothing.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path.home()
+ROOT = Path(__file__).resolve().parent.parent
+UNITS = HOME / ".config/systemd/user"
+NIGHTSHIFT_STATE = Path(os.environ.get("TR_NIGHTSHIFT_DIR") or HOME / ".local/state/total-recall/nightshift")
+HIVE = os.environ.get("HIVE", "http://127.0.0.1:8000")
+LOOPD = os.environ.get("LOOPD_URL", "http://127.0.0.1:7340")
+WORKDIR = os.environ.get("LOOPD_WORKDIR", str(HOME / "00-plenary"))
+
+
+def run(cmd, timeout=15):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except Exception as exc:
+        return 99, str(exc)
+
+
+def get(url, timeout=5):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status, r.read().decode(errors="replace")
+    except Exception as exc:
+        return 0, str(exc)
+
+
+def listening():
+    """address:port of every listening TCP socket."""
+    rc, out = run(["ss", "-ltn"])
+    socks = []
+    for ln in out.splitlines()[1:]:
+        parts = ln.split()
+        if len(parts) >= 4:
+            socks.append(parts[3])
+    return socks
+
+
+def checks():
+    out = []
+
+    def add(name, level, detail, fix=""):
+        out.append({"name": name, "level": level, "detail": detail, "fix": fix})
+
+    # 1. the computer stays up and comes back
+    rc, o = run(["loginctl", "show-user", os.environ.get("USER", ""), "-p", "Linger"])
+    if o.endswith("yes"):
+        add("starts at boot", "green", "linger is on: user services start without anyone logged in")
+    else:
+        add("starts at boot", "red", "linger is off: after a reboot the loop service waits for someone to log in", "sudo loginctl enable-linger " + os.environ.get("USER", "$USER"))
+    rc, o = run(["gsettings", "get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-timeout"])
+    if o.strip() == "0":
+        add("does not sleep", "green", "idle suspend on mains power is off")
+    else:
+        add("does not sleep", "red" if rc == 0 else "amber", f"idle suspend is set ({o.strip()[:40]})", "gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-timeout 0")
+    rc, o = run(["docker", "ps", "-a", "--format", "{{.Names}} {{.Status}}", "--filter", "name=desk-"])
+    names = [ln for ln in o.splitlines() if ln.startswith("desk-")]
+    bad = []
+    for ln in names:
+        n = ln.split()[0]
+        _, pol = run(["docker", "inspect", n, "--format", "{{.HostConfig.RestartPolicy.Name}}"])
+        if pol.strip() not in ("always", "unless-stopped"):
+            bad.append(n)
+    if names and not bad:
+        add("containers restart", "green", f"{len(names)} Total Recall containers restart by themselves")
+    else:
+        add("containers restart", "red", ("no containers found" if not names else "no restart policy: " + ", ".join(bad)), "docker update --restart unless-stopped <name>")
+    st, _ = get(HIVE + "/health")
+    add("Hive answers", "green" if st == 200 else "red", "yes" if st == 200 else "no", "docker start total-recall-hive-1")
+    st, _ = get("http://127.0.0.1:7331/")
+    add("board answers", "green" if st == 200 else "red", "yes" if st == 200 else "no", "docker start total-recall-board-1")
+    # 1b. the backlog can be lost: it is one file in one Docker volume
+    rc, o = run([str(ROOT / "scripts/tr-backup"), "check"], timeout=30)
+    rct, ot = run(["systemctl", "--user", "is-enabled", "total-recall-backup.timer"])
+    if rc == 0 and ot.strip() == "enabled":
+        add("backlog backup", "green", o.splitlines()[-1][:160])
+    elif rc == 0:
+        add("backlog backup", "amber", o.splitlines()[-1][:120] + "; but no daily timer, so it will go stale", "scripts/tr-backup install")
+    else:
+        add("backlog backup", "red", (o.splitlines()[-1][:160] if o else "no backup"), "scripts/tr-backup && scripts/tr-backup install")
+    # 2. the loop service and remote control
+    st, _ = get(LOOPD + "/healthz")
+    rc, o = run(["systemctl", "--user", "is-enabled", "total-recall-loopd"])
+    if st == 200 and o.strip() == "enabled":
+        add("loop service", "green", "answering, and enabled to start at login/boot")
+    elif st == 200:
+        add("loop service", "amber", "answering, but not enabled as a service", "scripts/leave-desk install")
+    else:
+        add("loop service", "red", "not answering", "scripts/leave-desk install")
+    rc, o = run(["systemctl", "--user", "is-active", "total-recall-remote"])
+    if o.strip() == "active":
+        add("Claude remote control", "green", "running: the Claude app on your phone can open sessions here")
+    elif o.strip() == "activating":
+        _, log = run(["journalctl", "--user", "-u", "total-recall-remote", "-n", "5", "--no-pager", "-o", "cat"])
+        why = next((ln for ln in log.splitlines() if "Error" in ln), "it starts and exits again")
+        add("Claude remote control", "red", "enabled but failing and restarting: " + why[:160],
+            "scripts/leave-desk install  (rewrites the unit), then: systemctl --user restart total-recall-remote")
+    else:
+        add("Claude remote control", "amber", "not running. This is yours to turn on: it lets your Claude account open sessions on this computer",
+            "run `claude` once in " + WORKDIR + " and trust the folder, then: systemctl --user enable --now total-recall-remote")
+    rc, o = run(["claude", "auth", "status"])
+    try:
+        a = json.loads(o)
+        exp = a.get("loginExpiresAt")
+        days = (datetime.fromisoformat(exp.replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds() / 86400 if exp else None
+        if not a.get("loggedIn"):
+            add("Claude sign-in", "red", "signed out", "claude auth login")
+        elif days is not None and days < 7:
+            add("Claude sign-in", "amber", f"signed in; this login token runs out in {days:.1f} days (it renews itself while the computer is online and the app is used)", "if a run says 'not logged in': claude auth login")
+        else:
+            add("Claude sign-in", "green", "signed in")
+    except Exception:
+        add("Claude sign-in", "red", "could not read", "claude auth status")
+    # 3. the way in
+    if shutil.which("tailscale"):
+        rc, o = run(["tailscale", "status", "--json"])
+        try:
+            s = json.loads(o)
+            add("road in (Tailscale)", "green" if s.get("BackendState") == "Running" else "red", s.get("BackendState", "?"), "sudo tailscale up")
+        except Exception:
+            add("road in (Tailscale)", "red", "installed, not answering", "sudo tailscale up")
+    else:
+        add("road in", "amber", "no tunnel installed (Tailscale is the recommended road; the board's decision card says which you chose)", "see docs/LEAVE-THE-DESK.md, step 4")
+    socks = listening()
+    leaks = [p for p in ("7331", "5210", "7340") if any(s.endswith(":" + p) and not s.startswith(("127.0.0.1", "[::1]")) for s in socks)]
+    add("only loopback listens", "red" if leaks else "green", ("open to the network: " + ", ".join(leaks)) if leaks else "the board, the vision and the loop service listen on this computer only",
+        "bind them to 127.0.0.1")
+    add("Hive port", "amber" if any(s.endswith(":8000") and not s.startswith("127.") for s in socks) else "green",
+        "port 8000 is open on the home network by decision (no secret). It must never be forwarded on the router", "router: no port-forward or UPnP entry for 8000, 7331, 5210, 7340")
+    risky = {"9002": "Portainer", "9443": "Portainer", "5001": "Dockge", "6379": "Redis", "8002": "Redis", "11435": "Ollama"}
+    wide = sorted({risky[p] for p in risky if any(x.endswith(":" + p) and not x.startswith(("127.", "[::1]")) for x in socks)})
+    add("control tools on loopback", "amber" if wide else "green", ("open to the whole network: " + ", ".join(wide) + " (Portainer and Dockge control Docker)") if wide else "Portainer, Dockge, Redis and Ollama are not on every interface",
+        "publish them on 127.0.0.1 (card: Bind the control tools, Redis and Ollama to loopback)")
+    add("router", "amber", "cannot be checked from this computer. Change nothing on the router; check no forward or UPnP entry exists for those ports", "")
+    # 4. tell me
+    envtext = ""
+    try:
+        envtext = (HOME / ".config/total-recall/loopd.env").read_text()
+    except OSError:
+        pass
+    def set_in_env(name):
+        return any(ln.strip().startswith(name + "=") and ln.split("=", 1)[1].strip() for ln in envtext.splitlines())
+    got = [n for n, v in (("ntfy", "LOOPD_NOTIFY_URL"), ("Discord", "LOOPD_DISCORD_WEBHOOK")) if set_in_env(v)]
+    add("messages to the phone", "green" if got else "amber", ("on: " + ", ".join(got)) if got else "off: no channel configured, so nothing tells you a decision is waiting or the loop stopped",
+        "put LOOPD_DISCORD_WEBHOOK and/or LOOPD_NOTIFY_URL in ~/.config/total-recall/loopd.env, then restart total-recall-loopd (docs/LEAVE-THE-DESK.md, step 8)")
+    add("heartbeat", "green" if set_in_env("LOOPD_HEARTBEAT_URL") else "amber", "pinging every minute" if set_in_env("LOOPD_HEARTBEAT_URL") else "off: nothing outside this computer notices if it goes quiet",
+        "create a check at a heartbeat service, put its ping URL in LOOPD_HEARTBEAT_URL")
+    rc, o = run(["gh", "auth", "status"])
+    add("GitHub sign-in", "green" if rc == 0 else "red", "signed in: the loop can push its tr/ branches and open pull requests" if rc == 0 else "not signed in: a loop that may open pull requests cannot", "gh auth login")
+    # 4b. the night shift and the early riser
+    for name, level, detail, fix in nightshift_checks():
+        add(name, level, detail, fix)
+    # 5. housekeeping
+    free = shutil.disk_usage(HOME).free / 2**30
+    add("disk space", "green" if free > 20 else "amber" if free > 8 else "red", f"{free:.0f} GB free", "docker system df; remove old worktrees")
+    return out
+
+
+def nightshift_last(state=None, today=None):
+    """The newest night in the night shift's state folder: {"status": green|red|blocked|partial|missing, "night", "age_days", "detail"}.
+    `missing` means no readable summary.json at all (never ran, or the newest night's file is not there)."""
+    state = Path(state or NIGHTSHIFT_STATE)
+    today = today or datetime.now().date()
+    nights = sorted((p for p in state.glob("*/") if p.is_dir() and p.name[:4].isdigit()), key=lambda p: p.name) if state.is_dir() else []
+    if not nights:
+        return {"status": "missing", "night": "", "age_days": None, "detail": f"no night has run yet ({state})"}
+    last = nights[-1]
+    try:
+        age = (today - datetime.strptime(last.name[:10], "%Y-%m-%d").date()).days
+    except ValueError:
+        age = None
+    try:
+        s = json.loads((last / "summary.json").read_text())
+    except (OSError, ValueError):
+        return {"status": "missing", "night": last.name, "age_days": age, "detail": f"{last.name} has no readable summary.json (the run was killed, or is still going)"}
+    t = s.get("totals", {})
+    bits = ", ".join(f"{t.get(k)} {k}" for k in ("green", "red", "flaky", "skipped", "blocked") if t.get(k))
+    return {"status": s.get("status", "missing"), "night": s.get("night", last.name), "age_days": age, "detail": f"{s.get('night', last.name)} {s.get('status')}: {bits or 'no suites'}"}
+
+
+def nightshift_checks(state=None, today=None, run_fn=None):
+    """[(name, level, detail, fix)] for the night shift and the early riser: are the timers installed and enabled, and how did the last night go."""
+    run_fn = run_fn or run
+    out = []
+    last = nightshift_last(state, today)
+    enable = "systemctl --user enable --now total-recall-nightshift.timer total-recall-early-riser.timer"
+    for label, unit in (("night shift (01:30)", "total-recall-nightshift.timer"), ("early riser (04:00)", "total-recall-early-riser.timer")):
+        installed = (UNITS / unit).exists()
+        rc, o = run_fn(["systemctl", "--user", "is-enabled", unit]) if installed else (1, "")
+        if not installed:
+            out.append((label, "amber", "not installed: " + ("nothing tests the estate while you sleep" if "night" in label else "no morning brief is written"), "scripts/leave-desk install-nightshift"))
+        elif o.strip() != "enabled":
+            out.append((label, "amber", "installed, not enabled (yours to turn on)", enable))
+        elif unit.startswith("total-recall-nightshift"):
+            if last["night"] and last["age_days"] is not None and last["age_days"] >= 2:
+                out.append((label, "red", f"enabled, but no summary for last night: the newest is {last['night']}, {last['age_days']} days old", "systemctl --user status total-recall-nightshift.service; journalctl --user -u total-recall-nightshift -n 60 --no-pager"))
+            elif last["status"] == "green":
+                out.append((label, "green", "enabled; last night " + last["detail"], ""))
+            elif last["status"] in ("red", "partial"):
+                out.append((label, "amber", "enabled; last night " + last["detail"] + " (a finding, not a fault: see the NIGHT SHIFT card)", ""))
+            elif last["status"] == "blocked":
+                out.append((label, "red", "enabled, but the last night was blocked: " + last["detail"], "docker, disk and the Hive: the summary.json notes say which"))
+            elif not last["night"]:
+                out.append((label, "amber", "enabled; " + last["detail"] + " (the first night has not come yet)", ""))
+            elif last["age_days"] is not None and last["age_days"] <= 0:
+                out.append((label, "amber", "enabled; " + last["detail"], ""))
+            else:
+                out.append((label, "red", "enabled, but there is no summary for last night: " + last["detail"], "systemctl --user status total-recall-nightshift.service; journalctl --user -u total-recall-nightshift -n 60 --no-pager"))
+        else:
+            er = last.get("night") and Path(state or NIGHTSHIFT_STATE) / last["night"] / "early-riser.json"
+            note = ""
+            try:
+                rec = json.loads(er.read_text()) if er else {}
+                note = f"; last start {rec.get('at', '?')} via {rec.get('via', '?')}"
+            except (OSError, ValueError, AttributeError):
+                pass
+            out.append((label, "green", "enabled" + note, ""))
+    return out
+
+
+def doctor(as_json):
+    c = checks()
+    if as_json:
+        print(json.dumps({"checks": c, "ready": not any(x["level"] == "red" for x in c)}))
+        return 1 if any(x["level"] == "red" for x in c) else 0
+    mark = {"green": "\033[32m●\033[0m", "amber": "\033[33m●\033[0m", "red": "\033[31m●\033[0m"}
+    for x in c:
+        print(f"{mark[x['level']]} {x['name']:<26} {x['detail']}")
+        if x["level"] != "green" and x["fix"]:
+            print(f"    fix: {x['fix']}")
+    red = sum(x["level"] == "red" for x in c)
+    amber = sum(x["level"] == "amber" for x in c)
+    print(f"\n{red} red, {amber} amber, {len(c) - red - amber} green. " + ("Fix the red ones before you leave." if red else "Nothing red."))
+    return 1 if red else 0
+
+
+UNIT_LOOPD = """[Unit]
+Description=Total Recall loop control (phone page and start/stop)
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+WorkingDirectory={root}
+Environment=PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
+EnvironmentFile=-{home}/.config/total-recall/loopd.env
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who="Total Recall loop" --why="The loop may be running" {py} {root}/tools/loopd.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+"""
+
+UNIT_REMOTE = """[Unit]
+Description=Claude Code remote control (the Claude app on the phone opens sessions here)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={work}
+Environment=PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who="Claude remote control" --why="A phone may be connected" {claude} remote-control --spawn {spawn} --name desk
+Restart=on-failure
+RestartSec=20
+
+[Install]
+WantedBy=default.target
+"""
+
+
+UNIT_NIGHTSHIFT = """[Unit]
+Description=Total Recall night shift (each repository's real main, tested; results as files, cards for new reds)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory={root}
+Environment=PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
+# exit 1 (red night) and 4 (partial) are results, not a failed unit; 3 (blocked) stays a failure
+SuccessExitStatus=1 4
+TimeoutStartSec=5h
+Nice=10
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who="Total Recall night shift" --why="The night shift is running" {py} {root}/tools/nightshift.py --post
+"""
+
+UNIT_NIGHTSHIFT_TIMER = """[Unit]
+Description=Total Recall night shift, every night at 01:30
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+Persistent=true
+Unit=total-recall-nightshift.service
+
+[Install]
+WantedBy=timers.target
+"""
+
+UNIT_EARLY_RISER = """[Unit]
+Description=Total Recall early riser (reads the night, files the morning brief; 20 minutes, 3 USD, through the loop service)
+After=network-online.target total-recall-loopd.service
+
+[Service]
+Type=oneshot
+WorkingDirectory={root}
+Environment=PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
+TimeoutStartSec=2h
+ExecStart={py} {root}/tools/early_riser.py --wait-minutes 90 --alarm
+"""
+
+UNIT_EARLY_RISER_TIMER = """[Unit]
+Description=Total Recall early riser, every morning at 04:00
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Unit=total-recall-early-riser.service
+
+[Install]
+WantedBy=timers.target
+"""
+
+NIGHTSHIFT_ENABLE = "systemctl --user enable --now total-recall-nightshift.timer total-recall-early-riser.timer"
+
+
+UNIT_PRSYNC = """[Unit]
+Description=Total Recall pull request sync (PR state onto cards, every five minutes; uses this user's gh sign-in)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={root}
+Environment=PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
+EnvironmentFile=-{home}/.config/total-recall/loopd.env
+ExecStart={py} {root}/tools/pr_sync.py --every 300
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
+"""
+
+
+def install_prsync(units=None, root=None, home=None, py=None, run_fn=None):
+    """Write the pr_sync service. Enables nothing (it acts with this user's GitHub sign-in). Returns the files it wrote."""
+    units, root, home, py, run_fn = units or UNITS, root or ROOT, home or HOME, py or sys.executable, run_fn or run
+    units.mkdir(parents=True, exist_ok=True)
+    body = UNIT_PRSYNC.format(root=root, home=home, py=py)
+    f = units / "total-recall-prsync.service"
+    if f.exists() and f.read_text() == body:
+        return []
+    f.write_text(body)
+    run_fn(["systemctl", "--user", "daemon-reload"])
+    return [f.name]
+
+
+def install_nightshift(units=None, root=None, home=None, py=None, run_fn=None, state=None):
+    """Write the four units. Enables nothing: the timers run the whole estate's tests at 01:30 and spend tokens at 04:00, so a person turns them on.
+    Run twice it changes nothing. Returns the names of the files it wrote."""
+    units, root, home, py, run_fn = units or UNITS, root or ROOT, home or HOME, py or sys.executable, run_fn or run
+    units.mkdir(parents=True, exist_ok=True)
+    Path(state or NIGHTSHIFT_STATE).mkdir(parents=True, exist_ok=True)
+    changed = []
+    for name, text in (("total-recall-nightshift.service", UNIT_NIGHTSHIFT), ("total-recall-nightshift.timer", UNIT_NIGHTSHIFT_TIMER),
+                       ("total-recall-early-riser.service", UNIT_EARLY_RISER), ("total-recall-early-riser.timer", UNIT_EARLY_RISER_TIMER)):
+        body = text.format(root=root, home=home, py=py)
+        f = units / name
+        if not f.exists() or f.read_text() != body:
+            f.write_text(body)
+            changed.append(name)
+    if changed:
+        run_fn(["systemctl", "--user", "daemon-reload"])
+    return changed
+
+
+def spawn_mode(work):
+    """Worktree mode needs a git repository; outside one, claude remote-control exits at once and systemd restarts it for ever."""
+    rc, _ = run(["git", "-C", str(work), "rev-parse", "--git-dir"])
+    return "worktree" if rc == 0 else "session"
+
+
+def install():
+    UNITS.mkdir(parents=True, exist_ok=True)
+    env = HOME / ".config/total-recall"
+    env.mkdir(parents=True, exist_ok=True)
+    envf = env / "loopd.env"
+    if not envf.exists():
+        envf.write_text("# Optional settings for the loop service. Messages carry no card titles.\n# LOOPD_NOTIFY_URL=https://ntfy.sh/<your long random topic>\n# LOOPD_HEARTBEAT_URL=https://hc-ping.com/<uuid>\n"
+                        "# LOOPD_BOARD_URL=https://<your tailnet name>/board\n# LOOPD_DAILY_MINUTES=360\n")
+        os.chmod(envf, 0o600)
+    claude = shutil.which("claude") or str(HOME / ".local/bin/claude")
+    changed = []
+    for name, text in (("total-recall-loopd.service", UNIT_LOOPD.format(root=ROOT, home=HOME, py=sys.executable)),
+                       ("total-recall-remote.service", UNIT_REMOTE.format(work=WORKDIR, home=HOME, claude=claude, spawn=spawn_mode(WORKDIR)))):
+        f = UNITS / name
+        if not f.exists() or f.read_text() != text:
+            f.write_text(text)
+            changed.append(name)
+    if changed:
+        run(["systemctl", "--user", "daemon-reload"])
+    rc, o = run(["systemctl", "--user", "enable", "--now", "total-recall-loopd"], 30)
+    print(f"loop service: {'enabled and started' if rc == 0 else 'FAILED: ' + o}" + (f" (wrote {', '.join(changed)})" if changed else " (unchanged)"))
+    print("remote control: unit written, NOT enabled. It lets your Claude account open sessions on this computer; turn it on yourself:")
+    print(f"    cd {WORKDIR} && claude        # once, to trust the folder; then exit")
+    print("    systemctl --user enable --now total-recall-remote")
+    _, o = run(["loginctl", "show-user", os.environ.get("USER", ""), "-p", "Linger"])
+    if not o.endswith("yes"):
+        print(f"\nNeeds a person (sudo): sudo loginctl enable-linger {os.environ.get('USER', '$USER')}")
+    tok = HOME / ".local/state/total-recall/loopd/token"
+    print(f"\nThe loop page's token is in {tok} (mode 0600). Register it in the Dev Vault; never paste it into chat.")
+    return 0 if rc == 0 else 1
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "doctor"
+    if cmd == "doctor":
+        return doctor("--json" in sys.argv)
+    if cmd == "install":
+        return install()
+    if cmd == "install-prsync":
+        changed = install_prsync()
+        print("pr_sync unit: " + (f"wrote {', '.join(changed)}" if changed else "unchanged") + f" (in {UNITS})")
+        print("NOT enabled. It reads GitHub with your gh sign-in and writes pull request state onto cards every five minutes. To turn it on:")
+        print("    systemctl --user enable --now total-recall-prsync")
+        return 0
+    if cmd == "install-nightshift":
+        changed = install_nightshift()
+        print("night shift units: " + (f"wrote {', '.join(changed)}" if changed else "unchanged") + f" (in {UNITS})")
+        print("NOT enabled. The timers test every repository at 01:30 (about two hours, Docker and the tower line's live services) and start a capped agent at 04:00. To turn them on:")
+        print(f"    {NIGHTSHIFT_ENABLE}")
+        print(f"    systemctl --user list-timers 'total-recall-*'        # when they fire next")
+        print(f"The night's files are in {NIGHTSHIFT_STATE}. Try it first, by hand, with the cheap suites: python3 {ROOT}/tools/nightshift.py --only tr-tests tp-selftest --no-fetch")
+        return 0
+    if cmd == "status":
+        c = checks()
+        print(f"{sum(x['level'] == 'red' for x in c)} red, {sum(x['level'] == 'amber' for x in c)} amber")
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

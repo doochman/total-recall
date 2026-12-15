@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift proposal</title>
+<meta name="claude:search" content="A proposal for a night shift: a token-free regression run on a timer, with an early-riser agent that reads the results and writes a morning brief before the person wakes. It shows the recommendation, the measured time budget of one night, the architecture hour by hour, options compared, mock-ups, risks and a build plan. Like an architecture decision record.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%235B45E0%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2716%27 fill=%27none%27 stroke=%27white%27 stroke-width=%276%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%275%27 fill=%27white%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141c2b);--ink:light-dark(#111111,#eef1f6);--mute:light-dark(#55554f,#a9b2c3);--plane:light-dark(#d8d8d4,#1f2a3d);--line:light-dark(#bdbdb7,#34425a);--night:#16213a;--nightink:#e9eefb;--y:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.plane{background:var(--plane)}
+.night{background:var(--night);color:var(--nightink)}
+.night .meta,.night figcaption{color:#b9c4dc}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0 0 14px;max-width:24ch}
+h2{font-size:clamp(24px,2.8vw,34px);line-height:1.1;margin:0 0 12px;max-width:32ch}
+h3{font-size:18px;margin:18px 0 6px}
+p,li{max-width:72ch}
+.lede{font-size:clamp(17px,1.6vw,20px);max-width:64ch}
+.meta{color:var(--mute);font-size:14px}
+a{color:inherit}
+nav.scroll{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;padding:10px 12px;border-radius:6px;font-weight:500;font-size:15px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--plane);outline:none}
+@media(max-width:900px){nav.scroll{position:static}}
+.scroll{overflow-x:auto}
+.two{display:grid;gap:clamp(18px,3vw,40px);grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.grid{display:grid;gap:clamp(16px,2.5vw,32px);grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.todo{list-style:none;padding:0;margin:14px 0 0}.todo li{padding:10px 0;border-top:1px solid var(--line)}.todo b{display:inline-block;min-width:1.6em}
+.night .todo li{border-color:#34425a}
+figure{margin:0}figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:84ch}
+svg.d{width:100%;height:auto;display:block;color:currentColor}
+svg.d text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:currentColor}
+svg.d .t{font-weight:700;font-size:14px}svg.d .s{fill:#9fb0d0;font-size:12px}
+svg.d .box{fill:#1f2c4a;stroke:#6d82b3;stroke-width:1.2}
+svg.d .run{fill:#2b3d66;stroke:#8fa4d6;stroke-width:1.2}
+svg.d .ai{fill:#3a2f66;stroke:#a99bff;stroke-width:1.2}
+svg.d .yel{fill:var(--y);stroke:#111}svg.d .yt{fill:#111}
+svg.d .ar{stroke:#c9d3ea;stroke-width:1.4;fill:none}
+svg.d .tick{stroke:#6d82b3;stroke-width:1}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:9px 10px 9px 0;border-bottom:1px solid var(--line)}
+th{font-weight:700}
+.ok{font-weight:700}.no{font-weight:700;text-decoration:underline;text-decoration-color:#c8371e;text-decoration-thickness:3px}
+.opt{border-top:2px solid var(--ink);padding-top:12px}
+.opt.rec{border-top:6px solid var(--ink)}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:3px;background:var(--ink);color:var(--bg)}
+.mock{background:#f5f2ec;color:#1b1a22;border-radius:18px;padding:16px;font:15px/1.45 ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.18)}
+.mock h4{margin:0 0 8px;font-size:16px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.mock h4 span{color:#6f6b7a;font-weight:600;font-size:13px}
+.mock .pill{display:inline-block;font-weight:800;font-size:12px;padding:2px 9px;border-radius:999px}
+.mock .red{background:#fbe3e1;color:#b3261e}.mock .grn{background:#ddf3e8;color:#177a52}.mock .fl{background:#fcebcb;color:#9a5b00}
+.mock table{font-size:13.5px}.mock td,.mock th{border-color:#ddd8ce;padding:6px 8px 6px 0}
+.mock .sec{background:#fff;border:1px solid #ddd8ce;border-radius:12px;padding:10px 12px;margin-top:8px}.mock .sec p{margin:3px 0;font-size:14px}
+.mocks{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));margin-top:18px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.steps>div{border-top:2px solid var(--ink);padding:12px 16px 12px 0}.steps .h{font-weight:700;font-size:17px}
+code{font-size:.92em;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band night">
+ <div class="wrap two">
+  <div>
+   <p class="meta">Total Recall · proposal · 13 December 2026 · for decision 2eada7b5 and its follow-up</p>
+   <h1>Run every regression at night with no model, and have a brief ready before you wake</h1>
+   <p class="lede">A timer starts a small runner at 01:30. The runner tests each repository at its real main, reruns anything red once, and writes the results as files. An agent reads those files at 04:00 and files cards. By the time you open the inbox, the night is one line and a brief. A working prototype ran on this machine today.</p>
+   <ul class="todo">
+    <li><b>1</b>Build it as a user timer plus <code>tools/nightshift.py</code>, which already exists with 26 tests. Do not use Jenkins: it adds a server and a credential, and gains nothing on one machine.</li>
+    <li><b>2</b>Rotate the tower regress: a quarter of the products each night, plus every product that changed since its last green run. The full regress measures about 3.8 hours, a whole night on its own.</li>
+    <li><b>3</b>Free the disk first: 21 GB free and a 15 GB floor leave no room (decision 80bc3212).</li>
+   </ul>
+   <p class="meta">What you decide: the follow-up decision card on the board, three options with a recommendation.</p>
+  </div>
+  <figure>
+   <svg class="d" viewBox="0 0 560 420" role="img" aria-label="One night: preflight at 01:30, Total Recall tests, tower selftest, Command Center full verify, a quarter of the tower regress, all finished by about 03:35 with zero tokens; the early riser runs 04:00 to 04:20; the inbox has a brief at 07:00.">
+    <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c9d3ea"/></marker></defs>
+    <text x="16" y="24" class="s">hours, measured on this machine (CC and regress from their history files)</text>
+    <g><line x1="70" y1="50" x2="70" y2="400" class="tick"/>
+     <text x="16" y="58" class="s">01:30</text><text x="16" y="118" class="s">02:00</text><text x="16" y="238" class="s">03:00</text><text x="16" y="298" class="s">03:30</text><text x="16" y="358" class="s">04:00</text><text x="16" y="398" class="s">07:00</text></g>
+    <rect x="90" y="50" width="200" height="10" rx="3" class="run"/><text x="300" y="56" class="s">preflight: disk, docker, Hive · 2 min</text>
+    <rect x="90" y="62" width="200" height="6" rx="2" class="run"/><text x="300" y="76" class="s">Total Recall tests · 40 s · tower selftest · 50 s</text>
+    <rect x="90" y="74" width="200" height="110" rx="6" class="run"/><text x="190" y="125" text-anchor="middle" class="t">Command Center</text><text x="190" y="145" text-anchor="middle" class="s">./verify full · 50 to 60 min</text>
+    <rect x="90" y="190" width="200" height="118" rx="6" class="run"/><text x="190" y="244" text-anchor="middle" class="t">tower regress, ¼ rotation</text><text x="190" y="264" text-anchor="middle" class="s">about 38 products · about 60 min</text>
+    <text x="300" y="200" class="s">no model · zero tokens</text><text x="300" y="218" class="s">red? rerun once: red then green is flaky</text>
+    <rect x="300" y="248" width="240" height="56" rx="6" class="box"/><text x="420" y="272" text-anchor="middle" class="t">summary.json · JUnit · logs</text><text x="420" y="292" text-anchor="middle" class="s">files are the hand-off</text>
+    <path d="M290 280 H296" class="ar" marker-end="url(#m)"/>
+    <rect x="90" y="350" width="200" height="40" rx="6" class="ai"/><text x="190" y="368" text-anchor="middle" class="t">Early riser</text><text x="190" y="384" text-anchor="middle" class="s">claude -p · 20 min · $3 cap</text>
+    <path d="M420 304 Q420 360 296 368" class="ar" marker-end="url(#m)"/><text x="360" y="342" class="s">reads</text>
+    <rect x="300" y="380" width="240" height="34" rx="8" class="yel"/><text x="420" y="402" text-anchor="middle" class="t yt">Your inbox: one line + a brief</text>
+   </svg>
+   <figcaption>Everything up to the early riser costs no tokens. The night finishes by about 03:35, so the early riser can run at 04:00 and still leave three hours of slack.</figcaption>
+  </figure>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Sections"><a href="#why">Why</a><a href="#measured">Measured</a><a href="#options">Options</a><a href="#architecture">Architecture</a><a href="#mockups">Mock-ups</a><a href="#risks">Risks</a><a href="#plan">Plan</a><a href="#unproven">Not proven</a></nav>
+
+<section class="band" id="why">
+ <div class="wrap">
+  <h2>Why: the agents change code all day; something has to check all of it every night, cheaply and the same way</h2>
+  <div class="grid">
+   <p><b>Drift is found while you sleep.</b> Every pull request runs its own CI, but nothing runs the whole estate together: the Command Center against the Tower line, the tower regress across all products, Total Recall itself. One night run compares today's main with the last green night and names the commits in between.</p>
+   <p><b>Trust needs a control arm.</b> Agents report "done". A deterministic run that no model touched is the check on those reports. If the night goes red after an agent's merge, the card that caused it is named, and that kind of work moves down the trust ladder.</p>
+   <p><b>The morning starts planned.</b> The early riser does the reading: what broke, what it blocks, what to re-rank. It writes a brief and the cards. You read one line, not logs.</p>
+   <p><b>It costs no tokens and adds no service.</b> The runner is about 600 lines of standard-library Python on a systemd user timer, the same pattern as the backup timer and loopd. Only the early riser uses a model, under a 20-minute, $3 cap.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band plane" id="measured">
+ <div class="wrap">
+  <h2>Measured today: everything fits a night except the full tower regress</h2>
+  <p>The prototype (<code>tools/nightshift.py</code>, branch feat/evidence-for-decisions) ran real suites on this machine. Command Center and the regress were not run in full: their numbers come from their own history files.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Suite</th><th>How long</th><th>Source</th><th>Fits?</th></tr></thead>
+   <tbody>
+    <tr><td>Total Recall tests (278 passed, 15 skipped)</td><td>28 s, about 40 s with fetch and worktree</td><td>prototype runs</td><td class="ok">yes</td></tr>
+    <tr><td>tower-products selftest</td><td>45 to 51 s</td><td>prototype runs</td><td class="ok">yes</td></tr>
+    <tr><td>Command Center <code>./verify full</code></td><td>50 to 60 min if the browser stage completes; 44 min when it timed out</td><td>.verify history</td><td class="ok">yes</td></tr>
+    <tr><td>Command Center worktree setup (npm ci ×2, library build)</td><td>32 s from a warm cache, about 750 MB</td><td>prototype run</td><td class="ok">yes</td></tr>
+    <tr><td>tower regress, all 153 products</td><td><b>about 3.8 hours</b> (4,132 s for 46 products, linear)</td><td>out/regress history</td><td class="no">no</td></tr>
+    <tr><td>tower regress, a quarter per night</td><td>about 60 min</td><td>same, divided</td><td class="ok">yes</td></tr>
+   </tbody>
+  </table></div>
+  <p class="meta">Free disk at the time of the run: 20.6 GB of 627 GB. Docker holds about 315 GB, of which 122 GB is reclaimable by its own estimate.</p>
+ </div>
+</section>
+
+<section class="band" id="options">
+ <div class="wrap">
+  <h2>Options: the scheduler is easy; the hand-off is what matters</h2>
+  <div class="grid">
+   <div class="opt rec"><span class="tag">Recommended</span><h3>A. Timer + nightshift.py, files as the hand-off</h3><p>Nothing new to keep alive, near zero when idle, and the results land in the folder the early riser reads in seconds. The command list (<code>nightshift.toml</code>) is reviewed like code, and Jenkins could call the same list later. Cost: our own script to maintain. It is about 600 lines with 26 tests.</p></div>
+   <div class="opt"><h3>B. A light Jenkins</h3><p>The platform's air-gapped profile exists but is untested here. It brings a JVM (1 to 2 GB at idle, as reported), plugins, a credential for the vault, and build history that grows on a 97%-full disk. Results sit behind its API, so the early riser would scrape. It gains nothing on one machine: every stage would still call the same commands.</p></div>
+   <div class="opt"><h3>C. Cloud: Claude routines or GitHub Actions</h3><p>A routine is an agent run, so it spends tokens. Neither a routine nor GitHub-hosted Actions can reach this machine's Docker, Aquifer or lake. A self-hosted runner could, but brings back a service and a token. This fits only repo-only checks, which CI already runs on every pull request.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band night" id="architecture">
+ <div class="wrap">
+  <h2>Architecture: files first, the Hive second, a person last</h2>
+  <figure>
+   <div class="scroll"><svg class="d" viewBox="0 0 1120 330" style="min-width:820px" role="img" aria-label="A systemd timer starts nightshift.py; it makes clean worktrees at each repo's real main, runs the suites, writes summary.json, JUnit and logs to a state folder, then posts cards for new reds to the Hive; a second timer starts the early riser through loopd, which reads the summary, updates cards, re-ranks and writes the brief; the inbox shows a night line at 07:00.">
+    <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c9d3ea"/></marker></defs>
+    <rect x="20" y="40" width="150" height="70" rx="6" class="box"/><text x="95" y="68" text-anchor="middle" class="t">systemd user timer</text><text x="95" y="88" text-anchor="middle" class="s">01:30 · Persistent=true</text>
+    <path d="M170 75 H206" class="ar" marker-end="url(#m2)"/><text x="174" y="68" class="s">starts</text>
+    <rect x="210" y="30" width="230" height="90" rx="6" class="run"/><text x="325" y="58" text-anchor="middle" class="t">tools/nightshift.py</text><text x="325" y="78" text-anchor="middle" class="s">preflight · worktree at real main</text><text x="325" y="96" text-anchor="middle" class="s">suites in order · rerun red once</text>
+    <rect x="210" y="160" width="230" height="130" rx="6" class="box"/><text x="325" y="186" text-anchor="middle" class="t">the suites (nightshift.toml)</text>
+    <text x="226" y="212" class="s">total-recall  test.sh @ github/main</text><text x="226" y="232" class="s">tower-products  selftest + regress ¼</text><text x="226" y="252" class="s">command_center  ./verify full</text><text x="226" y="272" class="s">industry-models  when it has a check</text>
+    <path d="M325 120 V156" class="ar" marker-end="url(#m2)"/>
+    <rect x="490" y="40" width="210" height="70" rx="6" class="box"/><text x="595" y="66" text-anchor="middle" class="t">state folder</text><text x="595" y="86" text-anchor="middle" class="s">nightshift/&lt;night&gt;/summary.json</text>
+    <path d="M440 75 H486" class="ar" marker-end="url(#m2)"/><text x="446" y="68" class="s">writes</text>
+    <rect x="490" y="160" width="210" height="70" rx="6" class="box"/><text x="595" y="186" text-anchor="middle" class="t">the Hive</text><text x="595" y="206" text-anchor="middle" class="s">one card per new red</text>
+    <path d="M440 105 Q470 150 486 188" class="ar" marker-end="url(#m2)"/><text x="452" y="140" class="s">--post</text>
+    <rect x="750" y="40" width="190" height="70" rx="6" class="ai"/><text x="845" y="66" text-anchor="middle" class="t">early riser</text><text x="845" y="86" text-anchor="middle" class="s">loopd run · 04:00 · capped</text>
+    <path d="M700 75 H746" class="ar" marker-end="url(#m2)"/><text x="706" y="68" class="s">reads</text>
+    <path d="M845 110 Q845 190 704 196" class="ar" marker-end="url(#m2)"/><text x="790" y="160" class="s">updates, re-ranks, brief</text>
+    <rect x="960" y="140" width="150" height="80" rx="8" class="yel"/><text x="1035" y="172" text-anchor="middle" class="t yt">Inbox at 07:00</text><text x="1035" y="194" text-anchor="middle" class="s yt" style="fill:#111">night line + brief</text>
+    <path d="M700 205 H956" class="ar" marker-end="url(#m2)"/>
+   </svg></div>
+   <figcaption>If the Hive is down at night, the files still exist and the early riser reads them. Only the runner closes a night-shift card, on the first green night for its fingerprint. The early riser never pushes or merges.</figcaption>
+  </figure>
+ </div>
+</section>
+
+<section class="band" id="mockups">
+ <div class="wrap">
+  <h2>Mock-ups for review</h2>
+  <p class="meta">Sample data from the design. The durations are the measured ones.</p>
+  <div class="mocks">
+   <div class="mock" aria-label="Mock-up: the night panel beside the inbox">
+    <h4>Night shift <span class="pill red">Red</span><span>01:30 → 03:34 · tokens 0</span></h4>
+    <div class="scroll"><table><thead><tr><th>Suite</th><th>Result</th><th>Time</th><th>vs last green</th></tr></thead><tbody>
+     <tr><td>CC verify full</td><td><span class="pill red">Red</span></td><td>54 min</td><td>2 new failures → card</td></tr>
+     <tr><td>tower regress ¼ (38)</td><td><span class="pill fl">Flaky</span></td><td>58 min</td><td>1 passed on rerun</td></tr>
+     <tr><td>tower selftest</td><td><span class="pill grn">Green</span></td><td>48 s</td><td>no change</td></tr>
+     <tr><td>TR tests</td><td><span class="pill grn">Green</span></td><td>40 s</td><td>no change</td></tr>
+    </tbody></table></div>
+    <p style="margin:8px 0 0;font-size:13px;color:#55525f">Rotation: products 39 to 76 tonight; all 153 every four nights. Products changed since their last green run always run.</p>
+   </div>
+   <div class="mock" aria-label="Mock-up: the morning brief">
+    <h4>Morning brief <span>written 04:12 · 9 min · $0.40</span></h4>
+    <p style="margin:0 0 6px"><b>Night red:</b> two real failures in the Command Center.</p>
+    <div class="sec"><p><b>Needs you (1)</b></p><p>PR #1342 turned the night red. Both failures start in the commit it brought. Do not merge it until it is fixed.</p></div>
+    <div class="sec"><p><b>I re-ranked</b></p><p>The lazy-load fix moves from priority 40 to 5, and three cards now wait on it.</p></div>
+    <div class="sec"><p><b>Known, not new</b></p><p>FLUX worker tests under snap docker (14). They are on the host-only list, so no card is filed.</p></div>
+   </div>
+   <div class="mock" aria-label="Mock-up: a card the runner files">
+    <h4>Night red: CC e2e "opens a product" times out <span>command-center · bug · capable</span></h4>
+    <div class="sec"><p><b>What is wrong.</b> Failed twice on main. Passed on the last green night. Six commits in between. Log lines attached.</p></div>
+    <div class="sec"><p><b>Accept.</b> <code>./verify --only e2e-browser</code> passes, and tomorrow's summary shows this fingerprint fixed.</p></div>
+    <p style="margin:8px 0 0;font-size:13px;color:#55525f">The text comes from a template, so no model is needed. Only the runner closes the card, on the first green night.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band plane" id="risks">
+ <div class="wrap">
+  <h2>Risks the prototype found, and what to do about each</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Risk</th><th>What was seen</th><th>Do</th></tr></thead>
+   <tbody>
+    <tr><td>The disk</td><td>21 GB free against a 15 GB floor. One Docker build in the day blocks the night.</td><td>Prune the build cache (63 GB; decision 80bc3212), and run a weekly prune of cache older than 14 days.</td></tr>
+    <tr><td>The wrong "main"</td><td>total-recall's <code>origin</code> is the NAS mirror, 69 commits behind GitHub. The first night ran green on a five-day-old tree.</td><td>A <code>ref</code> per suite (built). Use <code>github/main</code> for total-recall, or fix the mirror sync.</td></tr>
+    <tr><td>The tower regress writes</td><td>It starts containers, writes to the locked MinIO store, publishes into the running Aquifer, and posts to the registry.</td><td>Run it in rotation, at night only, never alongside a person's session. Its own lane, as decided in D5.</td></tr>
+    <tr><td>Command Center red on a clean main</td><td>The guardrail stage failed on 3d79795, possibly because of uncommitted vision edits in the main checkout (not verified).</td><td>The first night will say. A clean worktree is exactly the check that catches this.</td></tr>
+    <tr><td>Known host-only failures</td><td>14 FLUX worker tests fail only under snap docker.</td><td>A host-only list in <code>nightshift.toml</code>: they are reported, not carded.</td></tr>
+    <tr><td>Fetching at 01:30</td><td>SSH fetch worked in a session, but was not tested from a systemd user service.</td><td>If the fetch fails, the run uses the local ref and records <code>fetched: false</code>. The first night proves it.</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band" id="plan">
+ <div class="wrap">
+  <h2>Build plan: four steps, each with a check</h2>
+  <div class="steps">
+   <div><div class="h">1 · Night runs (½ day)</div><p>Install the timer. TR tests, tower selftest and CC full run at real main, then <code>--post</code> files cards for new reds.</p><p class="meta">Check: three nights, each with a summary.json by 03:45, and zero tokens.</p></div>
+   <div><div class="h">2 · Regress in rotation (½ day)</div><p>Each night runs a quarter of the products, plus every product changed since its last green run. A CC <code>verify-summary</code> parser gives the counts.</p><p class="meta">Check: every product is covered in four nights, and every night ends by 04:00.</p></div>
+   <div><div class="h">3 · Early riser (1 day)</div><p>A loopd recipe at 04:00 with a 20-minute, $3 cap. It writes the brief card, updates and re-ranks cards, and adds the night panel to the inbox.</p><p class="meta">Check: a red night yields a brief and at most five cards. The early riser never pushes.</p></div>
+   <div><div class="h">4 · Seven nights (a week)</div><p>Run seven nights in a row, then decide whether the early riser may also groom (the <code>tr-groom</code> skill) in its slot.</p><p class="meta">Gate: seven briefs by 07:00, and no night lost to the disk.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band plane" id="unproven">
+ <div class="wrap">
+  <h2>Not proven</h2>
+  <ul>
+   <li>No full night has run from a timer. The command-center and regress durations come from history files, not from today's runs.</li>
+   <li>The rotation estimate assumes each product costs the same. Chains may cost more.</li>
+   <li>The <code>--post</code> path to the Hive exists as code but has not been called. The Hive has no ledger-event route yet, so it posts cards only.</li>
+   <li>Docker CPU and RAM per suite were not measured: the runner's own counters cannot see inside containers.</li>
+   <li>The early riser's cost ($0.40 in the mock-up) is an estimate. It has never run.</li>
+  </ul>
+  <p class="meta">Sources: docs/research/NIGHT-SHIFT.md (the study), docs/research/NIGHT-SHIFT-PROTOTYPE.md (the measurements), tools/nightshift.py and nightshift.toml (the prototype).</p>
+ </div>
+</section>
+</body>
+</html>

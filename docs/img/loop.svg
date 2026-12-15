@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-labelledby="t d">
+  <title id="t">The Total Recall loop</title>
+  <desc id="d">Work goes round one loop. Intake turns a sentence into a card. The backlog holds cards with an Accept line. Agents claim a card on a lease and work on a branch. Proof: the card's check, CI and the night shift. Only what needs a person reaches you, in one inbox. Your answers free cards and become memory that agents read next time.</desc>
+  <style>
+    .bg { fill: #f6f4ef; }
+    .ring { fill: none; stroke: #d9d3c7; stroke-width: 26; stroke-linecap: round; }
+    .flow { fill: none; stroke: #5b45e0; stroke-width: 3; stroke-dasharray: 2 12; stroke-linecap: round; }
+    .node { fill: #ffffff; stroke: #e4ded3; stroke-width: 1.5; }
+    .you { fill: #ffe600; stroke: #1b1a22; stroke-width: 2; }
+    .num { fill: #5b45e0; } .numt { fill: #ffffff; font: 700 15px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .h { fill: #1b1a22; font: 700 21px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .s { fill: #55525f; font: 15px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .hy { fill: #111; font: 800 24px ui-sans-serif, "Segoe UI", system-ui, sans-serif; } .sy { fill: #222; font: 600 15px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .mid { fill: #1b1a22; font: 800 30px ui-sans-serif, "Segoe UI", system-ui, sans-serif; letter-spacing: -0.5px; }
+    .mids { fill: #55525f; font: 17px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .pill { fill: #ece8ff; } .pillt { fill: #5b45e0; font: 700 13px ui-sans-serif, "Segoe UI", system-ui, sans-serif; letter-spacing: .6px; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; } .ring { stroke: #2a2340; } .node { fill: #161b22; stroke: #30363d; }
+      .h, .mid { fill: #f0f6fc; } .s, .mids { fill: #9ca3af; } .flow { stroke: #a99bff; } .num { fill: #7c6bff; }
+      .pill { fill: #2a2150; } .pillt { fill: #c4b8ff; }
+    }
+  </style>
+  <rect class="bg" width="1200" height="560" rx="24"/>
+
+  <!-- the track -->
+  <rect class="ring" x="150" y="110" width="900" height="340" rx="170"/>
+  <rect class="flow" x="150" y="110" width="900" height="340" rx="170"/>
+
+  <!-- centre -->
+  <text class="mid" x="600" y="262" text-anchor="middle">One loop. Every step recorded.</text>
+  <text class="mids" x="600" y="294" text-anchor="middle">Agents do the work. You only see what needs a person.</text>
+  <rect class="pill" x="470" y="318" width="260" height="32" rx="16"/>
+  <text class="pillt" x="600" y="339" text-anchor="middle">NOTHING IS DONE UNTIL IT IS PROVEN</text>
+
+  <!-- 1 intake (left) -->
+  <rect class="node" x="40" y="215" width="220" height="130" rx="18"/>
+  <circle class="num" cx="72" cy="248" r="15"/><text class="numt" x="72" y="253" text-anchor="middle">1</text>
+  <text class="h" x="96" y="255">Intake</text>
+  <text class="s" x="60" y="286">a sentence, your phone,</text>
+  <text class="s" x="60" y="308">a red night, a routine</text>
+
+  <!-- 2 backlog (top left) -->
+  <rect class="node" x="250" y="40" width="250" height="130" rx="18"/>
+  <circle class="num" cx="282" cy="73" r="15"/><text class="numt" x="282" y="78" text-anchor="middle">2</text>
+  <text class="h" x="306" y="80">Backlog</text>
+  <text class="s" x="270" y="111">cards with an Accept line</text>
+  <text class="s" x="270" y="133">and a check; blockers set</text>
+  <text class="s" x="270" y="155">the order</text>
+
+  <!-- 3 agents (top right) -->
+  <rect class="node" x="700" y="40" width="250" height="130" rx="18"/>
+  <circle class="num" cx="732" cy="73" r="15"/><text class="numt" x="732" y="78" text-anchor="middle">3</text>
+  <text class="h" x="756" y="80">Agents</text>
+  <text class="s" x="720" y="111">claim a card on a lease,</text>
+  <text class="s" x="720" y="133">read its context first,</text>
+  <text class="s" x="720" y="155">work on a branch</text>
+
+  <!-- 4 proof (right) -->
+  <rect class="node" x="940" y="215" width="220" height="130" rx="18"/>
+  <circle class="num" cx="972" cy="248" r="15"/><text class="numt" x="972" y="253" text-anchor="middle">4</text>
+  <text class="h" x="996" y="255">Proof</text>
+  <text class="s" x="960" y="286">the card's check, CI,</text>
+  <text class="s" x="960" y="308">the night shift</text>
+
+  <!-- 5 you (bottom right) -->
+  <rect class="you" x="680" y="390" width="290" height="130" rx="65"/>
+  <circle cx="722" cy="433" r="15" fill="#111"/><text class="numt" x="722" y="438" text-anchor="middle">5</text>
+  <text class="hy" x="746" y="441">You: the inbox</text>
+  <text class="sy" x="712" y="472">decide · review · unblock</text>
+  <text class="sy" x="712" y="494">ranked by what it frees</text>
+
+  <!-- 6 memory (bottom left) -->
+  <rect class="node" x="230" y="390" width="290" height="130" rx="18"/>
+  <circle class="num" cx="262" cy="423" r="15"/><text class="numt" x="262" y="428" text-anchor="middle">6</text>
+  <text class="h" x="286" y="430">Memory</text>
+  <text class="s" x="250" y="461">your decisions and the agents'</text>
+  <text class="s" x="250" y="483">hand-ins, written to AGENTS.md</text>
+  <text class="s" x="250" y="505">and read at the next start</text>
+</svg>

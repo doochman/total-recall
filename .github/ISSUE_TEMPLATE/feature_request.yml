@@ -1,0 +1,51 @@
+name: ✨ Feature request
+description: Suggest a new capability or improvement
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Before filing, please skim the [ROADMAP](../../blob/main/ROADMAP.md) — your idea may already be planned.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the pain point in your own workflow. Concrete beats abstract.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you want this to work? API sketch, CLI shape, or user flow.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What else did you try or think about? Why didn't they work?
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      description: How big is this?
+      options:
+        - "Small — a flag, a docstring, one function"
+        - "Medium — a new command, a new MCP tool, a new integration"
+        - "Large — a new interface, a new tier, an architectural change"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: willingness
+    attributes:
+      label: Willing to help?
+      options:
+        - label: I'd be willing to contribute a PR for this (with guidance)
+        - label: I can help test a proposed implementation
+        - label: I can share a real-world use case in more detail

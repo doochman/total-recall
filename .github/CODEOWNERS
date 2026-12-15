@@ -1,0 +1,11 @@
+# Default owner for everything.
+*                       @doochman
+
+# Core pipeline interfaces — extra scrutiny.
+/src/total_recall/interfaces/   @doochman
+/src/total_recall/store.py      @doochman
+/src/total_recall/server.py     @doochman
+
+# Release infrastructure — maintainers only.
+/.github/workflows/     @doochman
+/pyproject.toml         @doochman

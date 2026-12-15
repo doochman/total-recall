@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""tr: the Total Recall backlog from a shell, for agents and people. Standard library only.
+
+    tr next <project> [--agent NAME] [--tier local|capable|frontier]
+                                            claim the next workable card (a tier means: only cards for a model of that strength)
+    tr list <project> [--sprint S1] [--open] [--badge no-regret] [--tier local] [--workable]
+    tr lint [project...]                    what is wrong with a card, by the schema (default: the three backlogs; tr schema prints the schema)
+    tr show <id>                            the card, what blocks it, its timeline and attachments
+    tr find <words...>                      cards whose title contains every word
+    tr note <id> <text> [--kind evidence]   add to the timeline (note, evidence, question, decision, handover)
+    tr attach <id> <file> [caption]         attach a screenshot or document
+    tr done <id> [evidence text]            close it (writes the evidence first when given)
+    tr release <id> <reason> [--agent NAME] give a claimed card back with the reason
+    tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
+    tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
+    tr decisions [project]                  what waits for a person, and what was decided
+    tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
+    tr groom [project]                      the grooming queue: cards to refine, re-rank, give a second opinion or let go
+    tr opinion <id> <lens> <text>           post a second opinion through one lens (fork, ux, security, data, cost)
+    tr shelf [project] [--days 30] [--apply] cards nobody touched for that long; --apply moves them to the later shelf
+    tr unshelve <id>                        bring a card back from the later shelf
+    tr context <id> [--budget 16000]        what to read before starting the card, inside a budget (read it before you work)
+    tr links [project]                      a board's links: its architecture, target UI/UX, docs, README, repository, environments
+    tr start <id> [--headless] [--model M] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there with the context pack
+    tr where <id>                           the card's worktree, if it has one
+    tr clean [--dry-run]                    remove the worktrees of done cards whose branch is merged
+    tr trust <id> | --list                  read a card's check (metadata.accept_cmd) and trust it to run on this machine: a person, at a terminal
+    tr ladder [project]                     the trust ladder: what level each kind of work has earned, with the evidence
+    tr events <id>                          a card's ledger: every state change, in order
+    tr link <id> <pull request URL or owner/repo#12>   link a pull request to the card (tools/pr_sync.py keeps its state)
+    tr prs [project]                        the merge queue: open pull requests on cards, in the order to merge
+    tr compile-memory <project> [--file PATH] [--dry-run] [--check]
+                                            write the project's answered decisions and lessons into its AGENTS.md between markers; --check exits 1 on drift
+    tr timer <name> [minutes]               start a loop timer, or ask how long is left
+    tr report <timer> [card-id]             the loop's report (done, given back, decisions, discovered); with a card id it is written there as a handover
+
+An id may be shortened to its first characters. The Hive is $HIVE (default http://127.0.0.1:8000); the agent name is $TR_AGENT.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+H = os.environ.get('HIVE', 'http://127.0.0.1:8000').rstrip('/')
+AGENT = os.environ.get('TR_AGENT', 'agent')
+TOP = ('title', 'priority', 'status', 'description')
+
+
+def call(method, path, body=None, raw=None):
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    headers = {} if raw is not None else {'Content-Type': 'application/json'}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(H + path, data=data, method=method, headers=headers), timeout=60) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        sys.exit(f'{e.code} {method} {path}: {e.read().decode("utf8", "replace")[:300]}')
+    except (urllib.error.URLError, OSError) as e:
+        sys.exit(f'The Hive at {H} is not answering ({getattr(e, "reason", e)}). Nothing was changed. Is it up? curl {H}/health')
+
+
+def all_tasks(project=None):
+    q = f'?limit=2000&project={urllib.parse.quote(project)}' if project else '?limit=2000'
+    return call('GET', '/api/tasks' + q)['results']
+
+
+def resolve(prefix):
+    """The full id, from one request: the API takes a prefix of six or more characters and says when it is ambiguous."""
+    if len(prefix) == 36:
+        return prefix
+    return call('GET', f'/api/tasks/{prefix}')['id']
+
+
+WORK = os.path.expanduser(os.environ.get('TR_WORK', '~/tr-work'))
+REPOS_FILE = os.path.expanduser(os.environ.get('TR_REPOS_FILE', '~/.config/total-recall/repos.json'))
+
+
+def repo_of(project):
+    """Which checkout a project's cards change: ~/.config/total-recall/repos.json maps project -> path, or -> {"path", "base"}
+    where base is the branch new work starts from (default origin/main). TR_REPO_<PROJECT> overrides the path."""
+    return repo_and_base(project)[0]
+
+
+def repo_and_base(project):
+    env = os.environ.get('TR_REPO_' + re.sub(r'[^A-Z0-9]', '_', (project or '').upper()))
+    if env:
+        return os.path.expanduser(env), os.environ.get('TR_BASE', 'origin/main')
+    try:
+        with open(REPOS_FILE) as f:
+            got = json.load(f).get(project)
+    except (OSError, ValueError):
+        got = None
+    if not got:
+        sys.exit(f'No repository is set for project {project!r}. Add it to {REPOS_FILE}, e.g. {{"{project}": "~/path/to/checkout"}}')
+    if isinstance(got, dict):
+        return os.path.expanduser(got['path']), got.get('base') or 'origin/main'
+    return os.path.expanduser(got), 'origin/main'
+
+
+def slug(title):
+    return '-'.join(re.findall(r'[a-z0-9]+', title.lower())[:4]) or 'card'
+
+
+def git(repo, *args, check=True):
+    out = subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True)
+    if check and out.returncode != 0:
+        sys.exit(f"git {' '.join(args[:3])}: {out.stderr.strip()[:300]}")
+    return out
+
+
+def tree_of(tid):
+    for project in (os.listdir(WORK) if os.path.isdir(WORK) else []):
+        base = os.path.join(WORK, project)
+        if os.path.isdir(base):
+            for name in os.listdir(base):
+                if name.startswith(tid[:8] + '-') and os.path.isdir(os.path.join(base, name)):
+                    return os.path.join(base, name)
+    return None
+
+
+def start(tid, agent, headless=False, model=None, dry=False):
+    """Make or reuse the card's worktree, claim the card, write the context pack there, and open Claude on it."""
+    t = call('GET', f'/api/tasks/{tid}')
+    meta = t.get('metadata') or {}
+    if meta.get('kind') in ('decide', 'you') or t['status'] in ('done', 'rejected'):
+        sys.exit(f"{tid[:8]} is {'a decision or a person step' if meta.get('kind') in ('decide', 'you') else t['status']}: an agent does not start it.")
+    repo, base_ref = repo_and_base(meta.get('project'))
+    name = f"{tid[:8]}-{slug(t['title'])}"
+    tree = tree_of(tid) or os.path.join(WORK, meta.get('project') or 'misc', name)
+    branch = f"tr/{name}"
+    made = False
+    if not os.path.isdir(tree):
+        git(repo, 'fetch', '-q', base_ref.split('/')[0], check=False)
+        base = base_ref if git(repo, 'rev-parse', '--verify', '-q', base_ref, check=False).returncode == 0 else 'main'
+        os.makedirs(os.path.dirname(tree), exist_ok=True)
+        if git(repo, 'rev-parse', '--verify', '-q', branch, check=False).returncode == 0:
+            git(repo, 'worktree', 'add', '-q', tree, branch)
+        else:
+            git(repo, 'worktree', 'add', '-q', '-b', branch, tree, base)
+        made = True
+    now = time.time()
+    call('PATCH', f'/api/tasks/{tid}', {'status': 'in-progress', 'branch': branch,
+                                         'metadata': {'claimed_by': agent, 'claimed_at': now, 'lease_expires': now + 7200, 'worktree': tree}})
+    call('POST', f'/api/tasks/{tid}/comments', {'author': agent, 'kind': 'event',
+                                                  'body': f"Started by **{agent}** in `{tree}` on `{branch}`" + (' (new worktree).' if made else ' (worktree reused).')})
+    pack = call('GET', f'/api/tasks/{tid}/context?budget=16000')['text']
+    os.makedirs(os.path.join(tree, '.tr'), exist_ok=True)
+    with open(os.path.join(tree, '.tr', 'context.md'), 'w') as f:
+        f.write(pack + '\n')
+    exclude = os.path.join(git(repo, 'rev-parse', '--git-common-dir').stdout.strip(), 'info', 'exclude')
+    if not os.path.isabs(exclude):
+        exclude = os.path.join(repo, exclude)
+    try:
+        with open(exclude) as f:
+            ignored = '.tr/' in f.read().split()
+    except OSError:
+        ignored = False
+    if not ignored:
+        os.makedirs(os.path.dirname(exclude), exist_ok=True)
+        with open(exclude, 'a') as f:
+            f.write('\n.tr/\n')
+    first = (f"You are working card {tid[:8]} of the Total Recall backlog, in this worktree on branch {branch}. Work it to its Accept line "
+             f"under the repository's own rules (AGENTS.md / CLAUDE.md), put evidence on the card with `tr note {tid[:8]} --kind evidence`, "
+             f"and close it with `tr done` or give it back with `tr release`. Never merge. The context pack follows.\n\n{pack}")
+    cmd = ['claude', *(['-p'] if headless else []), *(['--model', model] if model else []), first]
+    print(f"{'made' if made else 'reusing'} {tree} on {branch}; claimed for {agent}; context in .tr/context.md")
+    if dry:
+        print('would run: claude' + (' -p' if headless else '') + (f' --model {model}' if model else '') + ' "<first message with the context pack>"')
+        return {'tree': tree, 'branch': branch, 'made': made, 'first': first}
+    os.chdir(tree)
+    os.execvp(cmd[0], cmd)
+
+
+def clean(dry=False):
+    removed = []
+    for project in (os.listdir(WORK) if os.path.isdir(WORK) else []):
+        base = os.path.join(WORK, project)
+        for name in (os.listdir(base) if os.path.isdir(base) else []):
+            tree = os.path.join(base, name)
+            if not re.match(r'^[0-9a-f]{8}-', name) or not os.path.isdir(os.path.join(tree, '.tr')):
+                continue   # only trees tr start made: loopd's run folders and anything else are left alone
+            try:
+                t = call('GET', f'/api/tasks/{name[:8]}')
+            except SystemExit:
+                continue
+            branch = t.get('branch') or f'tr/{name}'
+            repo = git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False).stdout.strip()
+            repo = os.path.dirname(repo) if repo.endswith('/.git') else repo
+            merged = git(repo, 'merge-base', '--is-ancestor', branch, 'origin/main', check=False).returncode == 0 or \
+                git(repo, 'merge-base', '--is-ancestor', branch, 'main', check=False).returncode == 0
+            if t['status'] == 'done' and merged:
+                removed.append(tree)
+                if not dry:
+                    git(repo, 'worktree', 'remove', tree)
+                    git(repo, 'branch', '-d', branch, check=False)
+    print(('would remove ' if dry else 'removed ') + str(len(removed)) + ' worktree(s)' + ''.join('\n  ' + r for r in removed))
+    return removed
+
+
+def opts(args):
+    flags, rest, i = {}, [], 0
+    while i < len(args):
+        if args[i].startswith('--'):
+            key = args[i][2:]
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check'):
+                flags[key] = args[i + 1]; i += 2
+            else:
+                flags[key] = True; i += 1
+        else:
+            rest.append(args[i]); i += 1
+    return flags, rest
+
+
+def line(t):
+    m = t.get('metadata') or {}
+    tags = ' '.join(str(x) for x in (m.get('sprint'), m.get('epic'), m.get('badge'), m.get('size'), (m.get('model_tier') or '')[:4]) if x)
+    return f"{t['id'][:8]} {t['priority']:>4} {t['status']:<11} {tags:<26} {t['title'][:96]}"
+
+
+def pairs(items):
+    body, meta = {}, {}
+    for item in items:
+        key, _, value = item.partition('=')
+        value = None if value == 'null' else value
+        if key in TOP:
+            if key == 'priority':
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    sys.exit(f'priority must be a whole number, not {value!r}')
+            body[key] = value
+        else:
+            try:
+                meta[key] = json.loads(value) if value is not None and value[:1] in '[{' else value
+            except ValueError:
+                meta[key] = value
+    if meta:
+        body['metadata'] = meta
+    return body
+
+
+def show(tid):
+    t = call('GET', f'/api/tasks/{tid}')
+    m = t.get('metadata') or {}
+    print(f"# {t['title']}\n{t['id']}  {t['status']}  priority {t['priority']}")
+    print('  '.join(f'{k}={m[k]}' for k in ('project', 'sprint', 'epic', 'badge', 'stage', 'size', 'kind', 'model_tier', 'claimed_by') if m.get(k)))
+    if m.get('model_why'):
+        print(f"  model: {m.get('model_tier')}: {m['model_why']}")
+    for label, ids in (('waits for', t.get('open_blockers') or []), ('unblocks', t.get('blocks') or [])):
+        for i in ids:
+            print(f"  {label}: {i[:8]} {call('GET', f'/api/tasks/{i}')['title'][:90]}")
+    for v in m.get('vision') or []:
+        print(f"  vision: {v.get('label')}  {v.get('url')}")
+    if m.get('options'):
+        for o in m['options']:
+            print(f"  option {o['key']}{' (recommended)' if o['key'] == m.get('recommended') else ''}: {o['label']}")
+    if m.get('decision'):
+        d = m['decision']
+        print(f"  DECIDED: {d['label']}  {d.get('text') or ''}")
+    print('\n' + (t.get('description') or '(no description)'))
+    for c in call('GET', f'/api/tasks/{tid}/comments')['results']:
+        if c['kind'] != 'event':
+            print(f"\n--- {c['kind']} by {c['author']}\n{c['body']}")
+    for a in call('GET', f'/api/tasks/{tid}/attachments')['results']:
+        print(f"\nattached: {a['name']}  {a.get('caption') or ''}  {H}/api/attachments/{a['id']}")
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help', 'help'):
+        sys.exit(__doc__)
+    cmd, (flags, a) = sys.argv[1], opts(sys.argv[2:])
+    agent = flags.get('agent', AGENT)
+    if cmd == 'next':
+        tier = f"&tier={flags['tier']}" if flags.get('tier') else ''
+        r = call('POST', f'/api/tasks/next?project={urllib.parse.quote(a[0])}&agent={urllib.parse.quote(agent)}{tier}')
+        if not r['task']:
+            sys.exit('nothing workable: everything left is blocked or waits for a decision')
+        show(r['task']['id'])
+    elif cmd == 'list':
+        rows = sorted(all_tasks(a[0] if a else None), key=lambda t: (t['priority'], t['created_at']))
+        closed = {t['id'] for t in all_tasks() if t['status'] in ('done', 'rejected')} if flags.get('workable') else set()
+        for t in rows:
+            m = t.get('metadata') or {}
+            if flags.get('sprint') and (m.get('sprint') or 'later') != flags['sprint']:
+                continue
+            if flags.get('badge') and m.get('badge') != flags['badge']:
+                continue
+            if flags.get('tier') and (m.get('model_tier') or 'frontier') != flags['tier']:
+                continue
+            if (flags.get('open') or flags.get('workable')) and t['status'] in ('done', 'rejected'):
+                continue
+            if flags.get('workable') and (t['status'] != 'todo' or m.get('kind') in ('decide', 'map') or t['title'].startswith('DECIDE')
+                                          or any(b not in closed for b in m.get('blocked_by') or [])):
+                continue
+            print(line(t))
+    elif cmd == 'lint':
+        projects = a or os.environ.get('TR_PROJECTS', '').split()   # none named: every board in one report
+        reports = [call('GET', f'/api/lint?project={urllib.parse.quote(p)}') for p in projects] if projects else [call('GET', '/api/lint')]
+        r = {'cards': sum(x['cards'] for x in reports), 'with_problems': sum(x['with_problems'] for x in reports),
+             'errors': sum(x['errors'] for x in reports), 'warnings': sum(x['warnings'] for x in reports), 'problems': [c for x in reports for c in x['problems']]}
+        for c in r['problems']:
+            print(f"{c['id'][:8]} [{c['project']}] {str(c['title'])[:80]}")
+            for p in c['problems']:
+                print(f"    {p['level']:<7} {p['field']}: {p['message']}")
+        print(f"{r['cards']} cards, {r['with_problems']} with problems: {r['errors']} errors, {r['warnings']} warnings")
+        sys.exit(1 if r['errors'] else 0)
+    elif cmd == 'schema':
+        print(json.dumps(call('GET', '/api/schema'), indent=2))
+    elif cmd == 'show':
+        show(resolve(a[0]))
+    elif cmd == 'find':
+        for t in all_tasks():
+            if all(w.lower() in t['title'].lower() for w in a):
+                print(line(t), f"[{(t.get('metadata') or {}).get('project')}]")
+    elif cmd == 'note':
+        call('POST', f'/api/tasks/{resolve(a[0])}/comments', {'author': agent, 'kind': flags.get('kind', 'note'), 'body': ' '.join(a[1:])})
+        print('noted')
+    elif cmd == 'attach':
+        name = os.path.basename(a[1]); caption = urllib.parse.quote(' '.join(a[2:]))
+        try:
+            with open(a[1], 'rb') as f:
+                data = f.read()
+        except OSError as e:
+            sys.exit(f'cannot read {a[1]}: {e.strerror}. Nothing was attached.')
+        r = call('POST', f'/api/tasks/{resolve(a[0])}/attachments?name={urllib.parse.quote(name)}&caption={caption}&by={urllib.parse.quote(agent)}', raw=data)
+        print(f"attached {r['name']}: ![{' '.join(a[2:]) or name}](/attachments/{r['id']})")
+    elif cmd == 'done':
+        tid = resolve(a[0])
+        if len(a) > 1:
+            call('POST', f'/api/tasks/{tid}/comments', {'author': agent, 'kind': 'evidence', 'body': ' '.join(a[1:])})
+        r = call('PATCH', f'/api/tasks/{tid}', {'status': 'done'})
+        waiting = r.get('closed_with_open_blockers') or []
+        print('done' + (f" (warning: it still waits for {', '.join(w[:8] for w in waiting)}; the timeline says so)" if waiting else ''))
+    elif cmd == 'release':
+        call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}')
+        print('released')
+    elif cmd == 'set':
+        t = call('PATCH', f'/api/tasks/{resolve(a[0])}', pairs(a[1:]))
+        print(line(t))
+    elif cmd == 'new':
+        body = pairs(a[2:]); meta = body.pop('metadata', {})
+        meta.setdefault('created_by', agent)
+        t = call('POST', '/api/tasks', {'title': a[1], 'project': a[0], 'description': body.pop('description', ''), 'priority': body.pop('priority', 260), 'metadata': meta})
+        print(line(t))
+    elif cmd == 'decisions':
+        for t in sorted(all_tasks(a[0] if a else None), key=lambda t: t['priority']):
+            m = t.get('metadata') or {}
+            if m.get('decision'):
+                print(f"decided  {t['id'][:8]} {t['title'][:70]}  ->  {m['decision']['label']}  {m['decision'].get('text') or ''}")
+            elif (m.get('kind') == 'decide' or t['title'].startswith('DECIDE')) and t['status'] not in ('done', 'rejected'):
+                print(f"WAITING  {t['id'][:8]} {t['title'][:70]}  (recommended: {m.get('recommended', 'no options yet')})")
+    elif cmd == 'compile-memory':
+        compile_memory(a[0], flags)
+    elif cmd == 'inbox':
+        q = f"?project={urllib.parse.quote(a[0])}" if a else ''
+        r = call('GET', '/api/inbox' + q)
+        print(f"{len(r['items'])} waiting on you (about {r['minutes']} min) · {r['open']} open · {r['shelved']} on the later shelf · {r['closed_today']} closed today")
+        for i in r['items']:
+            free = f"frees {i['unblocks']}" if i['unblocks'] else ''
+            print(f"  {i['label']:<8} {i['id'][:8]} {i['title'][:64]:<64} {free:<9} {i['waited']:>8}  {i['why'][:60]}")
+        for w in r['working']:
+            print(f"  WORKING  {w['id'][:8]} {w['title'][:64]:<64} {w['agent']}")
+    elif cmd == 'groom':
+        q = f"?project={urllib.parse.quote(a[0])}" if a else ''
+        for i in call('GET', '/api/groom' + q)['queue']:
+            print(f"  {i['score']:>2} {i['id'][:8]} {i['title'][:64]:<64} {'; '.join(i['reasons'])}")
+    elif cmd == 'opinion':
+        if len(a) < 3:
+            sys.exit(usage_for(cmd))
+        call('POST', f'/api/tasks/{resolve(a[0])}/comments', {'author': agent, 'kind': 'opinion', 'body': f"Lens: {a[1].lower()}\n\n{' '.join(a[2:])}"})
+        print('opinion posted')
+    elif cmd == 'shelf':
+        q = urllib.parse.urlencode({k: v for k, v in (('days', flags.get('days', '30')), ('project', a[0] if a else None),
+                                                       ('apply', 'true' if 'apply' in flags else 'false'), ('by', agent)) if v})
+        r = call('POST', '/api/shelf?' + q)
+        print(f"{'moved' if r['applied'] else 'would move'} {r['count']} card(s) to the later shelf" + ('' if r['applied'] else ' (add --apply)'))
+        for c in r['cards']:
+            print(f"  {c['id'][:8]} {c['idle_days']:>3} days  {c['project'] or '-':<16} {c['title'][:70]}")
+    elif cmd == 'links':
+        if a:
+            r = call('GET', f'/api/projects/{urllib.parse.quote(a[0], safe="")}/links')
+            boards = {r['project']: r['links']}
+        else:
+            r = call('GET', '/api/links')
+            boards = r['boards']
+        kinds = r.get('kinds') or {}
+        if not any(boards.values()):
+            print('no links on ' + (a[0] if a else 'any board') + ' (the host adds them on the board: Settings, Board links)')
+        for project, links in sorted(boards.items()):
+            if not links:
+                continue
+            print(f'{project}:')
+            for x in links:
+                note = f"  ({x['note']})" if x.get('note') else ''
+                print(f"  {kinds.get(x['kind'], x['kind']):<14} {x['label']}: {x['url']}{note}")
+    elif cmd == 'context':
+        if not a:
+            sys.exit(usage_for(cmd))
+        budget = str(flags.get('budget', 16000))
+        if not budget.isdigit():
+            sys.exit(f'--budget is a number of characters, not {budget!r}')
+        print(call('GET', f"/api/tasks/{resolve(a[0])}/context?budget={budget}")['text'])
+    elif cmd == 'start':
+        if not a:
+            sys.exit(usage_for(cmd))
+        start(resolve(a[0]), agent, 'headless' in flags, flags.get('model'), 'dry-run' in flags)
+    elif cmd == 'where':
+        print(tree_of(resolve(a[0])) or 'no worktree')
+    elif cmd == 'clean':
+        clean('dry-run' in flags)
+    elif cmd == 'trust':
+        path = os.path.expanduser(os.environ.get('TR_TRUST_FILE', '~/.config/total-recall/trusted-checks'))
+        if 'list' in flags or not a:
+            try:
+                print(open(path).read().strip() or 'nothing trusted yet')
+            except OSError:
+                print('nothing trusted yet')
+            return
+        t = call('GET', f'/api/tasks/{resolve(a[0])}')
+        check = str((t.get('metadata') or {}).get('accept_cmd') or '').strip()
+        if not check:
+            sys.exit('this card names no check (metadata.accept_cmd)')
+        print(f"Card {t['id'][:8]}: {t['title']}\nIts check, exactly as it would run in the card's worktree:\n\n    {check}\n")
+        if not sys.stdin.isatty():
+            sys.exit('Not trusted: trust needs a person at this machine\'s terminal (an agent or a pipe cannot grant it).')
+        if input('Type yes to let the runner run this exact command: ').strip().lower() != 'yes':
+            sys.exit('Not trusted.')
+        import hashlib
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'a') as f:
+            f.write(f"{hashlib.sha256(check.encode()).hexdigest()}  {check}\n")
+        os.chmod(path, 0o600)
+        call('POST', f"/api/tasks/{t['id']}/comments", {'author': 'tr trust', 'kind': 'event', 'body': f'Its check was trusted on this machine by a person: `{check}`'})
+        print('trusted')
+    elif cmd == 'ladder':
+        q = f"?project={urllib.parse.quote(a[0])}" if a else ''
+        r = call('GET', '/api/ladder' + q)
+        for row in r['rows']:
+            ev = ' '.join(f"{e['card']}:{e['outcome']}" for e in row['evidence'])
+            print(f"  L{row['level']} {row['project']:<15} {row['work_kind']:<11} {row['tier']:<9} {row['passes']:>3} pass {row['struggles']:>2} struggle {row['fails']:>2} fail {row['escapes']:>2} escape  {row['next']}")
+            print(f"     {ev}")
+        print('Levels: ' + ' · '.join(f"{k} {v}" for k, v in r['rules'].items()))
+    elif cmd == 'events':
+        for e in call('GET', f"/api/events?card={resolve(a[0])}")['events']:
+            print(f"  {time.strftime('%Y-%m-%d %H:%M', time.localtime(e['at']))}  {e['kind']:<14} {e['actor']:<22} {json.dumps(e['data'])[:100]}")
+    elif cmd == 'link':
+        if len(a) < 2:
+            sys.exit(usage_for(cmd))
+        tid = resolve(a[0])
+        have = (call('GET', f'/api/tasks/{tid}').get('metadata') or {}).get('prs') or []
+        r = call('PATCH', f'/api/tasks/{tid}', {'metadata': {'prs': have + [a[1]]}})
+        print(f"linked: {len((r.get('metadata') or {}).get('prs') or [])} pull request(s) on {tid[:8]}")
+    elif cmd == 'prs':
+        q = f"?project={urllib.parse.quote(a[0])}" if a else ''
+        rows = call('GET', '/api/prs' + q)['queue']
+        print(f"{len(rows)} open pull request(s) on cards, in the order to merge" if rows else 'No open pull request is linked to a card.')
+        for p in rows:
+            print(f"  {p['repo']}#{p['number']:<5} {p.get('state') or '?':<8} {(p.get('title') or '')[:56]:<56} card {p['card'][:8]}  needs {p.get('needs')}")
+    elif cmd == 'unshelve':
+        call('POST', f"/api/tasks/{resolve(a[0])}/unshelve?by={urllib.parse.quote(agent)}")
+        print('back from the shelf')
+    elif cmd == 'report':
+        if len(a) > 1:
+            r = call('POST', f'/api/timers/{urllib.parse.quote(a[0])}/report?card={resolve(a[1])}&author={urllib.parse.quote(agent)}')
+            print(f"handover written: {len(r['done'])} done, {len(r['released'])} given back, {len(r['discovered'])} discovered")
+        else:
+            print(call('GET', f'/api/timers/{urllib.parse.quote(a[0])}/report?fmt=markdown')['markdown'])
+    elif cmd == 'timer':
+        name = urllib.parse.quote(a[0], safe='')
+        r = call('POST', f'/api/timers/{name}?minutes={urllib.parse.quote(a[1])}&owner={urllib.parse.quote(agent)}') if len(a) > 1 else call('GET', f'/api/timers/{name}')
+        print(f"{r['name']}: {r['elapsed_minutes']} min used, {r['remaining_minutes']} min left{' — EXPIRED, stop' if r['expired'] else ''}")
+    else:
+        sys.exit(__doc__)
+
+
+def compile_memory(project, flags):
+    """Selection and rendering live in src/total_recall/compiled_memory.py (one implementation); loaded by path."""
+    import difflib
+    import importlib.util
+    here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    spec = importlib.util.spec_from_file_location('tr_compiled_memory', os.path.join(here, 'src', 'total_recall', 'compiled_memory.py'))
+    cm = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = cm
+    spec.loader.exec_module(cm)
+    cards = all_tasks(project)
+    comments = {}
+    for t in cards:
+        if t['status'] == 'done' or (t.get('metadata') or {}).get('decision'):
+            notes = [n for n in call('GET', f"/api/tasks/{t['id']}/comments")['results'] if n.get('kind') == 'handover']
+            if notes:
+                comments[t['id']] = notes
+    section = cm.render(project, cm.select(cards, comments))
+    path = os.path.expanduser(flags['file']) if isinstance(flags.get('file'), str) else os.path.join(repo_of(project), 'AGENTS.md')
+    try:
+        with open(path, encoding='utf-8') as f:
+            old = f.read()
+    except FileNotFoundError:
+        old = ''
+    new = cm.merge(old, section)
+    if flags.get('check'):
+        if new != old:
+            print(f'{path}: the decisions section is out of date; run: tr compile-memory {project}')
+            sys.exit(1)
+        print(f'{path}: up to date')
+    elif flags.get('dry-run'):
+        print(section, end='')
+        print('--- diff ---')
+        print(''.join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), path, path + ' (compiled)')) or 'no change')
+    else:
+        cm.write(path, section)
+        print(f'{path}: ' + ('updated' if new != old else 'unchanged'))
+
+
+def usage_for(cmd):
+    """The usage lines of one command, for when it was called with too little."""
+    lines = [ln for ln in __doc__.splitlines() if ln.strip().startswith(f'tr {cmd} ') or ln.strip() == f'tr {cmd}']
+    return 'usage:\n' + '\n'.join(lines) if lines else __doc__
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except IndexError:
+        sys.exit(usage_for(sys.argv[1]))
+    except BrokenPipeError:
+        pass

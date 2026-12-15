@@ -1,0 +1,20 @@
+# Copy to <name>.caddy (the extension matters: only *.caddy is loaded) and edit.
+# HOME app: the upstream is this server's view of the home computer over the tailnet. The home side must publish the port on the tailnet:
+#   on the home computer:  tailscale serve --bg --tcp 18081 tcp://127.0.0.1:18081
+demo.example.com {
+	import hardening
+	import maintenance
+	reverse_proxy {$HOME_UP:desk}:18081 {
+		health_uri /health
+		health_interval 10s
+		fail_duration 10s
+		lb_try_duration 3s
+	}
+}
+
+# SERVER app (production): same file, one line changed. The container runs here in compose.prod.yaml on the `apps` network.
+# app.example.com {
+#	import hardening
+#	import maintenance
+#	reverse_proxy app:3000
+# }

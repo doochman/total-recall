@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" role="img" aria-labelledby="t d">
+  <title id="t">How Total Recall fits together</title>
+  <desc id="d">On your machine: the Hive holds the backlog and its record in one SQLite file and serves an API on port 8000; the board on port 7331 is the inbox and the board for people. Agents (Claude Code through the work MCP or the tr command, the loop service, local models) claim cards from the Hive and work in git worktrees. The night shift runs every test suite at night. pr_sync keeps pull requests and cards in step with GitHub. You and your team reach the board from a browser or phone over a private network.</desc>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arh"/></marker>
+  </defs>
+  <style>
+    .bg { fill: #f6f4ef; }
+    .zone { fill: #ffffff; stroke: #e4ded3; stroke-width: 1.5; }
+    .zt { fill: #8a8594; font: 700 13px ui-sans-serif, "Segoe UI", system-ui, sans-serif; letter-spacing: 1.4px; }
+    .core { fill: #ece8ff; stroke: #5b45e0; stroke-width: 2; }
+    .box { fill: #faf8f4; stroke: #e4ded3; stroke-width: 1.5; }
+    .you { fill: #ffe600; stroke: #1b1a22; stroke-width: 2; }
+    .h { fill: #1b1a22; font: 700 19px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .hy { fill: #111; font: 800 20px ui-sans-serif, "Segoe UI", system-ui, sans-serif; } .sy { fill: #222; font: 600 14px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .s { fill: #55525f; font: 14px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    .port { fill: #5b45e0; font: 700 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    .line { stroke: #8a8594; stroke-width: 2; fill: none; }
+    .hot { stroke: #5b45e0; stroke-width: 2.5; fill: none; }
+    .arh { fill: #8a8594; }
+    .lab { fill: #55525f; font: 600 13px ui-sans-serif, "Segoe UI", system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; } .zone { fill: #161b22; stroke: #30363d; } .box { fill: #0d1117; stroke: #30363d; }
+      .core { fill: #221c3f; stroke: #a99bff; } .h { fill: #f0f6fc; } .s, .lab { fill: #9ca3af; } .zt { fill: #8b949e; }
+      .port { fill: #c4b8ff; } .line { stroke: #6e7681; } .hot { stroke: #a99bff; } .arh { fill: #6e7681; }
+    }
+  </style>
+  <rect class="bg" width="1200" height="600" rx="24"/>
+
+  <!-- people -->
+  <text class="zt" x="40" y="58">PEOPLE</text>
+  <rect class="you" x="40" y="76" width="200" height="96" rx="48"/>
+  <text class="hy" x="140" y="118" text-anchor="middle">You</text>
+  <text class="sy" x="140" y="142" text-anchor="middle">browser · phone</text>
+  <rect class="box" x="40" y="196" width="200" height="80" rx="16"/>
+  <text class="h" x="140" y="230" text-anchor="middle">Your team</text>
+  <text class="s" x="140" y="254" text-anchor="middle">a role and their boards</text>
+
+  <!-- your machine -->
+  <rect class="zone" x="300" y="30" width="620" height="540" rx="22"/>
+  <text class="zt" x="326" y="62">YOUR MACHINE</text>
+
+  <rect class="core" x="326" y="80" width="270" height="120" rx="16"/>
+  <text class="h" x="346" y="114">Board</text><text class="port" x="560" y="114" text-anchor="end">:7331</text>
+  <text class="s" x="346" y="142">the inbox, the board, settings,</text>
+  <text class="s" x="346" y="164">people and roles</text>
+
+  <rect class="core" x="626" y="80" width="270" height="120" rx="16"/>
+  <text class="h" x="646" y="114">Hive</text><text class="port" x="860" y="114" text-anchor="end">:8000</text>
+  <text class="s" x="646" y="142">cards, decisions, leases, ledger:</text>
+  <text class="s" x="646" y="164">one SQLite file · REST and MCP</text>
+
+  <text class="lab" x="346" y="222">agents claim cards from the Hive</text>
+  <rect class="box" x="326" y="266" width="180" height="104" rx="14"/>
+  <text class="h" x="346" y="298">Claude Code</text><text class="s" x="346" y="322">the work MCP,</text><text class="s" x="346" y="342">or tr start &lt;card&gt;</text>
+  <rect class="box" x="521" y="266" width="180" height="104" rx="14"/>
+  <text class="h" x="541" y="298">The loop</text><text class="s" x="541" y="322">loopd: unattended,</text><text class="s" x="541" y="342">within daily limits</text>
+  <rect class="box" x="716" y="266" width="180" height="104" rx="14"/>
+  <text class="h" x="736" y="298">Local models</text><text class="s" x="736" y="322">small, checked edits</text><text class="s" x="736" y="342">through Ollama</text>
+
+  <rect class="box" x="326" y="400" width="275" height="70" rx="14"/>
+  <text class="h" x="346" y="430">git worktrees</text><text class="s" x="346" y="452">one branch per card: tr/&lt;card&gt;</text>
+  <rect class="box" x="621" y="400" width="275" height="70" rx="14"/>
+  <text class="h" x="641" y="430">Night shift</text><text class="s" x="641" y="452">every test suite at night, no AI</text>
+
+  <rect class="box" x="326" y="488" width="570" height="62" rx="14"/>
+  <text class="h" x="346" y="525">pr_sync</text><text class="s" x="430" y="525">pull requests and their checks, written back onto the cards</text>
+
+  <!-- github -->
+  <text class="zt" x="960" y="58">GITHUB</text>
+  <rect class="box" x="960" y="380" width="200" height="110" rx="16"/>
+  <text class="h" x="1060" y="420" text-anchor="middle">GitHub</text>
+  <text class="s" x="1060" y="446" text-anchor="middle">pull requests · CI</text>
+  <text class="s" x="1060" y="468" text-anchor="middle">you merge, always</text>
+  <rect class="box" x="960" y="196" width="200" height="110" rx="16"/>
+  <text class="h" x="1060" y="236" text-anchor="middle">Cloud agents</text>
+  <text class="s" x="1060" y="262" text-anchor="middle">Claude in Actions,</text>
+  <text class="s" x="1060" y="284" text-anchor="middle">Copilot: through a PR</text>
+
+  <!-- arrows -->
+  <path class="hot" d="M240,124 L326,124" marker-end="url(#ar)"/>
+  <path class="hot" d="M240,236 C290,236 290,170 326,170" marker-end="url(#ar)"/>
+  <text class="s" x="140" y="306" text-anchor="middle">reach the board over</text>
+  <text class="s" x="140" y="326" text-anchor="middle">a private network</text>
+  <path class="hot" d="M596,140 L626,140" marker-end="url(#ar)"/>
+  <path class="line" d="M416,266 V232 H806 V266"/>
+  <path class="line" d="M611,266 V232"/>
+  <path class="line" d="M761,232 V200" marker-end="url(#ar)"/>
+  <path class="line" d="M463,370 L463,400" marker-end="url(#ar)"/>
+  <path class="line" d="M896,519 C930,519 930,470 960,460" marker-end="url(#ar)"/>
+  <path class="line" d="M560,400 C600,384 880,384 960,415" marker-end="url(#ar)"/>
+  <text class="lab" x="770" y="380">branch, pull request</text>
+  <path class="line" d="M1060,306 L1060,380" marker-end="url(#ar)"/>
+</svg>
