@@ -67,3 +67,8 @@ def test_the_memory_page_opens_no_stream_that_does_not_exist():
     were dropped on purpose: the page must not open that stream again."""
     page = (Path(__file__).resolve().parent.parent / "tools" / "memory_explorer.html").read_text()
     assert not re.search(r"EventSource\(\s*['\"][^'\"]*/api/stream", page)
+
+
+def test_a_first_look_at_a_backlog_with_no_sprint_opens_on_everything():
+    """Pressing b on the demo showed an empty board (the default filter was This sprint and no card had one)."""
+    assert re.search(r"!localStorage\.getItem\('tr-scope'\) && S\.scope === 'S1' && !tasks\.some\(\(t\) => meta\(t\)\.sprint === 'S1'\)\) S\.scope = 'all'", HTML)

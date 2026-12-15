@@ -43,7 +43,7 @@ jobs:
         run: ruff check src/ tests/ tools/ benchmarks/
 
       - name: Tests
-        run: pytest tests/ -q --tb=short
+        run: pytest tests/ -q --tb=short ${{ matrix.python-version == '3.12' && '--cov --cov-report=term:skip-covered' || '' }}
 
       # The release builds the wheel from the sdist (python -m build): a file the wheel includes but the sdist leaves out
       # breaks only the release. Build the way publish.yml does, on every change, and install the wheel to check it works.

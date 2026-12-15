@@ -1,7 +1,7 @@
 [project]
 # On PyPI as total-recall-board: "totalrecall" (an unrelated profiler) blocks "total-recall" under PyPI's similar-name rule.
 name = "total-recall-board"
-version = "0.5.0"
+version = "0.5.1"
 description = "The backlog where coding agents do the work and you make the calls: one inbox ranked by what it frees, leases, proof, and a board your squad can host"
 readme = "README.md"
 license = { text = "MIT" }
@@ -154,6 +154,7 @@ omit     = ["tools/build_repo_map.py"]
 [tool.coverage.report]
 skip_empty = true
 precision  = 0
+fail_under = 70   # measured 72% on 2026-12-15 (src, tools and scripts); CI fails below this
 
 [tool.ruff]
 extend-exclude = ["benchmarks/runner_bench/fixture"]   # a deliberately broken fixture the runner benchmark repairs
