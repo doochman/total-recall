@@ -77,3 +77,18 @@ def test_the_server_summary_is_for_the_operator_only(server):
     assert fetch("http://hive/api/server", {"Authorization": f"Bearer {tok}"})[0] in (401, 403, 404)
     code, s = fetch("http://hive/api/server", {"Authorization": "Bearer op-token"})
     assert code == 200 and s["people"] == 3 and s["admins"] == 1 and "Chris" not in json.dumps(s)
+
+
+def test_a_board_reached_as_yourself_is_not_counted_as_open_to_strangers():
+    """Through tailscale serve the check's own machine is a person: it says so instead of a false red."""
+    def fetch(url, headers):
+        if url.endswith("/health"):
+            return 200, {}
+        if url.endswith("/whoami"):
+            return 200, {"name": "Chris", "login": "chris@example.com", "role": "admin"}
+        if "/api/tasks" in url:
+            return 401, None
+        return 200, {"version": "x", "server_mode": True, "people": 0, "admins": 0, "links_never_expire": 0,
+                     "links_expired": 0, "links_expire_within_7_days": 0, "disk": {}}
+    rows = {n: (ok, note) for n, ok, note in server_check.check("http://hive", "t", "https://board", fetch=fetch)}
+    assert rows["The board shows nothing to a stranger"][0] is None and "chris@example.com" in rows["The board shows nothing to a stranger"][1]
