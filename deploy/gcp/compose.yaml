@@ -44,5 +44,25 @@ services:
       retries: 3
       start_period: 20s
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  notify:                                  # optional: docker compose --profile notify up -d (docs/NOTIFY.md)
+    image: ${TR_IMAGE:-total-recall:server}
+    restart: unless-stopped
+    profiles: ["notify"]
+    depends_on: {hive: {condition: service_healthy}}
+    volumes: [data:/data]
+    environment:
+      HIVE: http://hive:8000
+      HIVE_TOKEN: ${HIVE_SECRET:?set HIVE_SECRET in .env}
+      TR_BOARD_PUBLIC_URL: ${BOARD_PUBLIC_URL:-}
+      TR_NOTIFY_STATE: /data/notify.json
+      TR_NOTIFY_SLACK: ${NOTIFY_SLACK:-}
+      TR_NOTIFY_TEAMS: ${NOTIFY_TEAMS:-}
+      TR_NOTIFY_DISCORD: ${NOTIFY_DISCORD:-}
+      TR_NOTIFY_NTFY: ${NOTIFY_NTFY:-}
+      TR_NOTIFY_BRIEF_AT: ${NOTIFY_BRIEF_AT:-07:00}
+      TR_NOTIFY_DETAIL: ${NOTIFY_DETAIL:-}
+      TZ: ${TZ:-UTC}
+    command: ["total-recall", "notify"]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
 volumes:
   data: {}

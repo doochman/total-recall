@@ -614,6 +614,14 @@ def main() -> None:
     p_join.add_argument("--no-skills", action="store_true", dest="no_skills", help="do not install the skills")
     p_join.add_argument("--no-install", action="store_true", dest="no_install",
                         help="run from uvx and do not install total-recall-board as a tool (tr-board will not be on your PATH)")
+    p_ntf = sub.add_parser("notify", help="New decisions, a morning brief and an uptime watch to Slack, Teams, Discord or ntfy",
+                           description="Send new decisions (once each), a morning brief (TR_NOTIFY_BRIEF_AT) and down/up notices for\n"
+                                       "TR_NOTIFY_WATCH to the channels in TR_NOTIFY_SLACK, TR_NOTIFY_TEAMS, TR_NOTIFY_DISCORD, TR_NOTIFY_NTFY.\n"
+                                       "Reads the Hive with HIVE and HIVE_TOKEN, or the squad you joined. See docs/NOTIFY.md.",
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_ntf.add_argument("--once", action="store_true", help="look once and stop")
+    p_ntf.add_argument("--test", action="store_true", help="send one test message to every channel")
+    p_ntf.add_argument("--squad", default=None, help="a joined squad's Hive and token")
     p_doc = sub.add_parser("doctor", help="Check your squad setup: the board, the Hive, your clones, Claude Code, gh",
                            description="Every piece a teammate needs, green or red, with the fix for each red one.")
     p_doc.add_argument("squad", nargs="?", default=None, help="which squad (default: $TR_SQUAD, or the only one)")
@@ -2053,6 +2061,9 @@ def main() -> None:
     elif args.cmd == "join":
         from .squad import main_join
         sys.exit(main_join(args))
+    elif args.cmd == "notify":
+        from .notify import main as _notify_main
+        sys.exit(_notify_main(args))
     elif args.cmd == "doctor":
         from .squad import doctor
         sys.exit(1 if doctor(args.squad) else 0)
