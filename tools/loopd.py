@@ -81,18 +81,53 @@ def _tests():
     return {name: v["test"].strip() for name, v in _repo_entries().items() if isinstance(v, dict) and str(v.get("test") or "").strip()}
 
 
-def _repos():
-    """Where each project's code is; a prompt and a run work there. The same file `tr start` reads
-    (~/.config/total-recall/repos.json, or TR_REPOS_FILE): project -> path, or -> {"path", "base", "test"}. LOOPD_REPOS (JSON) adds or overrides."""
+def _squad_repos():
+    """project -> path of your clone, from the squad `total-recall join` wrote (~/.config/total-recall/squads/<name>.json,
+    $TR_CONFIG_DIR; $TR_SQUAD picks one when there are several). The squad is what join keeps true; repos.json can go stale
+    (dogfood sprint, 2026-12-15)."""
+    d = Path(os.environ.get("TR_CONFIG_DIR") or Path.home() / ".config" / "total-recall").expanduser() / "squads"
+    files = sorted(d.glob("*.json")) if d.is_dir() else []
+    want = os.environ.get("TR_SQUAD")
+    if want:
+        files = [f for f in files if f.stem == want]
+    elif len(files) != 1:
+        files = []
     out = {}
+    for f in files:
+        try:
+            boards = json.loads(f.read_text()).get("boards", {})
+        except (OSError, ValueError, AttributeError):
+            continue
+        for name, b in (boards.items() if isinstance(boards, dict) else []):
+            b = b if isinstance(b, dict) else {}
+            repos = b.get("repos") or {}
+            pick = repos.get(b.get("default") or "") or (next(iter(repos.values())) if len(repos) == 1 else None)
+            if isinstance(pick, dict) and pick.get("path"):
+                out[name] = os.path.expanduser(pick["path"])
+    return out
+
+
+def _repos():
+    """Where each project's code is; a prompt and a run work there. The joined squad wins; repos.json (the file `tr start`
+    reads, or TR_REPOS_FILE: project -> path, or -> {"path", "base", "test"}) fills in what the squad does not name;
+    LOOPD_REPOS (JSON) overrides both."""
+    out = {}
+    try:
+        override = json.loads(os.environ.get("LOOPD_REPOS", "{}") or "{}")
+    except ValueError:
+        override = {}
     try:
         raw = json.loads(Path(os.path.expanduser(os.environ.get("TR_REPOS_FILE", "~/.config/total-recall/repos.json"))).read_text())
     except (OSError, ValueError):
         raw = {}
-    for name, v in {**(raw if isinstance(raw, dict) else {}), **json.loads(os.environ.get("LOOPD_REPOS", "{}") or "{}")}.items():
-        path = v.get("path") if isinstance(v, dict) else v
-        if isinstance(path, str) and path:
-            out[name] = os.path.expanduser(path)
+    for src in (raw if isinstance(raw, dict) else {}, None, override):
+        if src is None:
+            out.update(_squad_repos())
+            continue
+        for name, v in src.items():
+            path = v.get("path") if isinstance(v, dict) else v
+            if isinstance(path, str) and path:
+                out[name] = os.path.expanduser(path)
     return out
 
 
