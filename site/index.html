@@ -4,7 +4,7 @@
 <script>document.documentElement.classList.add('js')</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Total Recall: you decide, agents do the work, the record proves it</title>
+<title>Total Recall: a backlog for working with coding agents</title>
 <meta name="description" content="Total Recall is the backlog where coding agents do the work and people make the calls. One inbox for everything that needs you, ranked by what your answer frees. Open source, one SQLite file, runs on your machine or a $4 server for your squad.">
 <meta property="og:title" content="Total Recall: you decide, agents do the work, the record proves it">
 <meta property="og:description" content="The backlog where coding agents do the work and you make the calls. One inbox, ranked by what your answer frees.">
@@ -138,6 +138,21 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
   .js .reveal{opacity:0;transform:translateY(14px);transition:opacity .6s ease,transform .6s ease}
   .js .reveal.in{opacity:1;transform:none}
 }
+
+/* the tour: one screen at a time, a sentence or two beside it */
+.tour{display:grid;gap:110px;margin-top:20px}
+.stop{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:56px;align-items:center}
+.stop:nth-child(even){grid-template-columns:minmax(0,1fr) minmax(0,1.55fr)}
+.stop:nth-child(even) .frame{order:2}
+@media (max-width:900px){.stop,.stop:nth-child(even){grid-template-columns:1fr;gap:26px}.stop:nth-child(even) .frame{order:0}}
+.frame{border-radius:18px;padding:8px;background:linear-gradient(160deg,rgba(167,139,250,.28),rgba(90,90,255,.08) 45%,transparent);box-shadow:0 30px 90px -40px rgba(90,90,255,.55)}
+.frame img{border-radius:12px;border:1px solid var(--line);width:100%}
+.frame.narrow{width:100%;max-width:330px;justify-self:center}
+.stop h3{font-size:1.5rem;letter-spacing:-.02em;margin:0 0 12px}
+.stop p{color:var(--soft);margin:0 0 12px;font-size:1.06rem}
+.stop .small{color:var(--muted);font-size:.93rem}
+.num-step{display:inline-block;font-size:.8rem;font-weight:700;letter-spacing:.12em;color:var(--lilac);margin-bottom:10px}
+.quiet{max-width:62ch;margin:0 auto;text-align:center;color:var(--soft);font-size:1.12rem}
 </style>
 </head>
 <body>
@@ -147,9 +162,8 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
   <div class="wrap">
     <a class="brand" href="#"><img src="img/mark.svg" width="30" height="30" alt="">Total Recall</a>
     <div class="links">
-      <a href="#loop">The loop</a>
-      <a href="#teams">For teams</a>
-      <a href="#numbers">Numbers</a>
+      <a href="#tour">The screens</a>
+      <a href="#loop">How it works</a>
       <a href="#roadmap">Roadmap</a>
       <a href="#start">Get started</a>
       <a class="gh" href="https://github.com/doochman/total-recall">GitHub</a>
@@ -161,95 +175,88 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 <header class="hero">
   <div class="wrap">
     <div class="wordmark"><img src="img/mark.svg" width="76" height="76" alt=""><span>Total Recall</span></div>
-    <span class="eyebrow"><b>Open source</b> · Apache 2.0 · one SQLite file · runs on your machine</span>
-    <h1>You decide. Agents do the work. <span class="grad">The record proves it.</span></h1>
-    <p class="lede">Total Recall is the backlog where coding agents do the work and you make the calls. Everything that needs a person lands in
-      one inbox, ranked by how much work your answer frees. Nothing counts as done until it is proven.</p>
-    <div class="cta">
-      <a class="btn primary" href="#start">Try it in a minute</a>
-      <a class="btn" href="https://github.com/doochman/total-recall">Star it on GitHub</a>
-      <a class="btn" href="#roadmap">See the roadmap</a>
-    </div>
+    <p class="lede">A backlog for working with coding agents. They take the cards and do the work; you answer what only a
+      person can, in one inbox.</p>
     <div class="try" role="group" aria-label="Try the demo"><span><span class="p">$</span> uvx total-recall-board demo</span><button type="button" data-copy="uvx total-recall-board demo">Copy</button></div>
-    <div class="shot reveal"><picture><source media="(max-width: 640px)" srcset="img/inbox-phone.png" width="780" height="1688"><img src="img/inbox.png" width="2720" height="1640" alt="The inbox: nine things need you, three decisions and three to review. The top decision frees three cards; its options are listed with the recommended one already picked, and one Decide button. On the right, the agents at work."></picture></div>
+    <p class="small" style="color:var(--muted);margin-top:10px;font-size:.9rem">A made-up project with agents at work. Nothing of yours is touched. Open source, Apache 2.0.</p>
+    <div class="shot reveal"><picture><source media="(max-width: 640px)" srcset="img/inbox-phone.png" width="780" height="1688"><img src="img/inbox.png" width="2720" height="1640" alt="The inbox: nine things need you, three decisions and three to review. The top decision frees three cards; its options are listed with the recommended one already picked."></picture></div>
   </div>
 </header>
 
-<section id="why">
+<section id="tour">
   <div class="wrap">
-    <p class="kicker">The problem</p>
-    <h2>Agents can work all night. What runs out is you.</h2>
-    <p class="intro">Your attention, your decisions, and your confidence that "done" really means done. Total Recall turns the work around:
-      agents take cards, work on branches and post their evidence. You only see what genuinely needs a person, and most answers take one tap.</p>
-    <div class="grid g3">
-      <div class="card reveal"><div class="ico" aria-hidden="true">📥</div><h3>One inbox, ranked by what it frees</h3><p>Decisions, reviews, questions and red builds, in the order that unblocks the most work. The board tells you how many minutes it will take.</p></div>
-      <div class="card reveal"><div class="ico" aria-hidden="true">☝️</div><h3>Decisions that take one tap</h3><p>Every decision arrives with its options and a recommendation already picked. Answer, and the cards it blocked go straight back to the agents.</p></div>
-      <div class="card reveal"><div class="ico" aria-hidden="true">🧾</div><h3>Done means proven</h3><p>Every card has an Accept line and a check. Agents post evidence; CI, the night shift and the card's own check decide. You merge.</p></div>
-      <div class="card reveal"><div class="ico" aria-hidden="true">⏱️</div><h3>Leases, not chaos</h3><p>An agent claims a card on a lease and renews it while it works. Two agents never hold one card; a stalled one gives it back.</p></div>
-      <div class="card reveal"><div class="ico" aria-hidden="true">🪜</div><h3>Trust that is earned</h3><p>A ledger of every change. Kinds of work that keep passing first time earn a higher level on the trust ladder, and less of your time.</p></div>
-      <div class="card reveal"><div class="ico" aria-hidden="true">🧠</div><h3>It remembers</h3><p>Your decisions and the agents' hand-ins become memory that the next agent reads before it starts. Context without copy-paste.</p></div>
+    <div class="tour">
+
+      <div class="stop reveal">
+        <div class="frame"><img src="img/demo.gif" width="960" height="600" loading="lazy" alt="The top decision answered with one press; the count drops; the board shows every card; one card opens."></div>
+        <div>
+          <span class="num-step">THE INBOX</span>
+          <h3>Everything that waits on you, in one list</h3>
+          <p>Decisions, reviews and questions from the agents, ordered by how much work your answer frees. Each decision comes
+            with its options and the one the agent recommends, so most answers are one press, and the cards that waited on it
+            go back to the agents.</p>
+          <p class="small">Something else in mind? Write it instead; the agents read your words.</p>
+        </div>
+      </div>
+
+      <div class="stop reveal">
+        <div class="frame"><img src="img/board.png" width="3040" height="1880" loading="lazy" alt="The board: waiting on you, to do, in progress and done, each card with its model, epic, pull request and CI state."></div>
+        <div>
+          <span class="num-step">THE BOARD</span>
+          <h3>Every card, and who holds it</h3>
+          <p>Each card says which model may take it, which agent holds it on a lease, and the state of its pull request. Your
+            decisions sit in their own column, and agents never pick them up.</p>
+        </div>
+      </div>
+
+      <div class="stop reveal">
+        <div class="frame"><img src="img/drawer-lenses.png" width="1170" height="1350" loading="lazy" alt="A card opened: its fields, its pull requests, and second opinions through a UX and a cost lens."></div>
+        <div>
+          <span class="num-step">A CARD</span>
+          <h3>Done means you can tell</h3>
+          <p>A card says what to do and how anyone can tell it is done. Its pull request, its checks and the evidence agents
+            post all land on it.</p>
+          <p class="small">Unsure? Ask for a second opinion through a lens: UX, security, data, cost.</p>
+        </div>
+      </div>
+
+      <div class="stop reveal">
+        <div class="frame"><img src="img/settings-team.png" width="2720" height="1640" loading="lazy" alt="Settings, Team and access: each person, their role and the boards they can open."></div>
+        <div>
+          <span class="num-step">YOUR TEAM</span>
+          <h3>One board, everyone on their own machine</h3>
+          <p>Invite people with a link and a role, and tick the boards they can open. Each joins with one line and works with
+            their own Claude Code; what their agent does carries their name.</p>
+          <p class="small"><code>uvx total-recall-board join '&lt;link&gt;'</code> · <a href="https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md">hosting it for a team</a></p>
+        </div>
+      </div>
+
+      <div class="stop reveal">
+        <div class="frame narrow"><img src="img/inbox-phone.png" width="780" height="1688" loading="lazy" alt="The inbox on a phone, dark, with a decision's options as large buttons."></div>
+        <div>
+          <span class="num-step">AWAY FROM THE DESK</span>
+          <h3>The same inbox, on your phone</h3>
+          <p>Over your own private network. A decision is a tap; the board installs like an app.</p>
+        </div>
+      </div>
+
     </div>
   </div>
 </section>
 
 <section id="loop" class="alt">
   <div class="wrap">
-    <p class="kicker">The loop</p>
-    <h2>From a sentence to a merged pull request</h2>
-    <p class="intro">Type one sentence; a model drafts the card with its Accept line. Agents claim it, read what they need first, work on a branch and post proof. Whatever needs you comes to the inbox. What you decide is remembered.</p>
+    <p class="kicker">How it works</p>
+    <p class="quiet" style="margin-bottom:34px">Two small processes and one SQLite file on your machine. Agents claim cards, work on
+      branches and post evidence; what needs you comes to the inbox; what you decide is written down for the next agent.</p>
     <div class="diagram reveal"><img src="img/loop.svg" alt="The Total Recall loop: intake, backlog, agents on a lease, proof, you in the inbox, and memory written back for the next start."></div>
-  </div>
-</section>
-
-<section id="teams">
-  <div class="wrap split">
-    <div>
-      <p class="kicker">For teams</p>
-      <h2>A shared board for your squad, each person with their own agent</h2>
-      <p class="intro" style="margin-bottom:26px">Host it on one free-tier VM for about $4 a month. Everyone works the backlog from their own machine, on their own clones, with their own Claude Code, and everything their agent does is signed with their name.</p>
-      <ul class="ticks">
-        <li><span><b>Join in one line.</b> <code>uvx total-recall-board join '&lt;link&gt;'</code> finds or clones the repositories, installs the skills and connects Claude Code.</span></li>
-        <li><span><b>Roles and boards.</b> Viewer, guest, maintainer, admin; each person sees only their boards. Personal links expire and renew.</span></li>
-        <li><span><b>Sign in your way.</b> Tailscale by default, or your company's accounts through oauth2-proxy, Cloudflare Access or Google IAP.</span></li>
-        <li><span><b>Decide where you are.</b> New decisions and a morning brief in Slack, Teams, Discord or on your phone; answer from Trello with one tick.</span></li>
-        <li><span><b>Plug in your tools.</b> Every change as a signed webhook. Export a board as Markdown or JSON at any time: nothing locks you in.</span></li>
-        <li><span><b>Never lose it.</b> Nightly backups, a copy in a bucket the server can only add to, and a restore drill every month.</span></li>
-        <li><span><b>Prove it is set up right.</b> <code>total-recall server-check</code>: green or red for every piece, with the fix.</span></li>
-      </ul>
-      <p style="margin-top:26px"><a class="btn" href="https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md">The host's checklist →</a></p>
-    </div>
-    <img class="phone reveal" src="img/inbox-phone.png" width="780" height="1688" alt="The inbox on a phone, dark: the count and minutes, then a decision with its options as large buttons.">
-  </div>
-</section>
-
-<section id="numbers" class="alt">
-  <div class="wrap">
-    <p class="kicker">Measured, not guessed</p>
-    <h2>Small, fast, and load-tested</h2>
-    <p class="intro">Two processes and one SQLite file serve a squad. We measured it on a server held to half a CPU and 1 GB, the sustained share of the smallest cloud VM.</p>
-    <div class="grid g4">
-      <div class="card reveal"><div class="num">73<small> ms</small></div><p>p95 for 50 agents working at once, with ten people on the board</p></div>
-      <div class="card reveal"><div class="num">~200<small> /s</small></div><p>writes the single writer takes back to back, four times the point where we would move to Postgres</p></div>
-      <div class="card reveal"><div class="num">29<small> ms</small></div><p>p95 on a board of 52,000 cards, 50 agents and ten people, no errors and no card held twice</p></div>
-      <div class="card reveal"><div class="num">~$4<small> /mo</small></div><p>for a squad server: one free-tier VM behind Tailscale, daily snapshots</p></div>
-    </div>
-    <p class="note">How: <code>tools/loadtest.py</code> claims with leases, heartbeats, posts evidence and closes or gives back cards. Results and method in <a href="https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md#data-and-scale">ARCHITECTURE.md</a>.</p>
-  </div>
-</section>
-
-<section id="architecture">
-  <div class="wrap">
-    <p class="kicker">How it fits together</p>
-    <h2>The record in the middle, everything else a window</h2>
-    <p class="intro">The Hive holds the backlog and serves REST and MCP. The board, phones, Slack, Trello and GitHub show the record and send people's actions back. Agents run where the code and the person are: on your machines, never on the server.</p>
-    <div class="diagram reveal"><img src="img/architecture.svg" alt="How Total Recall fits together: people reach the board over a private network; the Hive holds the backlog in one SQLite file; agents claim cards and work in git worktrees; GitHub holds pull requests and CI."></div>
   </div>
 </section>
 
 <section id="roadmap" class="alt">
   <div class="wrap">
     <p class="kicker">Roadmap</p>
-    <h2>Where it is going, and what is already built</h2>
+    <h2>Where it is going</h2>
     <p class="intro">Each step has a gate: a number from real use that says the step worked. We move on when the gate is met, not when a date arrives.</p>
     <div class="legend"><span class="lb">built</span><span class="ln">next</span></div>
     <div class="road">
@@ -325,25 +332,23 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 
 <section id="start">
   <div class="wrap">
-    <p class="kicker">Get started</p>
-    <h2>Three ways in</h2>
-    <p class="intro">The demo touches none of your files. Your own backlog is two commands. Joining a squad is one.</p>
-    <div class="shot reveal" style="margin:0 auto 40px;max-width:900px"><img src="img/demo.gif" width="960" height="600" alt="The first minute of the demo: the inbox, the top decision answered in one press, the board, and one card opened." loading="lazy"></div>
+    <p class="kicker" style="margin-bottom:40px">Get started</p>
     <div class="steps3">
-      <div class="card reveal"><h3>Try the demo</h3><p>A made-up startup with agents at work and decisions waiting. Answer the top one and watch the work move.</p>
-        <pre><span class="c"># needs uv; then open localhost:7331/board</span>
-uvx total-recall-board demo</pre></div>
-      <div class="card reveal"><h3>Run your own backlog</h3><p>The backlog and its API, the board, and your agent connected through the work MCP.</p>
-        <pre>pip install "total-recall-board[hive]"
+      <div class="card reveal"><h3>Try the demo</h3><p>Nothing of yours is touched.</p>
+        <pre>uvx total-recall-board demo</pre></div>
+      <div class="card reveal"><h3>Run your own backlog</h3><p>The backlog, the board, and your agent.</p>
+        <pre>pip install total-recall-board
 total-recall hive start --db ~/team.db &amp;
 total-recall explore --db ~/team.db
 claude mcp add -s user total-recall-work \
   -- total-recall mcp --work</pre></div>
-      <div class="card reveal"><h3>Join your squad</h3><p>From the link in your invitation: settings, clones, skills and Claude Code, checked by the doctor.</p>
-        <pre>uvx total-recall-board join '&lt;your link&gt;'
-tr-board inbox
+      <div class="card reveal"><h3>Join a squad</h3><p>From the link in your invitation.</p>
+        <pre>uvx total-recall-board join '&lt;link&gt;'
 total-recall doctor</pre></div>
     </div>
+    <p class="quiet" style="margin-top:40px;font-size:.98rem">Measured on half a CPU: 50 agents at a p95 of 29 ms on a board of 52,000
+      cards. <a href="https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md#data-and-scale">How</a> ·
+      <a href="https://github.com/doochman/total-recall/blob/main/docs/SECURITY-MODEL.md">The threat model</a></p>
   </div>
 </section>
 </main>
