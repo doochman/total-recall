@@ -1761,7 +1761,18 @@ async function linksHtml() {
       <li><a href="/vision" target="_blank" rel="noopener">Plan</a><span class="muted">Total Recall's own vision, architecture and plan</span></li>
       ${linkRows(can('edit') ? S.me.links : [])}
       ${can('memory') ? '<li><a href="/">Memory explorer</a><span class="muted">the memory store, its graph and search</span></li>' : ''}
-      ${can('loop') ? `<li><a href="${esc(LOOP_URL)}/" target="_blank" rel="noopener">Loop page</a><span class="muted">the loop's own page, for the phone</span></li>` : ''}</ul></section>`;
+      ${can('loop') ? `<li><a href="${esc(LOOP_URL)}/" target="_blank" rel="noopener">Loop page</a><span class="muted">the loop's own page, for the phone</span></li>` : ''}</ul></section>
+    ${exportHtml()}`;
+}
+/* Take it with you: the board's whole record as a document or as data (GET /export). Nothing locks a team in. */
+function exportHtml() {
+  const scoped = S.me && S.me.projects != null;
+  const p = S.project && S.project !== 'all' ? S.project : '';
+  if (scoped && !p) return '<section class="set__sec"><h3>Take it with you</h3><p class="muted">Choose a board first, then export it here.</p></section>';
+  const q = p ? `project=${encodeURIComponent(p)}&` : '';
+  return `<section class="set__sec"><h3>Take it with you</h3><ul class="set__list">
+      <li><a href="/export?${q}fmt=markdown" download>${p ? esc(p) : 'Every board'} as a document</a><span class="muted">Markdown: every card, its decision and comments</span></li>
+      <li><a href="/export?${q}fmt=json" download>${p ? esc(p) : 'Every board'} as data</a><span class="muted">JSON: cards, comments, attachments listed, the ledger</span></li></ul></section>`;
 }
 
 $('me').addEventListener('click', () => openSettings());

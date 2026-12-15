@@ -689,3 +689,13 @@ def test_compile_memory_into_the_repo_and_without_one(env, repo):
     assert code == 0 and out.startswith(str(repo / "AGENTS.md")) and (repo / "AGENTS.md").exists()
     code, _, msg = env.run("compile-memory", "no-repo-" + env.p)
     assert code == 1 and "No repository is set" in msg
+
+
+def test_export_a_board_as_data_and_as_a_document(env, tmp_path):
+    a = env.card("Alpha export", priority=1)
+    _, out, _ = env.run("export", env.p)
+    assert any(c["id"] == a for c in json.loads(out)["cards"])
+    _, out, _ = env.run("export", env.p, "--markdown")
+    assert out.startswith(f"# {env.p}") and "### Alpha export" in out
+    code, out, _ = env.run("export", env.p, "--markdown", "--out", str(tmp_path / "b.md"))
+    assert code == 0 and (tmp_path / "b.md").read_text().startswith(f"# {env.p}")
