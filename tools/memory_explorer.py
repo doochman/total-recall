@@ -290,9 +290,16 @@ async def route_static(request: Request) -> Response:
     static_path = _HERE / "static" / filename
     if not static_path.exists() or not static_path.is_file():
         return Response("Not found", status_code=404)
-    content_types = {".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+    content_types = {".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png",
+                     ".webmanifest": "application/manifest+json"}
     ct = content_types.get(static_path.suffix, "application/octet-stream")
     return Response(static_path.read_bytes(), media_type=ct)
+
+
+async def route_sw(request: Request) -> Response:
+    """GET /sw.js — the service worker, served from the root so it may control the whole board (an installable app)."""
+    return Response((_HERE / "static" / "sw.js").read_bytes(), media_type="application/javascript",
+                    headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
 
 
 async def route_graph(request: Request) -> JSONResponse:
@@ -1903,6 +1910,7 @@ def make_app(db_path: str, token: Optional[str] = None) -> Starlette:
         routes=[
             Route("/",                route_index),
             Route("/static/{filename:str}", route_static),
+            Route("/sw.js",           route_sw),
             Route("/info",            route_info),
             Route("/health",          route_health),
             Route("/favicon.ico",     route_favicon),
