@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/logo.png" width="220" alt="Total Recall">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/logo.png" width="220" alt="Total Recall">
 </p>
 
 <h1 align="center">You decide. Agents do the work.<br>The record proves it.</h1>
@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/python-3.10%2B-5a5aff" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/runs-on_your_machine-a78bfa" alt="Runs on your machine">
   <img src="https://img.shields.io/badge/storage-one_SQLite_file-5a5aff" alt="One SQLite file">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-5a5aff" alt="MIT licence"></a>
+  <a href="https://github.com/doochman/total-recall/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-5a5aff" alt="MIT licence"></a>
 </p>
 
 <p align="center">
@@ -24,12 +24,12 @@
   <a href="#use-it-on-your-own-project">Use it on your project</a> ·
   <a href="#how-it-fits-together">Architecture</a> ·
   <a href="#roadmap">Roadmap</a> ·
-  <a href="docs/GUIDE.md">The guide</a> ·
+  <a href="https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md">The guide</a> ·
   <a href="https://doochman.github.io/total-recall/"><b>The website</b></a>
 </p>
 
 <p align="center">
-  <img src="docs/img/inbox.png" width="900" alt="The inbox: nine things need you, three decisions and three to review. The top decision, free tier limits for launch, frees three cards; its options are a plain list with the recommended one already picked, and one Decide button. On the right, the agents at work and the agent on the loop.">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/inbox.png" width="900" alt="The inbox: nine things need you, three decisions and three to review. The top decision, free tier limits for launch, frees three cards; its options are a plain list with the recommended one already picked, and one Decide button. On the right, the agents at work and the agent on the loop.">
 </p>
 
 Coding agents can work all day and all night. What runs out is **you**: your attention, your decisions, and your confidence
@@ -76,7 +76,7 @@ The demo is a made-up startup with two products, agents at work and decisions wa
 ## The loop
 
 <p align="center">
-  <img src="docs/img/loop.svg" width="900" alt="The Total Recall loop: 1 Intake, a sentence, your phone, a red night or a routine. 2 Backlog, cards with an Accept line and a check. 3 Agents claim a card on a lease, read its context first and work on a branch. 4 Proof, the card's check, CI and the night shift. 5 You, the inbox: decide, review, unblock, ranked by what it frees. 6 Memory: your decisions and the agents' hand-ins, written to AGENTS.md and read at the next start.">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/loop.svg" width="900" alt="The Total Recall loop: 1 Intake, a sentence, your phone, a red night or a routine. 2 Backlog, cards with an Accept line and a check. 3 Agents claim a card on a lease, read its context first and work on a branch. 4 Proof, the card's check, CI and the night shift. 5 You, the inbox: decide, review, unblock, ranked by what it frees. 6 Memory: your decisions and the agents' hand-ins, written to AGENTS.md and read at the next start.">
 </p>
 
 Every piece of work goes round the same loop, and every step is written down: who claimed what, what they handed back,
@@ -94,7 +94,7 @@ what you decided and why. Four ideas make it work:
 ## The backlog
 
 <p align="center">
-  <img src="docs/img/board.png" width="900" alt="The board: four columns. Waiting on you holds three decisions, each a fork in the road with its options and the lenses asked for. To do and In progress hold cards with the model they need, their epic, their pull request and its CI state (PR #214 green, PR #88 red, PR #219 waiting for review), the agent holding the card, and its trust level. Done holds the finished cards.">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/board.png" width="900" alt="The board: four columns. Waiting on you holds three decisions, each a fork in the road with its options and the lenses asked for. To do and In progress hold cards with the model they need, their epic, their pull request and its CI state (PR #214 green, PR #88 red, PR #219 waiting for review), the agent holding the card, and its trust level. Done holds the finished cards.">
 </p>
 
 One board for all your projects, built so a person and an agent read the same thing:
@@ -127,7 +127,7 @@ claude mcp add -s user total-recall-work -- total-recall mcp --work
 
 Or install the Claude Code plugin, which brings the MCP and the skills: `/plugin marketplace add doochman/total-recall`, then
 `/plugin install total-recall@total-recall`. Joining someone else's board? One line from your invitation does all of it:
-`uvx total-recall-board join '<your link>'` ([docs/JOINING.md](docs/JOINING.md)).
+`uvx total-recall-board join '<your link>'` ([docs/JOINING.md](https://github.com/doochman/total-recall/blob/main/docs/JOINING.md)).
 
 Now any session can see the inbox, claim the next card, read what it needs to know first, post evidence, and hand a card
 back with a question. Other agents use the same contract over HTTP, or `scripts/tr` from a shell: `scripts/tr start <card>`
@@ -136,20 +136,20 @@ gives a card its own branch and worktree, claims it, and opens Claude Code there
 **4. Answer, review, merge.** Questions and decisions arrive in your inbox. A green pull request appears there too. You
 merge, and the card closes itself.
 
-**5. Optional: keep going while you sleep.** The [night shift](docs/NIGHT-SHIFT.md) reruns every test suite overnight and
-has a short brief ready by morning. The [loop service](docs/LEAVE-THE-DESK.md) runs agents unattended within daily limits,
+**5. Optional: keep going while you sleep.** The [night shift](https://github.com/doochman/total-recall/blob/main/docs/NIGHT-SHIFT.md) reruns every test suite overnight and
+has a short brief ready by morning. The [loop service](https://github.com/doochman/total-recall/blob/main/docs/LEAVE-THE-DESK.md) runs agents unattended within daily limits,
 and you can decide from your phone.
 
 ## How it fits together
 
 <p align="center">
-  <img src="docs/img/architecture.svg" width="900" alt="How Total Recall fits together. You and your team reach the board over a private network. On your machine, the board on port 7331 and the Hive on port 8000, which holds the backlog in one SQLite file and serves REST and MCP. Agents (Claude Code, the loop service, local models) claim cards from the Hive and work in git worktrees, one branch per card. The night shift runs every test suite at night. pr_sync writes pull requests and their checks back onto the cards. GitHub holds the pull requests and CI, and you merge. Cloud agents work through a pull request.">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/architecture.svg" width="900" alt="How Total Recall fits together. You and your team reach the board over a private network. On your machine, the board on port 7331 and the Hive on port 8000, which holds the backlog in one SQLite file and serves REST and MCP. Agents (Claude Code, the loop service, local models) claim cards from the Hive and work in git worktrees, one branch per card. The night shift runs every test suite at night. pr_sync writes pull requests and their checks back onto the cards. GitHub holds the pull requests and CI, and you merge. Cloud agents work through a pull request.">
 </p>
 
 Two small processes and one file. The **Hive** holds the backlog and its record and serves it over REST and MCP. The
 **board** is the inbox and the board for people. **Agents** are clients: anything that can make an HTTP call or speak MCP
 can claim a card. GitHub stays where your code, pull requests and CI live, and reports back to the card. The
-[guide](docs/GUIDE.md#architecture) has every part and where it lives in the code.
+[guide](https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md#architecture) has every part and where it lives in the code.
 
 ## Safe by design
 
@@ -163,7 +163,7 @@ can claim a card. GitHub stays where your code, pull requests and CI live, and r
 ## For a small team
 
 <table><tr>
-<td width="30%" valign="top"><img src="docs/img/inbox-phone.png" alt="The inbox on a phone, dark: the count and minutes, then a decision with its options as large buttons"></td>
+<td width="30%" valign="top"><img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/inbox-phone.png" alt="The inbox on a phone, dark: the count and minutes, then a decision with its options as large buttons"></td>
 <td valign="top">
 
 **Share the board.** Invite people with a personal link and a role (viewer, guest, maintainer or admin), and tick the boards
@@ -178,14 +178,14 @@ environments. They appear on the board, on every card, and at the top of what an
 
 **Join from your own machine.** A teammate runs one line from their invitation (`total-recall join <their link>`): it finds or
 clones the repositories their boards work on and connects their own Claude Code, so their agent works on their clones, as them
-([docs/JOINING.md](docs/JOINING.md)).
+([docs/JOINING.md](https://github.com/doochman/total-recall/blob/main/docs/JOINING.md)).
 
 **Decide from anywhere.** On a phone the board opens on the inbox, over a private network such as Tailscale
-([docs/SHARING-THE-BOARD.md](docs/SHARING-THE-BOARD.md)).
+([docs/SHARING-THE-BOARD.md](https://github.com/doochman/total-recall/blob/main/docs/SHARING-THE-BOARD.md)).
 
 **Host it for a squad.** One free-tier VM, backups off the machine, company sign-in if you want it, decisions in Slack or
 Trello, webhooks to your own tools, and `total-recall server-check` to prove it is set up right: the host's checklist is
-[docs/TEAMS.md](docs/TEAMS.md).
+[docs/TEAMS.md](https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md).
 
 </td></tr></table>
 
@@ -195,15 +195,15 @@ Each big design choice followed a measurement on real work, and each study is in
 
 | Question | What was measured | What we found |
 |---|---|---|
-| Does a vector memory engine help an agent start a card? | 33 real cards, replayed at the moment they were claimed, with six ways of choosing context | Plain search did as well as anything else (55 to 57% of what was later needed), so the backlog uses plain search. [Study](docs/research/CARD-REPLAY-RESULT.md) |
-| What can local models do unattended? | 10 tasks × 3 models, judged only by checks | A 7B model made every exact edit and one-file fix, and half the two-file changes. **A tool, not a worker.** [Study](docs/research/UNATTENDED-WORK-TESTED.md) |
-| Does a full test run fit in a night? | A prototype night, plus each suite's history | Everything fits except one 3.8-hour regression, which now runs a quarter each night. [Study](docs/research/NIGHT-SHIFT-PROTOTYPE.md) |
-| Can one small server carry a squad? | 50 agents claiming, heartbeating, posting evidence and closing cards against the server image held to half a CPU and 1 GB (`tools/loadtest.py`) | At a working pace p95 is 73 ms, no errors, and no card ever held by two agents; flat out, the one writer takes about 200 writes a second. On a board of 52,000 cards (50,000 done) p95 is 29 ms, after the test found four slow spots, now fixed. [Results](docs/ARCHITECTURE.md#data-and-scale) |
+| Does a vector memory engine help an agent start a card? | 33 real cards, replayed at the moment they were claimed, with six ways of choosing context | Plain search did as well as anything else (55 to 57% of what was later needed), so the backlog uses plain search. [Study](https://github.com/doochman/total-recall/blob/main/docs/research/CARD-REPLAY-RESULT.md) |
+| What can local models do unattended? | 10 tasks × 3 models, judged only by checks | A 7B model made every exact edit and one-file fix, and half the two-file changes. **A tool, not a worker.** [Study](https://github.com/doochman/total-recall/blob/main/docs/research/UNATTENDED-WORK-TESTED.md) |
+| Does a full test run fit in a night? | A prototype night, plus each suite's history | Everything fits except one 3.8-hour regression, which now runs a quarter each night. [Study](https://github.com/doochman/total-recall/blob/main/docs/research/NIGHT-SHIFT-PROTOTYPE.md) |
+| Can one small server carry a squad? | 50 agents claiming, heartbeating, posting evidence and closing cards against the server image held to half a CPU and 1 GB (`tools/loadtest.py`) | At a working pace p95 is 73 ms, no errors, and no card ever held by two agents; flat out, the one writer takes about 200 writes a second. On a board of 52,000 cards (50,000 done) p95 is 29 ms, after the test found four slow spots, now fixed. [Results](https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md#data-and-scale) |
 
 ## Roadmap
 
 Each step ends at a gate measured from real use, not a date. The whole plan, with the reasoning, is on
-[the website](https://doochman.github.io/total-recall/#roadmap) and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#roadmap).
+[the website](https://doochman.github.io/total-recall/#roadmap) and in [docs/ARCHITECTURE.md](https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md#roadmap).
 
 | Step | Built | Next |
 |---|---|---|
@@ -252,23 +252,23 @@ is optional. The name stayed, because the record of every decision and hand-back
 
 | Page | What it covers |
 |---|---|
-| [The guide](docs/GUIDE.md) | The inbox in depth, roles, the trust ladder, settings, the architecture, and running and sharing it |
-| [The agent contract](docs/HARNESS.md) | How an agent claims a card, what it reads first, and how it hands work back |
-| [The work MCP](docs/WORK-MCP.md) | The six tools any agent host can use |
-| [The night shift](docs/NIGHT-SHIFT.md) | Test runs at night with no AI, and the morning brief |
-| [Leaving the desk](docs/LEAVE-THE-DESK.md) | Running agents unattended, and deciding from your phone |
-| [Sharing the board](docs/SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
-| [Running it for a team](docs/TEAMS.md) | The host's checklist: server, backups, the check, invitations, Slack and Trello, the pilot report |
-| [Joining a squad](docs/JOINING.md) | From your personal link to the backlog on your own clones, in one command |
-| [Hosting on a server](docs/HOSTING.md) | Server mode, and the board on one free-tier Google Cloud VM behind Tailscale |
-| [Notifications](docs/NOTIFY.md) · [Trello](docs/TRELLO.md) · [Webhooks](docs/WEBHOOKS.md) | Decisions in your chat or Trello, and every change to your own tools |
-| [The architecture](docs/ARCHITECTURE.md) · [The threat model](docs/SECURITY-MODEL.md) | The target state, its limits and roadmap, and what is defended and what is not |
-| [AGENTS.md](AGENTS.md) | For agents and contributors working on Total Recall itself |
+| [The guide](https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md) | The inbox in depth, roles, the trust ladder, settings, the architecture, and running and sharing it |
+| [The agent contract](https://github.com/doochman/total-recall/blob/main/docs/HARNESS.md) | How an agent claims a card, what it reads first, and how it hands work back |
+| [The work MCP](https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md) | The six tools any agent host can use |
+| [The night shift](https://github.com/doochman/total-recall/blob/main/docs/NIGHT-SHIFT.md) | Test runs at night with no AI, and the morning brief |
+| [Leaving the desk](https://github.com/doochman/total-recall/blob/main/docs/LEAVE-THE-DESK.md) | Running agents unattended, and deciding from your phone |
+| [Sharing the board](https://github.com/doochman/total-recall/blob/main/docs/SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
+| [Running it for a team](https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md) | The host's checklist: server, backups, the check, invitations, Slack and Trello, the pilot report |
+| [Joining a squad](https://github.com/doochman/total-recall/blob/main/docs/JOINING.md) | From your personal link to the backlog on your own clones, in one command |
+| [Hosting on a server](https://github.com/doochman/total-recall/blob/main/docs/HOSTING.md) | Server mode, and the board on one free-tier Google Cloud VM behind Tailscale |
+| [Notifications](https://github.com/doochman/total-recall/blob/main/docs/NOTIFY.md) · [Trello](https://github.com/doochman/total-recall/blob/main/docs/TRELLO.md) · [Webhooks](https://github.com/doochman/total-recall/blob/main/docs/WEBHOOKS.md) | Decisions in your chat or Trello, and every change to your own tools |
+| [The architecture](https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md) · [The threat model](https://github.com/doochman/total-recall/blob/main/docs/SECURITY-MODEL.md) | The target state, its limits and roadmap, and what is defended and what is not |
+| [AGENTS.md](https://github.com/doochman/total-recall/blob/main/AGENTS.md) | For agents and contributors working on Total Recall itself |
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, conventions and the CLA, which you sign once, in
-one click, on your first pull request. Please report security issues privately, as described in [SECURITY.md](SECURITY.md).
+Contributions are welcome. [CONTRIBUTING.md](https://github.com/doochman/total-recall/blob/main/CONTRIBUTING.md) covers setup, conventions and the CLA, which you sign once, in
+one click, on your first pull request. Please report security issues privately, as described in [SECURITY.md](https://github.com/doochman/total-recall/blob/main/SECURITY.md).
 
 ```bash
 pip install -e ".[dev,hive]"
@@ -280,6 +280,6 @@ Questions and ideas are welcome in [Discussions](https://github.com/doochman/tot
 
 ## License
 
-[MIT](LICENSE). Total Recall sends no data anywhere ([docs/telemetry.md](docs/telemetry.md)).
+[MIT](https://github.com/doochman/total-recall/blob/main/LICENSE). Total Recall sends no data anywhere ([docs/telemetry.md](https://github.com/doochman/total-recall/blob/main/docs/telemetry.md)).
 
 <p align="center"><sub>Built by someone who kept running out of attention before the agents ran out of work.</sub></p>
