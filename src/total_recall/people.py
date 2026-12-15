@@ -10,7 +10,7 @@ Four roles, each with the rights of the one before it:
 
 How a person is known, in this order:
 
-1. **A personal link.** An admin adds a person on the board's People page and gets a link (``/login?t=...``) to send them. Opening
+1. **A personal link.** An admin adds a person on the board's People page and gets a link (``/join?t=...``) to send them. Opening
    it once sets a cookie; agents and scripts can send the same token as ``Authorization: Bearer``. Works on any network.
 2. **The private network.** Behind ``tailscale serve`` the proxy names the caller (``Tailscale-User-Login``): a login on the
    People page gets that person's role; a login in ``TR_BOARD_OWNERS`` is an admin.
@@ -21,6 +21,11 @@ Nothing changes until the board is shared: with no one on the People page and no
 admin, as before. Publish the Explorer only on this computer (127.0.0.1) or behind a proxy that sets the headers above.
 
 Settings (environment): TR_BOARD_OWNERS, TR_BOARD_GUEST_PROJECTS, TR_BOARD_DESK_NAME (the host's name, default "Owner").
+
+**Server mode** (``TR_SERVER_MODE=1``, for a board that does not run on your own desk): 3 and "sharing is off, so everyone is an
+admin" no longer apply. A caller is known only by a personal link, or by a login the private network names, and anyone else is
+nobody (no role, sees nothing). The ``Tailscale-User-*`` headers are trusted only with ``TR_TRUST_TAILSCALE=1``, which you set when
+``tailscale serve`` is the only way in (it sets those headers itself); off the desk any other proxy could pass them through.
 """
 from __future__ import annotations
 
@@ -64,10 +69,21 @@ def _decoded(value: str) -> str:
         return value
 
 
+def _on(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def settings(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     env = os.environ if env is None else env
+    server = _on(env.get("TR_SERVER_MODE"))
+    trust = env.get("TR_TRUST_TAILSCALE")
     return {"owners": {o.lower() for o in _list(env.get("TR_BOARD_OWNERS"))}, "guest_projects": _list(env.get("TR_BOARD_GUEST_PROJECTS")),
-            "desk_name": _clean(env.get("TR_BOARD_DESK_NAME") or "Owner")}
+            "desk_name": _clean(env.get("TR_BOARD_DESK_NAME") or "Owner"), "server": server,
+            # On the desk the headers are trusted as before; on a server only when the operator says tailscale serve is the way in.
+            "trust_tailscale": _on(trust) if trust is not None else not server}
+
+
+NOBODY = {"name": "", "login": "", "role": "", "projects": [], "sharing": True}
 
 
 # ── the People store (in the backlog's SQLite file) ────────────────────────────────────────────────────────────────────
@@ -206,13 +222,15 @@ def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_pat
     """The person behind a request. ``headers`` has lower-case names; ``token`` is the personal link's token (cookie or Bearer).
     Returns name, login, role and projects (None: every project)."""
     s = settings(env)
-    login = (headers.get("tailscale-user-login") or "").strip().lower()
-    name = _clean(_decoded(headers.get("tailscale-user-name") or ""))
+    login = (headers.get("tailscale-user-login") or "").strip().lower() if s["trust_tailscale"] else ""
+    name = _clean(_decoded(headers.get("tailscale-user-name") or "")) if s["trust_tailscale"] else ""
     forwarded = bool(headers.get("x-forwarded-for") or headers.get("x-forwarded-host"))
     person = by_token(db_path, token)
     if person:
         return {"name": person["name"], "login": person["login"], "role": person["role"], "projects": person["projects"], "sharing": True}
-    if not (s["owners"] or any_people(db_path)):
+    if s["server"] and not login:
+        return dict(NOBODY)   # server mode: only a personal link or a login the private network names is anyone
+    if not (s["owners"] or any_people(db_path)) and not s["server"]:
         # Sharing is off: one board, one kind of person. A name from the proxy is still used for attribution.
         return {"name": name or s["desk_name"], "login": login, "role": ADMIN, "projects": None, "sharing": False, "host": not forwarded}
     if login:
@@ -235,7 +253,7 @@ def can(person: Mapping[str, Any], cap: str) -> bool:
 # What each call needs. Paths are matched in order; anything not listed is the memory store: admin only.
 _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(vision|proposals/[^/]+|nightshift)$"), "edit"),       # the plan and the night shift: people who run the board
-    ("GET", re.compile(r"^/(board|whoami|settings|health|favicon\.(ico|svg)|clock|login|logout|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|ladder"
+    ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|ladder"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),

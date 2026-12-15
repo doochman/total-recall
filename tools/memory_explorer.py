@@ -747,7 +747,8 @@ async def route_people(request: Request) -> JSONResponse:
                                            data.get("login"), _actor(request, None))
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
-    return JSONResponse({"person": person, "link": _join_link(request, token)})
+    link = _join_link(request, token)
+    return JSONResponse({"person": person, "link": link, "invite": invite_message(person.get("name", ""), link)})
 
 
 async def route_person(request: Request) -> JSONResponse:
@@ -757,7 +758,9 @@ async def route_person(request: Request) -> JSONResponse:
         if request.method == "DELETE":
             return JSONResponse({"removed": _people.remove_person(_db_path_global, login)})
         if request.url.path.endswith("/link"):
-            return JSONResponse({"link": _join_link(request, _people.new_link(_db_path_global, login))})
+            link = _join_link(request, _people.new_link(_db_path_global, login))
+            who = _people.by_login(_db_path_global, login) or {}
+            return JSONResponse({"link": link, "invite": invite_message(who.get("name", ""), link)})
         data = await request.json()
         return JSONResponse({"person": _people.update_person(_db_path_global, login, data.get("role"), data.get("projects", "keep"), data.get("name"))})
     except KeyError:
@@ -1052,6 +1055,44 @@ def _prompts_ready() -> bool:
         return bool(prompt_sign.key())
     except OSError:
         return False
+
+
+def invite_message(name: str, link: str) -> str:
+    """What the host sends: the link to open, and the one line that sets up their own machine and Claude Code."""
+    return (f"Hi {name or 'there'}, you are invited to our Total Recall board, the backlog our coding agents and we work from.\n\n"
+            f"1. Open your personal link (it is yours alone, so keep it to yourself): {link}\n"
+            f"2. On the computer where you code, run this once. It finds or clones our repositories and connects your Claude Code:\n"
+            f"   {join_line(link)}\n\n"
+            "Then ask Claude Code to work the backlog, or run `tr-board inbox`. `total-recall doctor` checks your setup.")
+
+
+def join_line(link: str) -> str:
+    """The one line a teammate runs: uvx runs Total Recall without installing it first, and joins from their own link.
+    TR_INSTALL_SPEC is where it comes from: the PyPI package by default, or a git URL (git+https://...) before a release."""
+    spec = os.environ.get("TR_INSTALL_SPEC", "").strip() or "total-recall-board"
+    if spec == "total-recall-board":
+        return f"uvx total-recall-board join '{link}'"
+    return f"uvx --from '{spec}' total-recall join '{link}'"
+
+
+async def route_whoami_agent(request: Request) -> JSONResponse:
+    """GET /whoami/agent — how this person connects their own agent (Claude Code, tr) to the Hive: the Hive's address and their own
+    token. A personal link's token is the person's own, so it is shown only to them, from their own cookie or Bearer header."""
+    person = _person(request)
+    hive = os.environ.get("TR_HIVE_PUBLIC_URL", "").strip().rstrip("/")
+    token = BoardAccess._token({k.lower(): v for k, v in request.headers.items()}, "")
+    own = token if token and _people.by_token(_db_path_global, token) else None
+    out = {"hive": hive or None, "has_token": bool(own), "can_claim": _people.can(person, "edit")}
+    if own:
+        # The one line a teammate runs: install, then join from their own link (their settings, clones, Claude Code, the doctor).
+        board = os.environ.get("TR_BOARD_PUBLIC_URL", "").strip().rstrip("/") or f"{request.url.scheme}://{request.url.netloc}"
+        out["join"] = join_line(f"{board}/join?t={own}")
+    if own and hive:
+        out["token"] = own
+        # -s user: the agent has it in every folder, the worktrees tr start makes included. Never -s project: that writes the token into the repo.
+        out["mcp"] = f"claude mcp add -s user total-recall-work -e HIVE={hive} -e HIVE_TOKEN={own} -e TR_AGENT=claude -- total-recall mcp --work"
+        out["shell"] = f"export HIVE={hive} HIVE_TOKEN={own}"
+    return JSONResponse(out)
 
 
 async def route_whoami(request: Request) -> JSONResponse:
@@ -1746,6 +1787,8 @@ class BoardAccess:
         if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers):
             # A page on another site may post a form here (the desk is the admin without a password): a write must come from this board.
             return await JSONResponse({"error": "A change must come from this board's own page."}, status_code=403)(scope, receive, send)
+        if path == "/health" and method in ("GET", "HEAD"):
+            return await self.app(scope, receive, send)   # liveness only: a container's health check carries no identity
         person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""))
         if person["role"] == _people.ADMIN:
             return await self.app(scope, receive, send)
@@ -1887,6 +1930,7 @@ def make_app(db_path: str, token: Optional[str] = None) -> Starlette:
             Route("/tasks/{task_id}/comments", route_task_comments, methods=["GET", "POST"]),
             Route("/tasks/{task_id}/decide", route_task_decide, methods=["POST"]),
             Route("/whoami",          route_whoami),
+            Route("/whoami/agent",    route_whoami_agent),
             Route("/clock",           route_clock),
             Route("/timers/{name}/report", route_timer_report),
             Route("/tasks/{task_id}", route_task_delete, methods=["DELETE"]),

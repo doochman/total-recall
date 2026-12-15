@@ -8,6 +8,8 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 |---|---|
 | [The guide](GUIDE.md) | The inbox in depth, how people and agents share the work, roles and the trust ladder, the board's settings, the architecture, and running and sharing it |
 | [Sharing the board](SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
+| [Joining a squad](JOINING.md) | From your personal link to the backlog on your own clones: `total-recall join`, `tr-board`, the doctor |
+| [Hosting on a server](HOSTING.md) | Server mode, the slim image, and one free-tier Google Cloud VM behind Tailscale |
 | [The night shift](NIGHT-SHIFT.md) | Your test suites at night with no AI involved, and the morning brief |
 | [Leaving the desk](LEAVE-THE-DESK.md) | The loop service that runs agents unattended, and deciding from your phone |
 | [Telemetry](telemetry.md) | What leaves your machine: nothing, unless you point it somewhere |

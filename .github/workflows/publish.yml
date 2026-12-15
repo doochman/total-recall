@@ -86,7 +86,7 @@ jobs:
 
     environment:
       name: pypi
-      url: https://pypi.org/project/total-recall/
+      url: https://pypi.org/project/total-recall-board/
 
     steps:
       - name: Download dist artifacts

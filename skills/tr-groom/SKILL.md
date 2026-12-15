@@ -5,7 +5,8 @@ description: Be the agent on the loop for a Total Recall backlog. Keep the backl
 
 # The agent on the loop grooms; the person on the loop decides
 
-The backlog is Total Recall (`tr-board`, API `http://127.0.0.1:8000`, board `http://127.0.0.1:7331/board`). The person reads one
+The backlog is Total Recall: the command line `tr-board`, which reads your squad's Hive and token from `total-recall join` (or uses
+`http://127.0.0.1:8000` on your own desk). The person reads one
 inbox; your job is to make sure what reaches it is worth their minutes, and that the agents doing the work find cards they can finish.
 Set `export TR_AGENT=<your model name>-groom` so your writes are named.
 
@@ -36,7 +37,7 @@ Set `export TR_AGENT=<your model name>-groom` so your writes are named.
 4. **Duplicates.** When two cards ask for the same thing, note on the younger one `Duplicate of <id>` and leave both open: the person
    rejects one from the inbox.
 5. **Shelf.** `tr-board shelf <project>` lists idle cards; apply only when the person said so on this run (`--apply`). Shelving is
-   reversible (`tr-board unshelve <id>`).
+   reversible (`tr-board unshelve <id>`), and needs the board's admin: with a teammate's token, list the cards in your report instead.
 6. **Report.** One `handover` comment on the project's groom card (create `GROOM: <project>` with kind `map` if none), saying what you
    refined, re-ranked and gave an opinion on, with ids, and the three cards you think the person should look at first and why.
 

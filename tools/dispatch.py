@@ -32,7 +32,8 @@ class Hive:
 
     def call(self, method: str, path: str, body=None):
         req = urllib.request.Request(self.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json",
+                                              **({"Authorization": "Bearer " + os.environ["HIVE_TOKEN"]} if os.environ.get("HIVE_TOKEN") else {})})
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
 

@@ -1,18 +1,99 @@
 {
   "tagOwners": {
-    "tag:desk": ["autogroup:admin"],
-    "tag:edge": ["autogroup:admin"]
+    "tag:desk": [
+      "autogroup:admin"
+    ],
+    "tag:edge": [
+      "autogroup:admin"
+    ],
+    "tag:tr-server": [
+      "autogroup:admin"
+    ]
   },
   "acls": [
-    {"action": "accept", "src": ["autogroup:member"], "dst": ["tag:desk:443,8443,10000"]},
-    {"action": "accept", "src": ["autogroup:shared"], "dst": ["tag:desk:8443"]},
-    {"action": "accept", "src": ["tag:edge"], "dst": ["tag:desk:18081-18089"]}
+    {
+      "action": "accept",
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "tag:desk:443,8443,10000"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "autogroup:shared"
+      ],
+      "dst": [
+        "tag:desk:8443"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "tag:edge"
+      ],
+      "dst": [
+        "tag:desk:18081-18089"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "autogroup:member",
+        "autogroup:shared"
+      ],
+      "dst": [
+        "tag:tr-server:443,8443"
+      ]
+    }
   ],
   "ssh": [
-    {"action": "accept", "src": ["autogroup:member"], "dst": ["tag:desk", "tag:edge"], "users": ["autogroup:nonroot"]}
+    {
+      "action": "accept",
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "tag:desk",
+        "tag:edge"
+      ],
+      "users": [
+        "autogroup:nonroot"
+      ]
+    }
   ],
   "tests": [
-    {"src": "autogroup:member", "accept": ["tag:desk:443", "tag:desk:8443", "tag:desk:10000"], "deny": ["tag:desk:8000", "tag:desk:5001", "tag:desk:9443", "tag:desk:6379", "tag:desk:11435", "tag:edge:443"]},
-    {"src": "tag:edge", "accept": ["tag:desk:18081", "tag:desk:18089"], "deny": ["tag:desk:443", "tag:desk:8443", "tag:desk:8000", "tag:desk:22", "tag:desk:5001"]}
+    {
+      "src": "autogroup:member",
+      "accept": [
+        "tag:desk:443",
+        "tag:desk:8443",
+        "tag:desk:10000"
+      ],
+      "deny": [
+        "tag:desk:8000",
+        "tag:desk:5001",
+        "tag:desk:9443",
+        "tag:desk:6379",
+        "tag:desk:11435",
+        "tag:edge:443"
+      ]
+    },
+    {
+      "src": "tag:edge",
+      "accept": [
+        "tag:desk:18081",
+        "tag:desk:18089"
+      ],
+      "deny": [
+        "tag:desk:443",
+        "tag:desk:8443",
+        "tag:desk:8000",
+        "tag:desk:22",
+        "tag:desk:5001"
+      ]
+    }
   ]
 }

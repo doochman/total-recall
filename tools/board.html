@@ -71,6 +71,7 @@
   .blink--architecture i { color: #0B7A75; } .blink--target i { color: #A21CAF; } .blink--environment i { color: #2f9e44; }
   .blinks--card { margin-top: 0; }
   .mlinks { margin-top: 0; }
+  .agentcmd { display: flex; gap: .4rem; margin: .3rem 0 .6rem; } .agentcmd input { flex: 1; min-width: 0; font: .82rem ui-monospace, Menlo, Consolas, monospace; padding: .45rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
   .blrow { display: grid; grid-template-columns: 9.5rem 1fr 1.6fr 1fr auto; gap: .4rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
   .blrow input, .blrow select { padding: .4rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; }
   @media (max-width: 700px) { .blrow { grid-template-columns: 1fr 1fr; } .blrow .bl-url, .blrow .bl-note { grid-column: 1 / -1; } }
@@ -1552,7 +1553,25 @@ async function youHtml() {
       <div class="set__row"><span>Text size</span><div class="seg" id="set-size" role="group" aria-label="Text size"></div></div>
       <div class="set__row"><span>Theme</span><div class="seg" id="set-theme" role="group" aria-label="Theme"></div></div></section>
     <section class="set__sec"><h3>Notifications</h3><p class="muted">A notice on this device when a new decision waits on you, while the board is open.</p>
-      <button type="button" class="btn" data-snotify>${'Notification' in window && Notification.permission === 'granted' ? 'On for this browser' : 'Tell me about new decisions'}</button></section>`;
+      <button type="button" class="btn" data-snotify>${'Notification' in window && Notification.permission === 'granted' ? 'On for this browser' : 'Tell me about new decisions'}</button></section>
+    ${await agentHtml()}`;
+}
+
+/* Connect your agent: your own Claude Code (or tr) works this board as you, on your boards only. */
+async function agentHtml() {
+  let a;
+  try { a = await api('GET', '/whoami/agent'); } catch { return ''; }
+  const copy = (v, label) => `<div class="agentcmd"><input readonly value="${esc(v)}" aria-label="${esc(label)}"><button type="button" class="btn" data-copy>Copy</button></div>`;
+  let body;
+  if (a.join) body = `<p>Run this once on the computer where you code. It installs Total Recall, finds or clones the repositories your
+      boards work on, connects Claude Code for you, and checks everything. Then your agent claims cards from your boards, works in a
+      branch of your own clone (<code>tr-board start &lt;card&gt;</code>), and everything it does is signed with your name.${a.can_claim ? '' : ' Your role reads the board; ask the host for maintainer to let your agent claim cards.'}</p>
+    ${copy(a.join, 'Install and join')}
+    ${a.mcp ? `<details><summary class="muted">Or connect by hand</summary><p class="muted">Claude Code only:</p>${copy(a.mcp, 'Claude Code command')}<p class="muted">From a shell:</p>${copy(a.shell, 'Shell settings')}</details>` : ''}
+    <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask the host for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
+  else if (a.has_token) body = '<p class="muted">The host has not set the Hive\'s address yet (<code>TR_HIVE_PUBLIC_URL</code>).</p>';
+  else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Team &amp; access to get a token of your own.</p>';
+  return `<section class="set__sec"><h3>Connect your agent</h3>${body}</section>`;
 }
 
 /* Team & access: a grid of people and boards. Every change is saved at once. */
@@ -1568,7 +1587,7 @@ async function teamHtml(shown) {
       ${boards.map((b) => `<td class="c" data-label="${esc(b)}"><input type="checkbox" data-board="${esc(b)}"${all || (p.projects || []).includes(b) ? ' checked' : ''}${all ? ' disabled' : ''} aria-label="${esc(p.name)} sees ${esc(b)}"></td>`).join('')}
       <td class="acts"><div class="acts__in"><button type="button" class="btn" data-plink title="A new link; the old one stops working">New link</button><button type="button" class="linkish" data-pdel>Remove</button></div></td></tr>`;
   };
-  return `${shown ? `<div class="newlink" role="status"><strong>Send this link to ${esc(shown.name)}</strong><span class="muted">It is shown once. Opening it signs them in on that browser.</span>${/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(shown.link) ? '<span class="bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</span>' : ''}<input readonly value="${esc(shown.link)}" aria-label="Personal link"><button type="button" class="btn btn--primary" data-copy>Copy link</button></div>` : ''}
+  return `${shown ? `<div class="newlink" role="status"><strong>Send this link to ${esc(shown.name)}</strong><span class="muted">It is shown once. Opening it signs them in on that browser.</span>${/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(shown.link) ? '<span class="bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</span>' : ''}<input readonly value="${esc(shown.link)}" aria-label="Personal link"><button type="button" class="btn btn--primary" data-copy>Copy link</button>${shown.invite ? `<textarea readonly hidden aria-label="Invite message">${esc(shown.invite)}</textarea><button type="button" class="btn" data-copyinvite>Copy invite message</button>` : ''}</div>` : ''}
     <section class="set__sec"><h3>Who can open which board</h3>
       <p class="muted">Tick the boards each person can open. Changes are saved as you make them. ${Object.entries(ROLE_TEXT).map(([r, t]) => `<b>${ROLE_NAME[r]}</b> ${t}`).join(' · ')}.</p>
       <div class="acc-wrap"><table class="acc"><thead><tr><th>Person</th><th>Role</th><th class="c">All boards</th>${boards.map((b) => `<th class="c"><span>${esc(b).replace(/[-_]/g, '$&<wbr>')}</span></th>`).join('')}<th></th></tr></thead>
@@ -1722,7 +1741,8 @@ $('settings').addEventListener('click', async (ev) => {
   if (t.closest('[data-sx]')) return closeSettings();
   const tab = t.closest('[data-tab]'); if (tab) { S.setTab = tab.dataset.tab; return openSettings(S.setTab); }
   if (t.closest('[data-snotify]')) return askNotify();
-  if (t.closest('[data-copy]')) { const i = $('set-body').querySelector('.newlink input'); i.select(); try { await navigator.clipboard.writeText(i.value); toast('Copied'); } catch { document.execCommand('copy'); toast('Copied'); } return; }
+  if (t.closest('[data-copyinvite]')) { const m = t.closest('.newlink').querySelector('textarea').value; try { await navigator.clipboard.writeText(m); } catch { const x = document.createElement('textarea'); x.value = m; document.body.append(x); x.select(); document.execCommand('copy'); x.remove(); } toast('Invite message copied: send it to them'); return; }
+  if (t.closest('[data-copy]')) { const i = t.closest('[data-copy]').parentElement.querySelector('input'); i.select(); try { await navigator.clipboard.writeText(i.value); toast('Copied'); } catch { document.execCommand('copy'); toast('Copied'); } return; }
   const tr = t.closest('tr[data-login]'); const login = tr && encodeURIComponent(tr.dataset.login);
   try {
     if (t.closest('[data-invite]')) {
@@ -1730,9 +1750,9 @@ $('settings').addEventListener('click', async (ev) => {
       const projects = b.querySelector('#iv-all').checked ? ['*'] : [...b.querySelectorAll('[data-ivb]:checked')].map((c) => c.dataset.ivb);
       if (!projects.length) return toast('Tick at least one board', true);
       const r = await api('POST', '/people', { name, role: b.querySelector('#iv-role').value, projects, login: b.querySelector('#iv-login').value.trim() || null });
-      return teamAgain({ name, link: r.link });
+      return teamAgain({ name, link: r.link, invite: r.invite });
     }
-    if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${login}/link`); return teamAgain({ name: tr.querySelector('b').textContent, link: r.link }); }
+    if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${login}/link`); return teamAgain({ name: tr.querySelector('b').textContent, link: r.link, invite: r.invite }); }
     if (t.closest('[data-pdel]')) { if (!confirm(`Remove ${tr.querySelector('b').textContent}? Their link stops working.`)) return; await api('DELETE', `/people/${login}`); toast('Removed'); return teamAgain(); }
     const lb = t.closest('[data-loop]');
     if (lb) {
