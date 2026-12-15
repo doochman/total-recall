@@ -80,7 +80,34 @@ def settings(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     return {"owners": {o.lower() for o in _list(env.get("TR_BOARD_OWNERS"))}, "guest_projects": _list(env.get("TR_BOARD_GUEST_PROJECTS")),
             "desk_name": _clean(env.get("TR_BOARD_DESK_NAME") or "Owner"), "server": server,
             # On the desk the headers are trusted as before; on a server only when the operator says tailscale serve is the way in.
-            "trust_tailscale": _on(trust) if trust is not None else not server}
+            "trust_tailscale": _on(trust) if trust is not None else not server,
+            # A sign-in proxy (oauth2-proxy, Cloudflare Access, Google IAP) in front of the board names the person in a header. It is
+            # trusted only from the proxy's own addresses, so a caller that reaches the board another way cannot claim to be someone.
+            "proxy_header": (env.get("TR_TRUST_PROXY_HEADER") or "").strip().lower(),
+            "proxy_name_header": (env.get("TR_TRUST_PROXY_NAME_HEADER") or "").strip().lower(),
+            "proxies": _list(env.get("TR_TRUSTED_PROXIES") or "127.0.0.1/32,::1/128")}
+
+
+def _from_proxy(client: str | None, proxies: list[str]) -> bool:
+    import ipaddress
+    if not client:
+        return False
+    try:
+        ip = ipaddress.ip_address(client)
+        return any(ip in ipaddress.ip_network(p, strict=False) for p in proxies)
+    except ValueError:
+        return False
+
+
+def proxy_login(headers: Mapping[str, str], client: str | None, env: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """The login and name a trusted sign-in proxy gives, or ("", ""). Google IAP writes "accounts.google.com:me@x.com"."""
+    s = settings(env)
+    if not s["proxy_header"] or not _from_proxy(client, s["proxies"]):
+        return "", ""
+    login = (headers.get(s["proxy_header"]) or "").strip().lower()
+    login = login.split(":", 1)[1] if login.startswith("accounts.google.com:") else login
+    name = _clean(_decoded(headers.get(s["proxy_name_header"]) or "")) if s["proxy_name_header"] else ""
+    return login, name
 
 
 NOBODY = {"name": "", "login": "", "role": "", "projects": [], "sharing": True}
@@ -265,12 +292,16 @@ def by_login(db_path: str | None, login: str) -> dict[str, Any] | None:
 
 
 # ── who is calling ─────────────────────────────────────────────────────────────────────────────────────────────────────
-def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_path: str | None = None, token: str | None = None) -> dict[str, Any]:
-    """The person behind a request. ``headers`` has lower-case names; ``token`` is the personal link's token (cookie or Bearer).
-    Returns name, login, role and projects (None: every project)."""
+def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_path: str | None = None, token: str | None = None,
+        client: str | None = None) -> dict[str, Any]:
+    """The person behind a request. ``headers`` has lower-case names; ``token`` is the personal link's token (cookie or Bearer);
+    ``client`` is the address the request came from (a sign-in proxy is trusted only from its own). Returns name, login, role and
+    projects (None: every project)."""
     s = settings(env)
     login = (headers.get("tailscale-user-login") or "").strip().lower() if s["trust_tailscale"] else ""
     name = _clean(_decoded(headers.get("tailscale-user-name") or "")) if s["trust_tailscale"] else ""
+    if not login:
+        login, name = proxy_login(headers, client, env)
     forwarded = bool(headers.get("x-forwarded-for") or headers.get("x-forwarded-host"))
     person = by_token(db_path, token)
     if person:

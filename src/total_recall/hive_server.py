@@ -1448,7 +1448,7 @@ async def _dispatch_mcp(
 
 def serve(
     db_path:    str,
-    host:       str  = "0.0.0.0",
+    host:       str  = "127.0.0.1",                  # this computer only; a server passes 0.0.0.0 (the image does) and sits behind its edge
     port:       int  = 8000,
     secret:     str  = "",
     workers:    int  = 1,
