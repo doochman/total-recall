@@ -4,9 +4,33 @@ All notable changes to **total-recall** are documented here.
 
 ---
 
-## 0.5.0 — the board, shared (not yet tagged)
+## 0.5.0 — the board, shared _(2026-12-15)_
 
-### Added
+The first public release, on PyPI as **`total-recall-board`** (`uvx total-recall-board demo`).
+
+### Added: squads (a board for a team, each person with their own agent)
+- **Server mode** (`TR_SERVER_MODE`): a caller with no identity is nobody; the Hive refuses to start without a token. A
+  **personal token** per person (their link is their agent's token), scoped to their boards, signed with their name;
+  links expire (`TR_LINK_DAYS`, default 90) and show when they were last used. Decisions stay with people: an agent's token
+  cannot answer one.
+- **Join in one line**: `uvx total-recall-board join '<link>'` writes the settings, maps or clones the repositories, installs
+  the skills and connects Claude Code; `total-recall doctor` checks it. `tr-board` is the command line. A Claude Code plugin,
+  a container image (`ghcr.io/doochman/total-recall`) and a Google Cloud deploy kit (`deploy/gcp`, about $4 a month).
+- **Company sign-in** through oauth2-proxy, Cloudflare Access or Google IAP (`TR_TRUST_PROXY_HEADER`, trusted only from
+  `TR_TRUSTED_PROXIES`).
+- **Windows**: `total-recall notify` (new decisions, a morning brief, down and up, a filling disk) to Slack, Teams, Discord or
+  ntfy; `total-recall trello` (decisions as Trello cards, answered by role); `total-recall webhooks` (every change, signed);
+  the board as an installable phone app.
+- **Proof and safety**: the pilot report (six numbers, `tr pilot`), nightly backups with a create-only bucket copy and a
+  monthly restore drill, export of any board as Markdown or JSON, and `total-recall server-check`, the host's doctor.
+- **Measured**: `tools/loadtest.py`; 50 agents at p95 29 ms on a board of 52,000 cards on half a CPU. The tests found four slow
+  paths (fixed): a claim read the whole backlog, no board index (migration 12), an inbox that read every comment, and a trust
+  ladder rebuilt on every write.
+- **In the open**: the threat model (`docs/SECURITY-MODEL.md`), the architecture and roadmap (`docs/ARCHITECTURE.md`), the host's
+  checklist (`docs/TEAMS.md`), CodeQL, OpenSSF Scorecard, pip-audit and pinned actions, and the website
+  (https://doochman.github.io/total-recall/).
+
+### Added: the board
 - **Settings** (your name, top right): You, Team & access (a grid of people and boards, saved as you tick), AI model,
   Epics, Loop, Backups, Links. Each role sees only its sections.
 - **Your own AI key** (`llm.PROVIDERS`, `llm.for_person`, `POST /ai/test`): drafting and grooming use the board's model or
