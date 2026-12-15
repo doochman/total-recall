@@ -922,6 +922,32 @@ def _per_project(request: Request, fn) -> JSONResponse:
         return JSONResponse({"error": "Not found"}, status_code=404)
 
 
+async def route_export(request: Request):
+    """GET /export?project=&fmt=json|markdown — a board's whole record to download (total_recall.board_export). A person whose
+    access is limited to some boards must name one of them."""
+    from starlette.responses import PlainTextResponse
+
+    from total_recall import board_export as _bx
+    project = request.query_params.get("project") or None
+    person = _person(request)
+    if person.get("projects") is not None:
+        if not project:
+            return JSONResponse({"error": "Choose a board"}, status_code=422)
+        if not _people.sees(person, project):
+            return JSONResponse({"error": "Not found"}, status_code=404)
+    data = _bx.export(_db_path_global, project)
+    stem = "total-recall-" + (re.sub(r"[^A-Za-z0-9._-]+", "-", project) if project else "all") + _t_stamp()
+    if request.query_params.get("fmt") == "markdown":
+        return PlainTextResponse(_bx.markdown(data), media_type="text/markdown; charset=utf-8",
+                                 headers={"Content-Disposition": f'attachment; filename="{stem}.md"'})
+    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="{stem}.json"'})
+
+
+def _t_stamp() -> str:
+    import time as _t
+    return _t.strftime("-%Y%m%d")
+
+
 async def route_pilot(request: Request) -> JSONResponse:
     """GET /pilot[?project=&days=14] — the pilot report's six numbers (total_recall.pilot)."""
     import time as _t
@@ -1957,6 +1983,7 @@ def make_app(db_path: str, token: Optional[str] = None) -> Starlette:
             Route("/prs",             route_prs),
             Route("/insights",        route_insights),
             Route("/pilot",           route_pilot),
+            Route("/export",          route_export),
             Route("/presence",        route_presence, methods=["POST"]),
             Route("/nightshift",      route_nightshift),
             Route("/shelf",           route_shelf, methods=["POST"]),

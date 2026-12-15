@@ -776,6 +776,18 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             boards = {p: v for p, v in boards.items() if _people.sees(person, p)}
         return {"boards": boards, "kinds": board_settings.LINK_KINDS}
 
+    @app.get("/api/export", dependencies=[Depends(require_read)])
+    async def api_export(project: str | None = None, fmt: str = "json", ledger: bool = True):
+        """A board's whole record to take anywhere (board_export.py): cards, comments, attachments listed, decisions, the ledger.
+        fmt=markdown gives the board as a document. With no project, every board (not for a person's token: hive_scope.py)."""
+        from fastapi.responses import PlainTextResponse
+
+        from . import board_export
+        data = await wq.run_read(board_export.export, db_path, project, ledger)
+        if fmt == "markdown":
+            return PlainTextResponse(board_export.markdown(data), media_type="text/markdown; charset=utf-8")
+        return data
+
     @app.get("/api/people/{login}", dependencies=[Depends(require_write)])
     async def api_person(login: str):
         """One person on the board's People page: name, role and boards, never their token. For bridges (trello.py) that answer
