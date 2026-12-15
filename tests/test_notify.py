@@ -105,6 +105,7 @@ def test_state_survives_a_restart(env):
 
 def test_a_disk_filling_up_is_said_once_and_room_again_once():
     from collections import namedtuple
+
     from total_recall import notify
     U = namedtuple("U", "total used free")
     sent, st = [], {}
