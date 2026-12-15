@@ -630,6 +630,13 @@ def main() -> None:
     p_tre.add_argument("--once", action="store_true", help="look once and stop")
     p_tre.add_argument("--check", action="store_true", help="check the key, the token, the boards and the members; change nothing")
     p_tre.add_argument("--squad", default=None, help="a joined squad's Hive and token")
+    p_wh = sub.add_parser("webhooks", help="Every change on the board as a signed POST to your own tools (TR_WEBHOOKS)",
+                          description="Reads the ledger from a cursor and POSTs each event to every URL in TR_WEBHOOKS, signed with\n"
+                                      "TR_WEBHOOK_SECRET (X-TR-Signature: sha256=...). See docs/WEBHOOKS.md.",
+                          formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_wh.add_argument("--once", action="store_true", help="deliver what is new and stop")
+    p_wh.add_argument("--test", action="store_true", help="send one test event to every URL")
+    p_wh.add_argument("--squad", default=None, help="a joined squad's Hive and token")
     p_doc = sub.add_parser("doctor", help="Check your squad setup: the board, the Hive, your clones, Claude Code, gh",
                            description="Every piece a teammate needs, green or red, with the fix for each red one.")
     p_doc.add_argument("squad", nargs="?", default=None, help="which squad (default: $TR_SQUAD, or the only one)")
@@ -2075,6 +2082,9 @@ def main() -> None:
     elif args.cmd == "trello":
         from .trello import main as _trello_main
         sys.exit(_trello_main(args))
+    elif args.cmd == "webhooks":
+        from .webhooks import main as _webhooks_main
+        sys.exit(_webhooks_main(args))
     elif args.cmd == "doctor":
         from .squad import doctor
         sys.exit(1 if doctor(args.squad) else 0)

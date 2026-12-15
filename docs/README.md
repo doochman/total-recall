@@ -14,6 +14,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | [Leaving the desk](LEAVE-THE-DESK.md) | The loop service that runs agents unattended, and deciding from your phone |
 | [Notifications](NOTIFY.md) | New decisions, the morning brief and an uptime watch, to Slack, Teams, Discord or ntfy |
 | [Trello](TRELLO.md) | A board's decisions as Trello cards; a tick or a comment there answers as the person, by their role |
+| [Webhooks](WEBHOOKS.md) | Every change on the board as a signed POST to your own tools |
 | [Telemetry](telemetry.md) | What leaves your machine: nothing, unless you point it somewhere |
 
 ## For agents and the tools they use
