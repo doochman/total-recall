@@ -25,7 +25,10 @@ UNITS = HOME / ".config/systemd/user"
 NIGHTSHIFT_STATE = Path(os.environ.get("TR_NIGHTSHIFT_DIR") or HOME / ".local/state/total-recall/nightshift")
 HIVE = os.environ.get("HIVE", "http://127.0.0.1:8000")
 LOOPD = os.environ.get("LOOPD_URL", "http://127.0.0.1:7340")
-WORKDIR = os.environ.get("LOOPD_WORKDIR", str(HOME / "00-plenary"))
+WORKDIR = os.environ.get("LOOPD_WORKDIR", str(HOME / "src"))
+# The containers of this desk's stack (deploy/gcp names them total-recall-hive-1 and total-recall-board-1).
+HIVE_CONTAINER = os.environ.get("HIVE_CONTAINER", "total-recall-hive-1")
+BOARD_CONTAINER = os.environ.get("TR_BOARD_CONTAINER", "total-recall-board-1")
 
 
 def run(cmd, timeout=15):
@@ -72,8 +75,8 @@ def checks():
         add("does not sleep", "green", "idle suspend on mains power is off")
     else:
         add("does not sleep", "red" if rc == 0 else "amber", f"idle suspend is set ({o.strip()[:40]})", "gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-timeout 0")
-    rc, o = run(["docker", "ps", "-a", "--format", "{{.Names}} {{.Status}}", "--filter", "name=desk-"])
-    names = [ln for ln in o.splitlines() if ln.startswith("desk-")]
+    rc, o = run(["docker", "ps", "-a", "--format", "{{.Names}} {{.Status}}"])
+    names = [ln for ln in o.splitlines() if ln.split()[0] in (HIVE_CONTAINER, BOARD_CONTAINER)]
     bad = []
     for ln in names:
         n = ln.split()[0]
@@ -85,9 +88,9 @@ def checks():
     else:
         add("containers restart", "red", ("no containers found" if not names else "no restart policy: " + ", ".join(bad)), "docker update --restart unless-stopped <name>")
     st, _ = get(HIVE + "/health")
-    add("Hive answers", "green" if st == 200 else "red", "yes" if st == 200 else "no", "docker start total-recall-hive-1")
+    add("Hive answers", "green" if st == 200 else "red", "yes" if st == 200 else "no", f"docker start {HIVE_CONTAINER}")
     st, _ = get("http://127.0.0.1:7331/")
-    add("board answers", "green" if st == 200 else "red", "yes" if st == 200 else "no", "docker start total-recall-board-1")
+    add("board answers", "green" if st == 200 else "red", "yes" if st == 200 else "no", f"docker start {BOARD_CONTAINER}")
     # 1b. the backlog can be lost: it is one file in one Docker volume
     rc, o = run([str(ROOT / "scripts/tr-backup"), "check"], timeout=30)
     rct, ot = run(["systemctl", "--user", "is-enabled", "total-recall-backup.timer"])

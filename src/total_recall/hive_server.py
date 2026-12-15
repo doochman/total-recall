@@ -569,9 +569,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         results = await wq.run_read(_fetch)
         return {"results": results, "count": len(results)}
 
-    # ── Task backlog (project-scoped; the single "what's next" board — see
-    # TARGET_ARCHITECTURE.html ADR-12. Consolidates what used to be a
-    # separate kanban store.) ─────────────────
+    # ── Task backlog (project-scoped; the single "what's next" board: see docs/ARCHITECTURE.md) ─────────────────
 
     @app.post("/api/tasks", dependencies=[Depends(require_write)])
     async def api_task_create(body: TaskCreateRequest):

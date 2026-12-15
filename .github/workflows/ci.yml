@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:     # run every job by hand on any branch, the main-only neural one included
 
 # Read-only (OpenSSF Scorecard: Token-Permissions).
 permissions:
@@ -81,7 +82,7 @@ jobs:
   test-neural:
     name: "Test — neural embedder (Python 3.12)"
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -99,8 +100,8 @@ jobs:
             ~/.cache/huggingface
           key: ${{ runner.os }}-neural-${{ hashFiles('pyproject.toml') }}
 
-      - name: Install (core + dev + neural)
-        run: pip install -e ".[dev,neural]"
+      - name: Install (core + dev + hive + neural)
+        run: pip install -e ".[dev,hive,neural]"   # the Hive and board tests need the web framework here too
 
       - name: Tests with neural embedder
         run: pytest tests/ -q --tb=short -k "not slow"

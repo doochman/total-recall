@@ -96,7 +96,7 @@ python tools/seed_demo_board.py /tmp/demo.db && total-recall explore --db /tmp/d
 
 The real desk stack (Hive :8000, Explorer :7331, vision :5210) is a compose file in the host's platform folder, outside this
 repository; its `.env` holds the board's secrets (`TR_PROMPT_KEY`, `TR_LOOPD_TOKEN`) and `BOARD_PUBLIC_URL`. After a merge to main: `docker compose build hive && docker compose up -d hive explorer`.
-A board-only change can be tried live in seconds: `docker cp tools/board.html total-recall-board-1:/usr/local/lib/python3.14/tools/board.html`
+A board-only change can be tried live in seconds: `docker cp tools/board.html <board container>:/usr/local/lib/python3.15/tools/board.html`
 (the file is read on every request; the container user cannot write there, so use `docker cp`, not `docker exec ... cat >`).
 
 ## Rules the product lives by

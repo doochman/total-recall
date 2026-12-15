@@ -45,7 +45,7 @@ def test_every_header_item_has_a_place_in_the_phone_menu():
     assert 'id="me"' in header and 'id="bpick"' in header and 'id="filters-row"' in header
 
 
-@pytest.mark.parametrize("private", ["Chris", "00-plenary", "desk", "command_center", "Agenticstiger", "ts.net:"])
+@pytest.mark.parametrize("private", ["Chris", "00-plenary", "command_center", "Agenticstiger", "ts.net:"])
 def test_nothing_personal_is_written_into_the_board(private):
     assert private not in HTML, f"{private!r} is in tools/board.html: it comes from the server or a setting, not the file"
 

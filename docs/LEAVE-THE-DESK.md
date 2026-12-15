@@ -52,7 +52,7 @@ The router: change nothing. Public wifi is safe to use: nothing here is reachabl
 | You see | Probably | From the phone |
 |---|---|---|
 | The loop page will not open | The computer or its internet is down, or Tailscale on the phone is off | Check the heartbeat alert; open the Tailscale app: is the computer "connected"? If it is, `tailscale ssh` in and `systemctl --user restart total-recall-loopd` |
-| Page opens, board does not | The board container stopped | `tailscale ssh`, then `docker start total-recall-board-1` |
+| Page opens, board does not | The board container stopped | `tailscale ssh`, then `docker start <board container>` (`total-recall-board-1` from deploy/gcp) |
 | A run fails at once with "not logged in" | The Claude login ran out (the doctor shows when) | `tailscale ssh`, then `claude auth login` (it prints a link to open on the phone) |
 | The loop does nothing | No card is workable for that model, or all remaining cards need a decision | The board: answer the waiting decisions; the loop page's "Waiting on you" count says how many |
 | It keeps stopping | The circuit breaker: three runs closed nothing | Read the last run's log; resume only after you know why |
