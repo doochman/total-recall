@@ -466,19 +466,19 @@ def main():
     elif cmd == 'pilot':
         q = {'days': flags.get('days') or '14', **({'project': a[0]} if a else {})}
         r = call('GET', '/api/pilot?' + urllib.parse.urlencode(q))
-        def line(name, value, note, ok=None):
+        def row(name, value, note, ok=None):
             print(f"  {name:<28} {value:<14} {note}{'' if ok is None else ('   on target' if ok else '   OFF TARGET')}")
         d, t, f, st, im, j = r['decisions'], r['throughput'], r['first_try'], r['struggled'], r['inbox_minutes'], r['join_minutes']
         print(f"Pilot report, {r['project'] or 'all boards'}, the last {r['days']} days")
-        line('Decisions waited (median)', f"{d['median_wait_hours']} h" if d['median_wait_hours'] is not None else '-', f"{d['answered']} answered, target under {d['target_hours']} h",
+        row('Decisions waited (median)', f"{d['median_wait_hours']} h" if d['median_wait_hours'] is not None else '-', f"{d['answered']} answered, target under {d['target_hours']} h",
              None if d['median_wait_hours'] is None else d['median_wait_hours'] <= d['target_hours'])
-        line('Cards closed', f"{t['per_day']} a day", f"{t['closed']} in all")
-        line('First-try passes', f"{round(f['rate'] * 100)}%" if f['rate'] is not None else '-', f"{f['passed']} of {f['of']}, target {round(f['target'] * 100)}%",
+        row('Cards closed', f"{t['per_day']} a day", f"{t['closed']} in all")
+        row('First-try passes', f"{round(f['rate'] * 100)}%" if f['rate'] is not None else '-', f"{f['passed']} of {f['of']}, target {round(f['target'] * 100)}%",
              None if f['rate'] is None else f['rate'] >= f['target'])
-        line('Given back or reopened', str(st['given_back_or_reopened']), f"{st['reopened']} reopened")
-        line('Minutes in the inbox', f"{im['median_per_person_day']} a day" if im['median_per_person_day'] is not None else '-', f"median per person, target under {im['target']}",
+        row('Given back or reopened', str(st['given_back_or_reopened']), f"{st['reopened']} reopened")
+        row('Minutes in the inbox', f"{im['median_per_person_day']} a day" if im['median_per_person_day'] is not None else '-', f"median per person, target under {im['target']}",
              None if im['median_per_person_day'] is None else im['median_per_person_day'] <= im['target'])
-        line('Invitation to first claim', f"{j['median']} min" if j['median'] is not None else '-', f"{j['people']} people, target under {j['target']} min",
+        row('Invitation to first claim', f"{j['median']} min" if j['median'] is not None else '-', f"{j['people']} people, target under {j['target']} min",
              None if j['median'] is None else j['median'] <= j['target'])
     elif cmd == 'events':
         for e in call('GET', f"/api/events?card={resolve(a[0])}")['events']:
