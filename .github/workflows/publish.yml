@@ -6,6 +6,10 @@ on:
     tags:
       - "v*"
 
+# Read-only by default; the publish job alone asks for an OIDC token (OpenSSF Scorecard: Token-Permissions).
+permissions:
+  contents: read
+
 jobs:
   # ── 1. Run the full test matrix before we build anything ─────────────────
   test:
@@ -32,8 +36,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-${{ matrix.python-version }}-
 
-      - name: Install (core + dev)
-        run: pip install -e ".[dev]"
+      - name: Install (core + dev + hive), as CI does
+        run: pip install -e ".[dev,hive]"   # the Hive and board tests need the web framework
 
       - name: Lint — ruff
         run: ruff check src/ tests/
