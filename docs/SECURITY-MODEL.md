@@ -55,7 +55,7 @@ help can bind to every interface: only do that behind a firewall or a proxy, and
 | **`HIVE_SECRET`** | the host (operator) | the server's environment (`deploy/gcp/.env`, made on the VM by `start-on-vm.sh`) | Full read-write access to the Hive, every board. For the host's own tools: the loop service, the night shift, bridges. |
 | **`HIVE_READ_TOKEN`** (optional) | the host | the server's environment | Read-only Hive routes. |
 | **`HIVE_ADMIN_TOKEN`** (optional) | the host | the server's environment | Everything, including admin-only routes (the memory library's tiers). |
-| **Bridges** (`pr_sync` today; Trello and Slack later) | run by the host | the host's machine or the server | The operator's token. A bridge acting for a person must map the outside account to a person and act with that person's role (Trello and Slack bridges: not yet). |
+| **Bridges** (`pr_sync`, `notify`, `trello`; Slack later) | run by the host | the host's machine or the server | The operator's token. A bridge acting for a person maps the outside account to a person and acts with that person's role: `trello` does (`TR_TRELLO_MEMBERS`, the role read from `GET /api/people/{login}`, which a person's own token cannot call). |
 | **Tailscale identity** | a person on the host's tailnet | Tailscale | With `TR_TRUST_TAILSCALE=1`, the `Tailscale-User-Login` header set by `tailscale serve` names the caller on the board; a login on the People page gets that person's role, a login in `TR_BOARD_OWNERS` is an admin. |
 | **The prompt key** | the board's server and the host's loop service | `~/.config/total-recall/prompt.key`, mode 600 (`prompt_sign.py`) | Signs prompt cards the board accepted from an admin, so the loop service on the host's desk runs only those, never a card that merely claims to be a prompt. |
 | **A person's model key** | the person | their browser (`localStorage`, or `sessionStorage` if they do not tick "remember") | Sent with the one board request that drafts or grooms a card (`X-TR-AI-Key`), used for that call to the chosen provider, not stored or logged by the server (`tools/memory_explorer.py`). |
@@ -121,7 +121,7 @@ last use of each link is noted (at most every five minutes) and shown in Team & 
 | A prompt injected through a card's text | Context packs fence card text as information, not instructions; outward actions must be named by the card; a person reviews before merge | built, as a **mitigation, not a guarantee** |
 | Model keys leaking through the server | A person's key stays in their browser and is sent only with the request that needs it; the server does not store or log it | built |
 | A compromised dependency or release | PyPI Trusted Publishing (no stored PyPI token); the image built and pushed to GHCR by CI; every action pinned to a commit hash (Dependabot keeps them current); CodeQL; pip-audit in CI; OpenSSF Scorecard | built · secret scanning: a repository setting |
-| A Trello or Slack account misused to decide | Each outside member mapped to a person, their role applied, unknown members ignored and reported | not yet (no such bridge exists) |
+| A Trello or Slack account misused to decide | Each outside member mapped to a person, their role applied, unknown members ignored and reported | built for Trello: a maintainer decides, a guest suggests, anyone else is refused, the tick undone and `trello.refused` written to the ledger (tests/test_trello.py); Slack: not yet |
 | Losing the record | Online SQLite backups (`scripts/tr-backup`, a daily timer with `tr-backup install`, keeps the newest five and weekly copies); daily disk snapshots kept 14 days (deploy/gcp); on the server `tr-backup` each night and `scripts/restore-drill` each month (cron, deploy/gcp/vm-setup.sh); `deploy/gcp/restore.sh` | built · a copy outside the cloud project: not yet |
 
 ## Data that leaves the machine
@@ -137,8 +137,9 @@ only where you point them:
   (Slack, Teams, Discord, ntfy) sends a new decision's question, its recommended option and a link, and the morning brief's top three:
   `TR_NOTIFY_DETAIL=counts` sends numbers only, for a channel people outside the squad can read ([NOTIFY.md](NOTIFY.md)).
 - **OpenTelemetry**, only to an endpoint you set.
-- **Bridges to Trello or Slack** (not yet built) will be per board and off by default: a board's inbox items would reach that service
-  only when its host switches it on.
+- **The Trello bridge** is per board and off by default: only the decisions of the projects named in `TR_TRELLO_BOARDS` reach
+  Trello (their title, description and options), and nothing else on the board does. The key and token travel in a header, never
+  in a URL. A Slack bridge, when built, follows the same rules.
 
 ## What is not defended
 

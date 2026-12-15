@@ -776,6 +776,16 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             boards = {p: v for p, v in boards.items() if _people.sees(person, p)}
         return {"boards": boards, "kinds": board_settings.LINK_KINDS}
 
+    @app.get("/api/people/{login}", dependencies=[Depends(require_write)])
+    async def api_person(login: str):
+        """One person on the board's People page: name, role and boards, never their token. For bridges (trello.py) that answer
+        as a person and must apply that person's role. A person's own token cannot call it (hive_scope.py lets them reach work only)."""
+        from . import people as _people
+        p = await wq.run_read(_people.by_login, db_path, login)
+        if not p:
+            raise HTTPException(status_code=404, detail="No such person")
+        return {"login": p["login"], "name": p["name"], "role": p["role"], "projects": p["projects"]}
+
     @app.get("/api/schema", dependencies=[Depends(require_read)])
     async def api_schema():
         from . import task_schema
