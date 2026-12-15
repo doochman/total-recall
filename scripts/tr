@@ -34,6 +34,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr prs [project]                        the merge queue: open pull requests on cards, in the order to merge
     tr compile-memory <project> [--file PATH] [--dry-run] [--check]
                                             write the project's answered decisions and lessons into its AGENTS.md between markers; --check exits 1 on drift
+    tr routines [--dry-run]                 make the cards that are due (schedule or a command's output changed); never a duplicate of an open one
     tr timer <name> [minutes]               start a loop timer, or ask how long is left
     tr report <timer> [card-id]             the loop's report (done, given back, decisions, discovered); with a card id it is written there as a handover
 
@@ -523,6 +524,20 @@ def main():
             print(f"handover written: {len(r['done'])} done, {len(r['released'])} given back, {len(r['discovered'])} discovered")
         else:
             print(call('GET', f'/api/timers/{urllib.parse.quote(a[0])}/report?fmt=markdown')['markdown'])
+    elif cmd == 'routines':
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+        spec = importlib.util.spec_from_file_location('tr_routines', os.path.join(here, 'src', 'total_recall', 'routines.py'))
+        rt = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = rt
+        spec.loader.exec_module(rt)
+        routines, state = rt.load_routines(), rt.load_state()
+        if not routines:
+            sys.exit(f'no routines in {rt.routines_path()} (see the docstring of src/total_recall/routines.py)')
+        for s in rt.run(routines, state, call, agent=agent, dry=bool(flags.get('dry-run'))):
+            print(s)
+        if not flags.get('dry-run'):
+            rt.save_state(state)
     elif cmd == 'timer':
         name = urllib.parse.quote(a[0], safe='')
         r = call('POST', f'/api/timers/{name}?minutes={urllib.parse.quote(a[1])}&owner={urllib.parse.quote(agent)}') if len(a) > 1 else call('GET', f'/api/timers/{name}')
