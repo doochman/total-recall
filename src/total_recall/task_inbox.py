@@ -50,7 +50,8 @@ def _conn(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-def _cards(conn: sqlite3.Connection, project: str | None, statuses: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
+def _cards(conn: sqlite3.Connection, project: str | None, statuses: tuple[str, ...] | None = None,
+           blocked_only: bool = False) -> list[dict[str, Any]]:
     """Cards of ``project`` (every project when None), only those in ``statuses`` when given. Filtering in SQL uses the board index
     (migration 12): a board of 50,000 cards, most of them done, then costs what its open cards cost."""
     where, args = [], []  # type: list[str], list[Any]
@@ -60,9 +61,18 @@ def _cards(conn: sqlite3.Connection, project: str | None, statuses: tuple[str, .
     if project:
         where.append("json_extract(metadata_json, '$.project') = ?")
         args.append(project)
+    if blocked_only:
+        where.append("json_extract(metadata_json, '$.blocked_by') IS NOT NULL")
     sql = "SELECT id, title, description, status, priority, created_at, updated_at, metadata_json FROM tasks"
+    try:
+        rows = conn.execute(sql + (" WHERE " + " AND ".join(where) if where else ""), args).fetchall()
+    except sqlite3.OperationalError:
+        # A card whose metadata is not JSON (written by hand into the file) makes SQLite's json_extract refuse the whole query:
+        # read the cards plainly and filter here instead, so one broken card never stops the inbox.
+        rows = [r for r in conn.execute(sql + (f" WHERE status IN ({','.join('?' for _ in statuses)})" if statuses else ""),
+                                        list(statuses or ())).fetchall()]
     out = []
-    for r in conn.execute(sql + (" WHERE " + " AND ".join(where) if where else ""), args):
+    for r in rows:
         try:
             meta = json.loads(r["metadata_json"] or "{}")
         except ValueError:
@@ -70,6 +80,8 @@ def _cards(conn: sqlite3.Connection, project: str | None, statuses: tuple[str, .
         if not isinstance(meta, dict):
             meta = {}
         if project and meta.get("project") != project:
+            continue
+        if blocked_only and meta.get("blocked_by") is None:
             continue
         out.append({"id": r["id"], "title": r["title"], "description": r["description"] or "", "status": r["status"],
                     "priority": r["priority"] if r["priority"] is not None else 999, "created_at": r["created_at"] or 0,
@@ -154,7 +166,8 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
     conn = _conn(db_path)
     try:
         cards = _cards(conn, project, OPEN)                     # only open cards can wait on a person
-        everyone = cards if not project else _cards(conn, None, OPEN)   # a blocker can live in another project; only open ones wait
+        # What each card frees: only open cards that wait on something make an edge, and they can live on any board.
+        everyone = _cards(conn, None, OPEN, blocked_only=True)
         notes = _last_comments(conn, project)
         where, args = "status = 'done' AND updated_at > ?", [now - 86400]
         if project:
