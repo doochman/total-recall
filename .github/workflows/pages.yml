@@ -1,7 +1,8 @@
 name: Pages
 
 # The project's site (site/index.html) on GitHub Pages, with the pictures it shares with the README (docs/img).
-# Turn it on once: Settings > Pages > Source: GitHub Actions.
+# Turn it on once: Settings > Pages > Source: GitHub Actions. GitHub's free plan serves Pages only for a public repository, so
+# while this one is private both jobs are skipped instead of failing.
 on:
   push:
     branches: [main]
@@ -17,6 +18,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -32,6 +34,7 @@ jobs:
           path: _site
   deploy:
     needs: build
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
