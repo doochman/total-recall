@@ -5,6 +5,6 @@
   "author": {"name": "Christopher Ducci", "url": "https://github.com/doochman"},
   "homepage": "https://github.com/doochman/total-recall",
   "repository": "https://github.com/doochman/total-recall",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["backlog", "agents", "human-in-the-loop", "mcp", "kanban"]
 }

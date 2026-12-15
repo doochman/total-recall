@@ -163,7 +163,7 @@ There are a handful of agent memory systems today. Here's an honest look at wher
 | **HyDE query expansion** | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **Codebase ingestion** | ✅ CLI + MCP | ❌ | ❌ | ❌ | manual |
 | **Offline / air-gapped** | ✅ | ❌ | ❌ | partial | ✅ |
-| **Open source** | ✅ MIT | ✅ Apache 2 | ✅ Apache 2 | ✅ Apache 2 | ✅ Apache 2 |
+| **Open source** | ✅ Apache 2.0 | ✅ Apache 2 | ✅ Apache 2 | ✅ Apache 2 | ✅ Apache 2 |
 
 ### Where Total Recall wins
 

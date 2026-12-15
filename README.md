@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.10%2B-5a5aff" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/runs-on_your_machine-a78bfa" alt="Runs on your machine">
   <img src="https://img.shields.io/badge/storage-one_SQLite_file-5a5aff" alt="One SQLite file">
-  <a href="https://github.com/doochman/total-recall/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-5a5aff" alt="MIT licence"></a>
+  <a href="https://github.com/doochman/total-recall/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-5a5aff" alt="Apache 2.0 licence"></a>
 </p>
 
 <p align="center">
@@ -240,7 +240,7 @@ and most tracker tickets aren't written that way.
 
 <details><summary><b>What does it cost?</b></summary>
 
-Total Recall is free (MIT) and runs on one machine. You pay for the agents you use, such as your Claude plan or API, and
+Total Recall is free and open source (Apache 2.0) and runs on one machine. You pay for the agents you use, such as your Claude plan or API, and
 nothing for local models. The night shift's test runs spend no tokens, and the morning brief is capped at $3.
 </details>
 
@@ -291,6 +291,6 @@ Questions and ideas are welcome in [Discussions](https://github.com/doochman/tot
 
 ## License
 
-[MIT](https://github.com/doochman/total-recall/blob/main/LICENSE). Total Recall sends no data anywhere ([docs/telemetry.md](https://github.com/doochman/total-recall/blob/main/docs/telemetry.md)).
+[Apache 2.0](https://github.com/doochman/total-recall/blob/main/LICENSE) (releases up to 0.5.0 were MIT). Total Recall sends no data anywhere ([docs/telemetry.md](https://github.com/doochman/total-recall/blob/main/docs/telemetry.md)).
 
 <p align="center"><sub>Built by someone who kept running out of attention before the agents ran out of work.</sub></p>

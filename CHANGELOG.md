@@ -6,6 +6,10 @@ All notable changes to **total-recall** are documented here.
 
 ## 0.5.1 — ready for the first visitors _(2026-12-15)_
 
+### Changed
+- **Licensed under Apache 2.0** (an explicit patent grant; releases up to 0.5.0 stay MIT). See LICENSE and NOTICE.
+- The website has a mark and a wordmark.
+
 ### Fixed
 - **`uvx total-recall-board demo` works on a machine that has never seen Total Recall.** The board and the Hive need the web
   framework, which only the `hive` extra installed, so the demo failed on a fresh machine. FastAPI, uvicorn and httpx are now

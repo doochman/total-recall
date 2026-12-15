@@ -4,14 +4,14 @@ name = "total-recall-board"
 version = "0.5.1"
 description = "The backlog where coding agents do the work and you make the calls: one inbox ranked by what it frees, leases, proof, and a board your squad can host"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
 keywords = ["agents", "backlog", "claude-code", "mcp", "human-in-the-loop", "kanban", "llm", "memory", "total-recall"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -124,6 +124,7 @@ include = [
     "SECURITY.md",
     "CLA.md",
     "LICENSE",
+    "NOTICE",
     "mcp-registry.json",
     "pyproject.toml",
     # What the wheel force-includes must be in the sdist too: python -m build makes the wheel from the sdist.
