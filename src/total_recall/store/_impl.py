@@ -2734,15 +2734,15 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
             meta = task.get("metadata") or {}
             if self.is_decision(task) or meta.get("kind") in ("map", "prompt", "you", "person") or meta.get("shelf") == "later" or self.open_blockers(task):
                 continue
-            # A card this agent gave back (a question, a blocker, nothing left for an agent) comes after every other workable card.
-            # Without this an unattended run that gave back its top card was handed it straight back by next, concluded nothing
-            # was workable and stopped (dogfood sprint, 2026-12-15). Once nothing else is left it is offered again (its blocker may
-            # have closed); a lease that ran out is offered as usual.
+            # A card an agent gave back (a question, a blocker, nothing left for an agent) comes after every other workable card,
+            # for every agent: each loop run has its own agent name, and a given-back card at the top of the board stopped two
+            # unattended runs in a row (dogfood sprints, 2026-12-15). Once nothing else is left it is offered again (its blocker
+            # may have closed; a person may have answered); a lease that ran out is offered as usual. Claiming clears "released".
             if tier is not None and (not task_schema.tier_may_run(tier, task) or any(p["level"] == "error" for p in task_schema.lint(task))):
                 continue
             rel = meta.get("released") if isinstance(meta.get("released"), dict) else {}
-            if agent and rel.get("by") == agent and rel.get("reason") != "the lease ran out":
-                own_returned = own_returned or task                     # a last resort, once nothing else is workable
+            if agent and rel.get("by") and rel.get("reason") != "the lease ran out":
+                own_returned = own_returned or task                     # given back by an agent: last, once nothing else is workable
                 continue
             return self._claim(task, agent, lease_seconds)
         return self._claim(own_returned, agent, lease_seconds) if own_returned else None
