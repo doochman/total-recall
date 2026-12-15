@@ -94,10 +94,10 @@ services through bridges. The server never runs an agent and never needs a model
 
 | Part | Responsibility | Runs | State it owns | Status |
 |---|---|---|---|---|
-| Edge | TLS, naming the caller, nothing else reachable | server | none | Tailscale: squads · a sign-in proxy: to build |
+| Edge | TLS, naming the caller, nothing else reachable | server | none | Tailscale: squads · a sign-in proxy (oauth2-proxy, Cloudflare Access, IAP): built, the header trusted only from the proxy's address; JWT checks to build |
 | Board | People's UI: inbox, board, settings, people, invites, links, connect your agent (`tools/memory_explorer.py`, `tools/board.html`) | server | none of its own (reads the store) | built · server mode: squads |
 | Hive | The API, REST and MCP: claims, leases, decisions, evidence, ledger, scoping by person (`src/total_recall/hive_server.py`, `hive_scope.py`) | server | writes the store through one writer | built · PersonScope: squads |
-| Store | The record: SQLite and attachments | server volume | everything | built · a bucket copy: to build |
+| Store | The record: SQLite and attachments | server volume | everything | built · a bucket copy: built (`deploy.sh bucket`, create-only) |
 | Bridges | Keep windows and the record in step, each with a cursor | server or the host's desk | a cursor each | `pr_sync`, `notify` and `trello` built |
 | Client kit | `total-recall join`, `doctor`, `tr-board`, the work MCP, skills, the plugin (`src/total_recall/squad.py`) | each person's machine | squad settings and a token (mode 600) | squads |
 | Operator tools | Unattended runs (`tools/loopd.py`), the night shift, the early riser, local models | the host's desk | their own state folders | built |
@@ -168,7 +168,7 @@ migration until it needs an index.
 | Who is who | the desk is the host | personal links; tailnet logins for admins | the company's identity provider through a proxy; links for agents only |
 | Agents' tokens | none needed | each person's link token (expires after 90 days by default) | a person-scoped token with an expiry, minted after sign-in |
 | Store | SQLite | SQLite on a persistent disk | Postgres (managed), attachments in a bucket |
-| Backups | `tr-backup` on the desk | disk snapshots, `tr-backup`, a bucket copy (to build) | managed backups, point-in-time restore |
+| Backups | `tr-backup` on the desk | disk snapshots, `tr-backup`, a bucket copy (`deploy.sh bucket`) | managed backups, point-in-time restore |
 | Reaching it | localhost, Tailscale | Tailscale only, no public port | HTTPS behind the proxy, or private networking |
 | Cost | $0 | about $4 a month (a US free-tier e2-micro) or about $20 in-region | tens of dollars a month plus operations |
 | Move up when | someone else must reach it while the desk is off | a limit in [Scale](#data-and-scale) is crossed, or sign-in must be the company's | - |
@@ -231,9 +231,9 @@ e2-micro rather than a capped container.
 
 | Concern | Design | Status |
 |---|---|---|
-| Backups | `tr-backup`: online SQLite backup, newest five and weekly copies, each night on the server; daily disk snapshots kept 14 days; a copy outside the cloud project | built · bucket to build |
+| Backups | `tr-backup`: online SQLite backup, newest five and weekly copies, each night on the server; daily disk snapshots kept 14 days; a copy outside the cloud project | built (the bucket copy: `TR_BACKUP_COPY_TO`, `deploy.sh bucket`) |
 | Restore | `restore.sh` from any backup; `scripts/restore-drill` proves the newest backup restores, each month on the server | built |
-| Export | the whole record as JSON, a board as Markdown | to build |
+| Export | the whole record as JSON, a board as Markdown (`GET /api/export`, the board's Settings › Links, `tr export`) | built |
 | Retention | nothing deleted by age; the later shelf hides idle cards | built |
 | Moving between sizes | desk to server is a backup and a restore; server to Postgres is an exporter and importer kept in CI | restore squads · Postgres when needed |
 
@@ -245,7 +245,7 @@ e2-micro rather than a capped container.
 | The server is down | the board does not load; agents' calls fail clearly | agents keep their worktrees and branches | the VM restarts the stack; restore from a snapshot if the disk is lost |
 | GitHub is down | PR state is stale on cards | everything else | `pr_sync` catches up from its cursor |
 | A token leaks | `doctor` flags it if it is in a repository | everyone else | the host makes a new link: the old token stops at once |
-| The disk fills | writes fail with a message | reads | grow the disk; an uptime alert before it happens is to build |
+| The disk fills | writes fail with a message | reads | grow the disk; `notify` warns when free space falls under 10% (`TR_NOTIFY_DISK`) |
 
 Upgrades: pull the new image tag; the stack restarts; migrations run on start. Roll back with the previous tag and the backup the
 deploy script takes first. Signals: `/health` on both processes, structured logs, OpenTelemetry when an endpoint is set.
@@ -257,7 +257,7 @@ deploy script takes first. Signals: `/health` on both processes, structured logs
 - **Bridges**: one small loop per service with a cursor, using only the public API and an operator token.
 - **Board links**: each board points to its repositories, architecture, target design and environments; agents read them first.
 - **Checks**: a card's Accept line can name a command; the trust ladder decides how much an agent may do on its own result.
-- **Webhooks out** (to build): card events as signed webhooks.
+- **Webhooks out** (built: `total-recall webhooks`, docs/WEBHOOKS.md): every ledger event as a signed POST, one cursor per URL.
 
 ## Distribution
 

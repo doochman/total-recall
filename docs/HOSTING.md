@@ -50,6 +50,17 @@ BOARD_OWNERS=you@example.com deploy/gcp/deploy.sh start    # .env with a new HIV
 tailnet), or tag it `tag:tr-server` and add the rule in [`edge/tailscale/policy.json`](../edge/tailscale/policy.json), which lets
 your members and shared users reach ports 443 and 8443 only. Then each of them joins with their own link ([JOINING.md](JOINING.md)).
 
+**Check it** at any time, on the server or from your desk over the tailnet. It changes nothing and says what to fix:
+
+```bash
+HIVE=https://total-recall.<tailnet>.ts.net:8443 HIVE_TOKEN=<HIVE_SECRET> TR_BOARD_URL=https://total-recall.<tailnet>.ts.net \
+  total-recall server-check
+```
+
+It checks that the Hive refuses a caller without a token, server mode, that someone is an admin, that every personal link
+expires and none is about to stop, the disk's free space, that the board shows nothing to a stranger, and, on the server with
+`TR_BACKUP_DIR=/opt/total-recall/backups`, that last night's backup exists and was copied off the machine.
+
 `push` takes a backup with `scripts/tr-backup` unless you name a backup folder. `start` prints the board's address,
 `https://total-recall.<your-tailnet>.ts.net`. `deploy.sh status` shows the stack, and `deploy.sh destroy` removes the VM
 (its snapshots are kept).
