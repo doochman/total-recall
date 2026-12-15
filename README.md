@@ -23,7 +23,9 @@
   <a href="#the-backlog">The backlog</a> ·
   <a href="#use-it-on-your-own-project">Use it on your project</a> ·
   <a href="#how-it-fits-together">Architecture</a> ·
-  <a href="docs/GUIDE.md">The guide</a>
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="docs/GUIDE.md">The guide</a> ·
+  <a href="https://doochman.github.io/total-recall/"><b>The website</b></a>
 </p>
 
 <p align="center">
@@ -196,6 +198,19 @@ Each big design choice followed a measurement on real work, and each study is in
 | Does a vector memory engine help an agent start a card? | 33 real cards, replayed at the moment they were claimed, with six ways of choosing context | Plain search did as well as anything else (55 to 57% of what was later needed), so the backlog uses plain search. [Study](docs/research/CARD-REPLAY-RESULT.md) |
 | What can local models do unattended? | 10 tasks × 3 models, judged only by checks | A 7B model made every exact edit and one-file fix, and half the two-file changes. **A tool, not a worker.** [Study](docs/research/UNATTENDED-WORK-TESTED.md) |
 | Does a full test run fit in a night? | A prototype night, plus each suite's history | Everything fits except one 3.8-hour regression, which now runs a quarter each night. [Study](docs/research/NIGHT-SHIFT-PROTOTYPE.md) |
+| Can one small server carry a squad? | 50 agents claiming, heartbeating, posting evidence and closing cards against the server image held to half a CPU and 1 GB (`tools/loadtest.py`) | At a working pace p95 is 73 ms, no errors, and no card ever held by two agents; flat out, the one writer takes about 200 writes a second. A 50,000-card board found two slow queries, now indexed. [Results](docs/ARCHITECTURE.md#data-and-scale) |
+
+## Roadmap
+
+Each step ends at a gate measured from real use, not a date. The whole plan, with the reasoning, is on
+[the website](https://doochman.github.io/total-recall/#roadmap) and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#roadmap).
+
+| Step | Built | Next |
+|---|---|---|
+| **1. Release and use it daily** | squads, server mode, a token per person, join in one line, the PyPI package, the image, the Claude Code plugin, the threat model and security scanning | the repository public, v0.5.0 on PyPI, two people using it daily for two weeks |
+| **2. Windows** | decisions and a morning brief in Slack, Teams, Discord and ntfy; decisions answered from Trello; the installable board; the pilot report; signed webhooks | a stakeholder deciding from Trello for a week; Slack buttons; Web Push |
+| **3. Hardening** | links that expire; backups, a create-only bucket copy and a monthly restore drill; the load test; a disk warning; `server-check`; export | an outside squad joining in under ten minutes; an hour-long run on a real VM |
+| **4. Organisation** | company sign-in through a proxy | verifying the proxy's signed token; Postgres and two instances; an outside security review, when a written limit is crossed |
 
 ## Questions people ask first
 
@@ -246,6 +261,8 @@ is optional. The name stayed, because the record of every decision and hand-back
 | [Running it for a team](docs/TEAMS.md) | The host's checklist: server, backups, the check, invitations, Slack and Trello, the pilot report |
 | [Joining a squad](docs/JOINING.md) | From your personal link to the backlog on your own clones, in one command |
 | [Hosting on a server](docs/HOSTING.md) | Server mode, and the board on one free-tier Google Cloud VM behind Tailscale |
+| [Notifications](docs/NOTIFY.md) · [Trello](docs/TRELLO.md) · [Webhooks](docs/WEBHOOKS.md) | Decisions in your chat or Trello, and every change to your own tools |
+| [The architecture](docs/ARCHITECTURE.md) · [The threat model](docs/SECURITY-MODEL.md) | The target state, its limits and roadmap, and what is defended and what is not |
 | [AGENTS.md](AGENTS.md) | For agents and contributors working on Total Recall itself |
 
 ## Contributing

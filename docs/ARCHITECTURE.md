@@ -274,12 +274,12 @@ Semantic versions; a changelog entry per release; a migration never breaks the p
 
 ## Roadmap
 
-| Step | What | Gate |
-|---|---|---|
-| 1. Release and dogfood (weeks 1-2) | merge `feat/squads`; the PyPI publisher; a public repository; tag v0.5.0; the squad server in use by more than one person; security scanning on; this threat model published | two weeks of daily use by at least two people, no data loss, the doctor green on both machines |
-| 2. Windows (weeks 2-4) | a Trello spike, then `trello_sync` if it wins; Slack decisions with buttons and the morning brief; the board as an installable phone app with push; the pilot report on the board | a stakeholder answers decisions from Trello or Slack for a week, and decisions wait less than before |
-| 3. Hardening (weeks 4-6) | token rotation (expiry and "last used" are built on this branch); bucket backups and a monthly restore drill; a load test at 50 agents (built: `tools/loadtest.py`, results in Data and scale); uptime alerts; one outside squad | the outside squad joins in under 10 minutes and keeps using it for two weeks |
-| 4. Organisation (when the numbers say so) | company sign-in through a proxy; Postgres and two Hive instances; an outside security review | a written limit is crossed, or a paying team asks |
+| Step | Built | Still to do | Gate |
+|---|---|---|---|
+| 1. Release and dogfood (weeks 1-2) | squads (server mode, a token per person, `join`, the doctor, `tr-board`); the PyPI package, the image and the plugin; this threat model; CodeQL, Scorecard, pip-audit, pinned actions | the PyPI publisher; a public repository; tag v0.5.0; the squad server in use by more than one person | two weeks of daily use by at least two people, no data loss, the doctor green on both machines |
+| 2. Windows (weeks 2-4) | `notify` (Slack, Teams, Discord, ntfy: decisions, the morning brief, down and up, the disk); the Trello window; the installable board; the pilot report; signed webhooks | a week of a stakeholder deciding from Trello; Slack buttons; Web Push | a stakeholder answers decisions from Trello or Slack for a week, and decisions wait less than before |
+| 3. Hardening (weeks 4-6) | link expiry and last use; nightly backups, a create-only bucket copy, a monthly restore drill; the load test (50 agents; a 50,000-card board); the disk warning; `server-check`; export | one outside squad; an hour-long run on a real e2-micro | the outside squad joins in under 10 minutes and keeps using it for two weeks |
+| 4. Organisation (when the numbers say so) | company sign-in through a proxy (the header, trusted only from the proxy's address) | verifying the proxy's signed JWT; Postgres and two Hive instances; an outside security review | a written limit is crossed, or a paying team asks |
 
 How we will know it works, from the ledger: the median time decisions wait for a person (good: under 4 working hours), cards closed
 per day, first-try passes (above 60%), cards reopened or given back, minutes a day each person spends in the inbox (under 15), and
