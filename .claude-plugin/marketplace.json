@@ -1,0 +1,13 @@
+{
+  "name": "total-recall",
+  "owner": {"name": "Christopher Ducci", "url": "https://github.com/doochman"},
+  "description": "Total Recall: the backlog where coding agents do the work and you make the calls.",
+  "plugins": [
+    {
+      "name": "total-recall",
+      "source": "./plugin",
+      "description": "The work MCP and the skills to work and groom a Total Recall backlog from Claude Code.",
+      "category": "productivity"
+    }
+  ]
+}

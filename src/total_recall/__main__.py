@@ -156,6 +156,14 @@ def main() -> None:
             f"      {_C()}explore{_R()}      {_D()}the board and the inbox, on :7331{_R()}",
         ),
         _bl(
+            "      join         join a squad's board from your personal link",
+            f"      {_C()}join{_R()}         {_D()}join a squad's board from your personal link{_R()}",
+        ),
+        _bl(
+            "      doctor       check your squad setup, with a fix for each red",
+            f"      {_C()}doctor{_R()}       {_D()}check your squad setup, with a fix for each red{_R()}",
+        ),
+        _bl(
             "      mcp --work   six tools for any agent: claim, evidence, done",
             f"      {_C()}mcp --work{_R()}   {_D()}six tools for any agent: claim, evidence, done{_R()}",
         ),
@@ -586,6 +594,29 @@ def main() -> None:
     )
     p_mcp.add_argument("--work", action="store_true", help="The work MCP: six tools over the Hive API")
     p_mcp.add_argument("--list", action="store_true", dest="list_tools", help="Print the tool names and exit")
+    p_mcp.add_argument("--squad", default=None, help="Use a joined squad's Hive and token (total-recall join), unless HIVE is set")
+
+    # join / doctor: from a personal link to the backlog on your own clones
+    p_join = sub.add_parser("join", help="★  Join a squad's board from your personal link: settings, clones, Claude Code",
+                            description="Join a shared board from the personal link you were sent. Reads who you are, your boards and\n"
+                                        "their repositories from the board, finds or clones each repository, writes your settings to\n"
+                                        "~/.config/total-recall/squads/ (the token readable by you alone, never in a repository), connects\n"
+                                        "Claude Code for this user, installs the skills, and runs the doctor.  See docs/JOINING.md.",
+                            formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_join.add_argument("link", help="your personal link: https://<board>/join?t=<token>")
+    p_join.add_argument("--name", default=None, help="a short name for this squad (default: the board's host name)")
+    p_join.add_argument("--hive", default=None, help="the Hive's API address, if the board does not give one")
+    p_join.add_argument("--repo", action="append", metavar="BOARD[:REPO]=PATH", help="your clone for a board (repeat for each)")
+    p_join.add_argument("--clone-dir", default="~/src", dest="clone_dir", help="where missing repositories are cloned")
+    p_join.add_argument("--yes", action="store_true", help="ask nothing: clone what is missing into --clone-dir")
+    p_join.add_argument("--no-clone", action="store_true", dest="no_clone", help="never clone")
+    p_join.add_argument("--no-mcp", action="store_true", dest="no_mcp", help="do not register the work MCP with Claude Code")
+    p_join.add_argument("--no-skills", action="store_true", dest="no_skills", help="do not install the skills")
+    p_join.add_argument("--no-install", action="store_true", dest="no_install",
+                        help="run from uvx and do not install total-recall-board as a tool (tr-board will not be on your PATH)")
+    p_doc = sub.add_parser("doctor", help="Check your squad setup: the board, the Hive, your clones, Claude Code, gh",
+                           description="Every piece a teammate needs, green or red, with the fix for each red one.")
+    p_doc.add_argument("squad", nargs="?", default=None, help="which squad (default: $TR_SQUAD, or the only one)")
 
     # stats
     p_stats = sub.add_parser(
@@ -2015,8 +2046,16 @@ def main() -> None:
     elif args.cmd == "mcp":
         if not args.work:
             parser.error("mcp needs --work (the only MCP over the Hive so far)")
+        from . import squad as _squad
+        _squad.apply_env(args.squad)
         from .work_mcp import main as _work_main
         _work_main(list_only=args.list_tools)
+    elif args.cmd == "join":
+        from .squad import main_join
+        sys.exit(main_join(args))
+    elif args.cmd == "doctor":
+        from .squad import doctor
+        sys.exit(1 if doctor(args.squad) else 0)
     elif args.cmd == "boot":
         _cmd_boot(
             path=args.path,

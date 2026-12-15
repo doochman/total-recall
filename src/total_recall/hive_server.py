@@ -326,6 +326,9 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
     if secret and secret not in _tokens:
         _tokens[secret] = _TokenTier.WRITE
     _auth_enabled = bool(_tokens)
+    if not _auth_enabled and os.environ.get("TR_SERVER_MODE", "").strip().lower() in ("1", "true", "yes", "on"):
+        # Off your own desk the Hive is never open: with no token every route would answer anyone (docs/HOSTING.md).
+        raise RuntimeError("TR_SERVER_MODE is on and no HIVE_SECRET is set: the Hive refuses to start without a token in server mode.")
 
     store = MemoryStore(db_path, background_sleep=True)
     wq    = _WriteQueue(store)
@@ -372,6 +375,10 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         allow_headers=["*"],
     )
 
+    # A teammate's own agent, with their personal token, works only on their boards (hive_scope.py).
+    from .hive_scope import PersonScope
+    app.add_middleware(PersonScope, db_path=db_path, operator_tokens=lambda: set(_tokens))
+
     # ── Auth ──────────────────────────────────────────────────────────────────
     def _check_auth(request: Request, required_tier: str = _TokenTier.READ) -> str:
         """Verify Bearer token.  Returns the token's tier string."""
@@ -386,6 +393,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             )
         token = header[len("Bearer "):]
         tier  = _tokens.get(token)
+        if tier is None:
+            # A person's personal link is a token too: their role sets the tier, and hive_scope.PersonScope keeps them to their boards.
+            from . import people as _people
+            person = _people.by_token(db_path, token)
+            if person:
+                tier = {_people.ADMIN: _TokenTier.ADMIN, _people.MAINTAINER: _TokenTier.WRITE}.get(person["role"], _TokenTier.READ)
         if tier is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -754,9 +767,14 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return {"project": project, "links": board_settings.board_links(db_path, project), "kinds": board_settings.LINK_KINDS}
 
     @app.get("/api/links", dependencies=[Depends(require_read)])
-    async def api_all_board_links():
+    async def api_all_board_links(request: Request):
         from . import board_settings
-        return {"boards": board_settings.all_board_links(db_path), "kinds": board_settings.LINK_KINDS}
+        from . import people as _people
+        boards = board_settings.all_board_links(db_path)
+        person = request.scope.get("state", {}).get("tr_person")   # a person's token (hive_scope.py): their boards only
+        if person:
+            boards = {p: v for p, v in boards.items() if _people.sees(person, p)}
+        return {"boards": boards, "kinds": board_settings.LINK_KINDS}
 
     @app.get("/api/schema", dependencies=[Depends(require_read)])
     async def api_schema():
