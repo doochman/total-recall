@@ -54,6 +54,8 @@ def main() -> int:
     ap.add_argument("--agents", type=int, default=50)
     ap.add_argument("--minutes", type=float, default=5)
     ap.add_argument("--cards", type=int, default=600)
+    ap.add_argument("--closed", type=int, default=0, help="also put this many closed (done) cards on the board first, as a board that "
+                    "has been in use for a while has: most of a big board is done")
     ap.add_argument("--p95", type=float, default=300.0, help="the p95 latency target in milliseconds")
     ap.add_argument("--idle", type=float, default=10.0, help="seconds an agent waits when the board has nothing for it (1 = a stress test)")
     ap.add_argument("--work", type=float, default=0.0, help="seconds an agent works a card, on average: a random share before the heartbeat, another after "
@@ -67,6 +69,21 @@ def main() -> int:
     for i in range(a.cards):
         hive.call("POST", "/api/tasks", {"title": f"Load card {i}", "project": board, "priority": 100 + i % 50,
                                          "metadata": {"accept": "the load test closes it", "model_tier": "capable"}})
+    if a.closed:
+        t1 = time.time()
+
+        def close_some(n0: int, n1: int):
+            for i in range(n0, n1):
+                cid = hive.call("POST", "/api/tasks", {"title": f"Old card {i}", "project": board, "priority": 500,
+                                                       "metadata": {"accept": "it was done", "model_tier": "capable"}})["id"]
+                hive.call("PATCH", f"/api/tasks/{cid}", {"status": "done"})
+        step = (a.closed + 7) // 8
+        ts = [threading.Thread(target=close_some, args=(k, min(a.closed, k + step))) for k in range(0, a.closed, step)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        print(f"{a.closed} closed cards made in {time.time() - t1:.1f} s", flush=True)
     print(f"board {board}: {a.cards} cards made in {time.time() - t0:.1f} s; {a.agents} agents (idle wait {a.idle:g} s) and {a.people} "
           f"people (inbox every {a.look:g} s) for {a.minutes} min", flush=True)
 
