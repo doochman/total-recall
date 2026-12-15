@@ -1,7 +1,7 @@
 [project]
 # On PyPI as total-recall-board: "totalrecall" (an unrelated profiler) blocks "total-recall" under PyPI's similar-name rule.
 name = "total-recall-board"
-version = "0.5.1"
+version = "0.5.2"
 description = "The backlog where coding agents do the work and you make the calls: one inbox ranked by what it frees, leases, proof, and a board your squad can host"
 readme = "README.md"
 license = { text = "Apache-2.0" }
