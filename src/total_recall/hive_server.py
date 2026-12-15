@@ -870,6 +870,16 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         from . import nightshift_state
         return await wq.run_read(nightshift_state.read_state, None, max(1, min(nights, 60)))
 
+    @app.get("/api/pilot", dependencies=[Depends(require_read)])
+    async def api_pilot(project: str | None = None, days: int = 14):
+        """The pilot report: decision wait, throughput, first-try passes, struggles, inbox minutes, time to join (pilot.py)."""
+        import time as _t
+
+        from . import pilot
+        if not 1 <= days <= 365:
+            raise HTTPException(status_code=422, detail="days must be between 1 and 365")
+        return await wq.run_read(pilot.report, db_path, project, _t.time() - days * 86400)
+
     @app.get("/api/insights", dependencies=[Depends(require_read)])
     async def api_insights(project: str | None = None, days: int = 14):
         """How work flows, from the timeline: decision wait, lead and cycle time, give-backs, per agent (task_insights.py)."""

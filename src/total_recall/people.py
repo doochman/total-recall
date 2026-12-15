@@ -300,8 +300,9 @@ def can(person: Mapping[str, Any], cap: str) -> bool:
 # What each call needs. Paths are matched in order; anything not listed is the memory store: admin only.
 _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(vision|proposals/[^/]+|nightshift)$"), "edit"),       # the plan and the night shift: people who run the board
-    ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|ladder"
+    ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|pilot|ladder"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
+    ("POST", re.compile(r"^/presence$"), "read"),                                    # the pilot report's inbox minutes
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
     ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve))$"), "edit"),

@@ -156,6 +156,7 @@
   .aiopt span { display: grid; gap: .15rem; } .aiopt small { color: var(--ink-3); font-size: .8rem; }
   .set__check { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; font-size: .9rem; }
   .set__body .ok { color: #2f7d32; font-weight: 650; }
+  .panel .ok { color: var(--good, #2f7d32); font-weight: 650; } .panel .bad { color: var(--bad, #b42318); font-weight: 650; }
   .eprow { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
   .epdot { width: 12px; height: 12px; border-radius: 50%; background: var(--ep-none); flex: none; }
   .epcode { width: 3.6rem; text-transform: uppercase; font-weight: 800; } .epname { flex: 1; min-width: 0; }
@@ -840,6 +841,8 @@ function askNotify() {
   if (!('Notification' in window) || Notification.permission !== 'default') return;
   Notification.requestPermission().then((p) => toast(p === 'granted' ? 'You will get one notification per new decision while the board is open.' : 'No notifications: the tab badge still shows the count.'));
 }
+// The pilot report's "minutes in the inbox": a beat a minute while the inbox is on screen (the server counts at most one a minute).
+setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visible') fetch('/presence', { method: 'POST', headers: { 'X-Editor': 'board' } }).catch(() => {}); }, 60000);
 function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
    Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
@@ -886,6 +889,7 @@ function inboxSide() {
       ${S.prs.filter(inProject).length ? `<ul>${S.prs.filter(inProject).slice(0, 8).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo.split('/')[1])}</b></a> ${prChip(p)}<br><button type="button" class="t" data-open="${esc(p.card)}">${esc(p.card_title || p.title || '')}</button><span class="r">needs ${esc(p.needs || '')}</span></li>`).join('')}</ul>`
         : '<p>No open pull request is linked to a card. <code>tr link</code> links one; <code>tools/pr_sync.py</code> finds those on <code>tr/&lt;card&gt;</code> branches.</p>'}</section>
     ${insightsPanel()}
+    ${pilotPanel()}
     ${ladderPanel()}
     <section class="panel"><h3>Later shelf <span>${ib.shelved}</span></h3>
       <p>Cards nobody touched for 30 days rest here, out of the way. Nothing is deleted.</p>
@@ -916,6 +920,22 @@ function ladderPanel() {
   const rows = L.rows.filter(inProject).filter((r) => r.level >= 2 || r.level === 0 || /1 more/.test(r.next)).slice(0, 6);
   if (!rows.length) return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><p>Every kind of work is at level 1: a branch and a pull request, which a person reviews and merges. Docs, tests and generated work rise after three first-try passes in a row. <code>tr ladder</code> shows the record.</p></section>`;
   return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><ul>${rows.map((r) => `<li><b>L${r.level}</b> ${esc(r.project)} · ${esc(r.work_kind)} · ${esc(r.tier)}<span class="r">${esc(r.passes)} first-try, ${esc(r.escapes)} escapes · ${esc(r.next)}</span></li>`).join('')}</ul><p style="margin-top:.6rem">A person merges at every level. <code>tr ladder</code> has the evidence.</p></section>`;
+}
+/* The pilot report: six numbers against their targets (docs/ARCHITECTURE.md, "How we know it works"). */
+function pilotPanel() {
+  const p = S.pilot; if (!p || !p.decisions) return '';
+  const mark = (ok) => ok == null ? '' : ok ? ' <span class="ok">on target</span>' : ' <span class="bad">off target</span>';
+  const n = (x, unit) => (x == null ? '–' : `${x}${unit || ''}`);
+  const rows = [
+    ['Decisions waited', n(p.decisions.median_wait_hours, ' h'), `median of ${p.decisions.answered} · target under ${p.decisions.target_hours} h`, p.decisions.median_wait_hours == null ? null : p.decisions.median_wait_hours <= p.decisions.target_hours],
+    ['Cards closed', n(p.throughput.per_day, ' a day'), `${p.throughput.closed} in ${p.days} days`, null],
+    ['First-try passes', p.first_try.rate == null ? '–' : `${Math.round(p.first_try.rate * 100)}%`, `${p.first_try.passed} of ${p.first_try.of} · target ${Math.round(p.first_try.target * 100)}%`, p.first_try.rate == null ? null : p.first_try.rate >= p.first_try.target],
+    ['Given back or reopened', n(p.struggled.given_back_or_reopened), `${p.struggled.reopened} reopened`, null],
+    ['Minutes in the inbox', n(p.inbox_minutes.median_per_person_day, ' a day'), `median per person · target under ${p.inbox_minutes.target}`, p.inbox_minutes.median_per_person_day == null ? null : p.inbox_minutes.median_per_person_day <= p.inbox_minutes.target],
+    ['Invitation to first claim', n(p.join_minutes.median, ' min'), `${p.join_minutes.people} people · target under ${p.join_minutes.target} min`, p.join_minutes.median == null ? null : p.join_minutes.median <= p.join_minutes.target],
+  ];
+  return `<section class="panel"><h3>Pilot report <span>${S.project !== 'all' ? esc(S.project) : 'all projects'}</span></h3>
+    <ul>${rows.map(([k, v, r, ok]) => `<li>${esc(k)}: <b>${esc(v)}</b>${mark(ok)} <span class="r">${esc(r)}</span></li>`).join('')}</ul></section>`;
 }
 function insightsPanel() {
   const n = S.ins; if (!n || !n.work) return '';
@@ -1416,6 +1436,7 @@ async function load() {
     S.night = await api('GET', '/nightshift').catch(() => null);
     S.ladder = await api('GET', '/ladder').catch(() => null);
     S.ins = await api('GET', '/insights' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
+    S.pilot = await api('GET', '/pilot' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
     S.inbox = ib && Array.isArray(ib.items) ? ib : null; S.groom = gr && Array.isArray(gr.queue) ? gr.queue : []; S.lenses = (gr && gr.lenses) || {};
   } catch (e) {
     // Reading failed. If a board is already on screen it stays (it is at most 15 seconds old) and a line says so; otherwise the message is the page.

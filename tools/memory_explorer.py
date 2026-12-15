@@ -915,6 +915,27 @@ def _per_project(request: Request, fn) -> JSONResponse:
         return JSONResponse({"error": "Not found"}, status_code=404)
 
 
+async def route_pilot(request: Request) -> JSONResponse:
+    """GET /pilot[?project=&days=14] — the pilot report's six numbers (total_recall.pilot)."""
+    import time as _t
+
+    from total_recall import pilot as _pilot
+    try:
+        days = max(1, min(365, int(request.query_params.get("days") or 14)))
+    except ValueError:
+        days = 14
+    if _person(request).get("projects") is not None and not request.query_params.get("project"):
+        return JSONResponse({"error": "Choose a project"}, status_code=422)
+    return _per_project(request, lambda p: _pilot.report(_db_path_global, p, _t.time() - days * 86400))
+
+
+async def route_presence(request: Request) -> JSONResponse:
+    """POST /presence — one more minute in the inbox for this person (at most one a minute); the pilot report reads it."""
+    from total_recall import pilot as _pilot
+    person = _person(request)
+    return JSONResponse({"minutes": _pilot.note_presence(_db_path_global, person.get("login") or person.get("name") or "host")})
+
+
 async def route_inbox(request: Request) -> JSONResponse:
     """GET /inbox[?project=] — what waits on a person, most freeing first (total_recall.task_inbox). Owners only."""
     from total_recall import task_inbox as _ti
@@ -1922,6 +1943,8 @@ def make_app(db_path: str, token: Optional[str] = None) -> Starlette:
             Route("/groom",           route_groom),
             Route("/prs",             route_prs),
             Route("/insights",        route_insights),
+            Route("/pilot",           route_pilot),
+            Route("/presence",        route_presence, methods=["POST"]),
             Route("/nightshift",      route_nightshift),
             Route("/shelf",           route_shelf, methods=["POST"]),
             Route("/tasks/{task_id}/unshelve", route_unshelve, methods=["POST"]),

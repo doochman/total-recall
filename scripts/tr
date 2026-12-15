@@ -27,6 +27,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr clean [--dry-run]                    remove the worktrees of done cards whose branch is merged
     tr trust <id> | --list                  read a card's check (metadata.accept_cmd) and trust it to run on this machine: a person, at a terminal
     tr ladder [project]                     the trust ladder: what level each kind of work has earned, with the evidence
+    tr pilot [project] [--days 14]          the pilot report: decision wait, throughput, first-try passes, struggles, inbox minutes, time to join
     tr events <id>                          a card's ledger: every state change, in order
     tr link <id> <pull request URL or owner/repo#12>   link a pull request to the card (tools/pr_sync.py keeps its state)
     tr prs [project]                        the merge queue: open pull requests on cards, in the order to merge
@@ -462,6 +463,23 @@ def main():
             print(f"  L{row['level']} {row['project']:<15} {row['work_kind']:<11} {row['tier']:<9} {row['passes']:>3} pass {row['struggles']:>2} struggle {row['fails']:>2} fail {row['escapes']:>2} escape  {row['next']}")
             print(f"     {ev}")
         print('Levels: ' + ' · '.join(f"{k} {v}" for k, v in r['rules'].items()))
+    elif cmd == 'pilot':
+        q = {'days': flags.get('days') or '14', **({'project': a[0]} if a else {})}
+        r = call('GET', '/api/pilot?' + urllib.parse.urlencode(q))
+        def line(name, value, note, ok=None):
+            print(f"  {name:<28} {value:<14} {note}{'' if ok is None else ('   on target' if ok else '   OFF TARGET')}")
+        d, t, f, st, im, j = r['decisions'], r['throughput'], r['first_try'], r['struggled'], r['inbox_minutes'], r['join_minutes']
+        print(f"Pilot report, {r['project'] or 'all boards'}, the last {r['days']} days")
+        line('Decisions waited (median)', f"{d['median_wait_hours']} h" if d['median_wait_hours'] is not None else '-', f"{d['answered']} answered, target under {d['target_hours']} h",
+             None if d['median_wait_hours'] is None else d['median_wait_hours'] <= d['target_hours'])
+        line('Cards closed', f"{t['per_day']} a day", f"{t['closed']} in all")
+        line('First-try passes', f"{round(f['rate'] * 100)}%" if f['rate'] is not None else '-', f"{f['passed']} of {f['of']}, target {round(f['target'] * 100)}%",
+             None if f['rate'] is None else f['rate'] >= f['target'])
+        line('Given back or reopened', str(st['given_back_or_reopened']), f"{st['reopened']} reopened")
+        line('Minutes in the inbox', f"{im['median_per_person_day']} a day" if im['median_per_person_day'] is not None else '-', f"median per person, target under {im['target']}",
+             None if im['median_per_person_day'] is None else im['median_per_person_day'] <= im['target'])
+        line('Invitation to first claim', f"{j['median']} min" if j['median'] is not None else '-', f"{j['people']} people, target under {j['target']} min",
+             None if j['median'] is None else j['median'] <= j['target'])
     elif cmd == 'events':
         for e in call('GET', f"/api/events?card={resolve(a[0])}")['events']:
             print(f"  {time.strftime('%Y-%m-%d %H:%M', time.localtime(e['at']))}  {e['kind']:<14} {e['actor']:<22} {json.dumps(e['data'])[:100]}")
