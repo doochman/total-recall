@@ -159,10 +159,11 @@ class TestHiveAppAuth:
         r = client.get("/api/stats")
         assert r.status_code == 401
 
-    def test_wrong_token_403(self, authed_hive_client):
+    def test_wrong_token_401(self, authed_hive_client):
+        """A token the Hive does not know is not signed in (401, so a client signs in again), not refused (403)."""
         client, _ = authed_hive_client
         r = client.get("/api/stats", headers={"Authorization": "Bearer wrong"})
-        assert r.status_code == 403
+        assert r.status_code == 401 and r.headers.get("www-authenticate") == "Bearer"
 
     def test_correct_token_200(self, authed_hive_client):
         client, token = authed_hive_client

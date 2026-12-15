@@ -1041,7 +1041,8 @@ async def route_shelf(request: Request) -> JSONResponse:
         data = await request.json()
         if not _people.sees(_person(request), data.get("project") or None):   # a scoped person shelves only their own projects
             return JSONResponse({"error": _people.REFUSAL}, status_code=403)
-        moved = _ti.shelve(_db_path_global, int(data.get("days") or _ti.SHELF_DAYS), data.get("project") or None, bool(data.get("apply")),
+        # days 0 is refused by shelve() (a 422), not read as the default 30 (card 737e4237)
+        moved = _ti.shelve(_db_path_global, int(_ti.SHELF_DAYS if data.get("days") is None else data["days"]), data.get("project") or None, bool(data.get("apply")),
                            None, _actor(request, None))
         return JSONResponse({"applied": bool(data.get("apply")), "count": len(moved), "cards": moved})
     except (ValueError, TypeError) as exc:

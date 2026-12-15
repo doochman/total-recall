@@ -68,7 +68,9 @@ model could take today.
 | `metadata.claimed_by`, `lease_expires`, `released` | Who holds it and until when; who gave it back and why. |
 
 The schema is data: `GET /api/schema`. `GET /api/lint?project=` (or `tr lint`) lists every card that breaks it, each problem an
-error (the card cannot be worked as it stands) or a warning (it should be mended).
+error (the card cannot be worked as it stands) or a warning (it should be mended). With `HIVE_STRICT_CARDS=1` the Hive lints a
+card before it writes it: a create or an edit that leaves an error (no title, no Accept line, a broken option list) is refused
+with 422 and the errors; warnings still pass.
 
 Edit a card with `PATCH /api/tasks/{id}`: `title`, `description`, `status`, `priority`, and `metadata` (merged key by key; a
 null value removes the key).
