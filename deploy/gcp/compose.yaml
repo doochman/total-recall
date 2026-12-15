@@ -61,6 +61,8 @@ services:
       TR_NOTIFY_NTFY: ${NOTIFY_NTFY:-}
       TR_NOTIFY_BRIEF_AT: ${NOTIFY_BRIEF_AT:-07:00}
       TR_NOTIFY_DETAIL: ${NOTIFY_DETAIL:-}
+      TR_NOTIFY_DISK: /data
+      TR_NOTIFY_DISK_MIN: ${NOTIFY_DISK_MIN:-10%}
       TZ: ${TZ:-UTC}
     command: ["total-recall", "notify"]
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
