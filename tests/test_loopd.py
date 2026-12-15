@@ -578,3 +578,15 @@ def test_the_heartbeat_pings_and_stops_when_its_address_is_cleared(lp, monkeypat
     monkeypatch.setattr(lp.time, "sleep", sleep)
     lp.heartbeat_loop()                                             # returns: the loop ends once the address is gone
     assert pings == ["http://127.0.0.1:9/ping"] * 2
+
+
+def test_a_run_may_reach_its_boards_repository_and_is_told_where_it_is(lp, tmp_path):
+    """Dogfood sprint 3: the repository was outside the agent's folders, every grep and git -C there was refused, and the
+    prompt pointed at a Grep tool the CLI did not have."""
+    repo = lp.REPOS["total-recall"]
+    assert lp._repo_dir("total-recall") == ["--add-dir", repo]
+    assert lp._repo_dir("no-such-board") == []
+    text = lp.recipe({"id": "r1", "project": "total-recall", "tier": "capable", "agent": "loopd-r1", "timer": "loopd-r1",
+                      "minutes": 30, "autonomy": "a"})
+    assert repo in text and "grep -rn" in text and "search with Grep" not in text
+    assert "Bash(git -C * grep*)" in lp.settings_for("a")["permissions"]["allow"]
