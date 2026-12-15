@@ -36,10 +36,11 @@ import sys
 import threading
 import time
 import zlib
+
 try:
-    import tomllib                      # Python 3.11 and later
+    import tomllib  # Python 3.11 and later
 except ModuleNotFoundError:             # Python 3.10: the same parser, as the tomli package
-    import tomli as tomllib             # type: ignore[no-redef]
+    import tomli as tomllib  # type: ignore[no-redef]
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -136,7 +137,7 @@ def disk_free_gb(path) -> float:
 
 def docker_answers(timeout=30) -> bool:
     try:
-        return subprocess.run(["docker", "info"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout).returncode == 0
+        return subprocess.run(["docker", "info"], capture_output=True, timeout=timeout).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

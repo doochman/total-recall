@@ -88,7 +88,7 @@ scripts/test.sh --host                # the runner's git tests in .venv-test on 
 
 # exactly what CI runs (Python 3.12 shown; CI also runs 3.10, 3.11, 3.13):
 docker run --rm -v "$PWD":/src:ro python:3.12-slim sh -c 'apt-get update -qq && apt-get install -y -qq git >/dev/null;
-  cp -r /src /w && cd /w && pip install -q -e ".[dev,hive]" ruff && ruff check src/ tests/ && pytest tests/ -q' | cat
+  cp -r /src /w && cd /w && pip install -q -e ".[dev,hive]" ruff && ruff check src/ tests/ tools/ benchmarks/ && pytest tests/ -q' | cat
 
 # a board to look at, without touching the real one:
 python tools/seed_demo_board.py /tmp/demo.db && total-recall explore --db /tmp/demo.db --port 7399

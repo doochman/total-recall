@@ -623,7 +623,7 @@ def main() -> None:
 
     if not result["gate_pass"]:
         print("\nACTION REQUIRED: nDCG@5 < 0.65 — tune LazyGreedySelector λ and kind_boost.")
-        print("See ROADMAP.md T0.2 for acceptance criteria.")
+        print("See docs/archive/ROADMAP-memory-library.md (T0.2) for the acceptance criteria.")
         sys.exit(1)
 
 

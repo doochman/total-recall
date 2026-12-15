@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea. Before filing, please skim the [ROADMAP](../../blob/main/ROADMAP.md) — your idea may already be planned.
+        Thanks for the idea. Before filing, please skim the [roadmap](../../blob/main/docs/ARCHITECTURE.md#roadmap): your idea may already be planned.
 
   - type: textarea
     id: problem

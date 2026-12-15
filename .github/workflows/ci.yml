@@ -40,7 +40,7 @@ jobs:
         run: pip install -e ".[dev,hive]"   # the Hive and Explorer tests need the web framework
 
       - name: Lint — ruff
-        run: ruff check src/ tests/
+        run: ruff check src/ tests/ tools/ benchmarks/
 
       - name: Tests
         run: pytest tests/ -q --tb=short
@@ -55,6 +55,13 @@ jobs:
           twine check /tmp/dist/*
           python -m venv /tmp/wheelcheck && /tmp/wheelcheck/bin/pip install -q /tmp/dist/*.whl
           /tmp/wheelcheck/bin/total-recall --version && /tmp/wheelcheck/bin/tr-board 2>&1 | head -1
+          # The first thing a newcomer runs, on a machine that has never seen Total Recall: a plain install, an empty home.
+          export HOME=$(mktemp -d)
+          (/tmp/wheelcheck/bin/total-recall demo --no-browser --port 17999 > /tmp/demo.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:17999/health >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:17999/board >/dev/null || { cat /tmp/demo.log; exit 1; }
+          n=$(curl -s http://127.0.0.1:17999/inbox | python -c "import sys,json;print(len(json.load(sys.stdin)['items']))")
+          echo "demo inbox items: $n"; [ "$n" -gt 0 ] || { cat /tmp/demo.log; exit 1; }
 
       # Known vulnerabilities in the installed dependencies (the OSV/PyPI advisory database). Fails only when a fixed version
       # exists, so a bump is possible; advisories with no fix yet are listed in the log but do not turn the build red.

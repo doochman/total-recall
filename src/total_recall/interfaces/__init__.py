@@ -5,7 +5,7 @@ Every third-party or optional component lives behind one of these
 protocols.  The public API and store.py are never allowed to reference
 a third-party package directly; they only depend on these protocols.
 
-See ROADMAP.md §0b and the-pivot.tex §15 for the discipline.
+Each interface has a plain default and is tested in tests/test_interfaces.py.
 
 Interfaces
 ----------
@@ -24,9 +24,9 @@ Default backends (zero external dependencies)
   Float16Codec           — identity, epsilon ≈ 1e-3
   BruteForceIndex        — numpy matmul, exact, O(N·D)
   FrecencyScorer         — cosine × exp-decay recency prior
-  RamanujanTemporalPrior — cosine × integer-period phase boost (Patent 1)
+  RamanujanTemporalPrior — cosine × integer-period phase boost
   LazyGreedySelector     — Nemhauser 1978 + Minoux 1978 lazy-greedy MMR
-  RamanujanPrefetcher    — proactive cache warming via dominant period (Patent 1)
+  RamanujanPrefetcher    — proactive cache warming via dominant period
 """
 
 from .codec import Codec, CodecInfo, Float16Codec

@@ -20,7 +20,7 @@ cd total-recall
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q                # 231 tests, ~15 s
-ruff check src/ tests/
+ruff check src/ tests/ tools/ benchmarks/
 ```
 
 Optional extras:
@@ -65,7 +65,7 @@ pip install -e ".[dev,all]"      # everything
 Before you open a PR:
 
 - [ ] Ran `pytest -q` — all 231+ tests pass
-- [ ] Ran `ruff check src/ tests/` — clean
+- [ ] Ran `ruff check src/ tests/ tools/ benchmarks/`: clean
 - [ ] Ran `mypy src/total_recall/` — clean on files you touched
 - [ ] Added tests for new behaviour (aim: cover the happy path *and* one failure mode)
 - [ ] Updated `CHANGELOG.md` under `## Unreleased`
