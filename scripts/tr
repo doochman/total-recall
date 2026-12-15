@@ -11,6 +11,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr note <id> <text> [--kind evidence]   add to the timeline (note, evidence, question, decision, handover)
     tr attach <id> <file> [caption]         attach a screenshot or document
     tr done <id> [evidence text]            close it (writes the evidence first when given)
+        [--summary "..." --files "a|b" --checks "x|y"]   also leave a hand-in note in memory for the next session
     tr release <id> <reason> [--agent NAME] give a claimed card back with the reason
     tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
     tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
@@ -357,6 +358,13 @@ def main():
         r = call('PATCH', f'/api/tasks/{tid}', {'status': 'done'})
         waiting = r.get('closed_with_open_blockers') or []
         print('done' + (f" (warning: it still waits for {', '.join(w[:8] for w in waiting)}; the timeline says so)" if waiting else ''))
+        if isinstance(flags.get('summary'), str):   # the hand-in note: one memory, tagged card/epic/project, and a handover on the timeline
+            split = lambda v: [x.strip() for x in v.split('|') if x.strip()] if isinstance(v, str) else []
+            h = call('POST', f'/api/tasks/{tid}/handoff', {'summary': flags['summary'], 'files': split(flags.get('files')),
+                                                          'checks': split(flags.get('checks')), 'by': agent})
+            print(f"hand-in note stored as memory {h['memory'][:8]} ({' '.join(h['tags'])})")
+        else:
+            print('no hand-in note (give --summary "..." [--files "a|b"] [--checks "x|y"] to leave one)')
     elif cmd == 'release':
         call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}')
         print('released')
