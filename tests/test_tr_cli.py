@@ -699,3 +699,40 @@ def test_export_a_board_as_data_and_as_a_document(env, tmp_path):
     assert out.startswith(f"# {env.p}") and "### Alpha export" in out
     code, out, _ = env.run("export", env.p, "--markdown", "--out", str(tmp_path / "b.md"))
     assert code == 0 and (tmp_path / "b.md").read_text().startswith(f"# {env.p}")
+
+
+TAG_ROUTES = ("/api/tagged/{tag} cannot address a tag like \"cc/value\".\n\n**Accept:** a slashed tag round-trips store→tagged.\n\n"
+              "**Do.** In `src/total_recall/hive_server.py`, change the route decorator `@app.get(\"/api/tagged/{tag}\", ...)` to "
+              "`@app.get(\"/api/tagged/{tag:path}\", ...)`. Change nothing else.\n")
+TAG_CHECK = "scripts/test.sh tests/test_hive.py -q -k a_tag_with_a_slash"
+
+
+def _trust(env, cmd):
+    import hashlib
+    p = Path(os.environ["TR_TRUST_FILE"])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"{hashlib.sha256(cmd.encode()).hexdigest()}  {cmd}\n")
+
+
+def test_ready_says_a_specific_card_is_ready_and_lists_what_a_vague_one_lacks(env):
+    _trust(env, TAG_CHECK)
+    tag = env.card("Tag routes 404 on tags containing slashes", description=TAG_ROUTES, size="S", model_tier="capable", accept_cmd=TAG_CHECK)
+    code, out, _ = env.run("ready", tag)
+    assert code == 0 and "is ready for a local model" in out and "model_tier=local" in out
+    assert env.get(tag)["metadata"]["model_tier"] == "capable"                # it only offers
+    code, out, _ = env.run("ready", tag, "--apply")
+    assert code == 0 and env.get(tag)["metadata"]["model_tier"] == "local"
+
+    vague = env.card("Make the board nicer", description="Improve the board so it feels better.\n\n**Do.** Make the experience great.\n", size="M")
+    code, out, _ = env.run("ready", vague)
+    assert code == 1 and "not ready" in out
+    for needle in ("size is M", "names no file", "no check command", "states a goal, not a change"):
+        assert needle in out
+
+    untrusted = env.card("Same but untrusted", description=TAG_ROUTES, size="S", accept_cmd="scripts/other.sh")
+    code, out, _ = env.run("ready", untrusted)
+    assert code == 1 and "not trusted on this machine" in out and "size is" not in out and "names no file" not in out
+
+    long = env.card("Too long", description=TAG_ROUTES + "x" * 4100, size="S", accept_cmd=TAG_CHECK)
+    code, out, _ = env.run("ready", long)
+    assert code == 1 and "characters; a prompt takes 4000" in out
