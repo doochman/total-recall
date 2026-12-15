@@ -1,0 +1,182 @@
+# The security model
+
+What Total Recall defends, how, and what it does not. Written for people deciding whether to run it for a team, and for
+contributors changing anything that touches identity, tokens or the network. To report a problem, see [SECURITY.md](../SECURITY.md).
+
+Every control below names the code that enforces it, so you can check the claim. Status words:
+
+- **built**: in the code and covered by tests;
+- **not yet**: planned (see [ARCHITECTURE.md](ARCHITECTURE.md#roadmap)), not in the code.
+
+## What there is to protect
+
+Total Recall is a backlog that coding agents work and people decide on. Its record is one SQLite file (plus attachments): cards,
+decisions, leases, evidence, the ledger of every state change, and the People table. Two processes read and write it:
+
+- **the Hive** (`src/total_recall/hive_server.py`): the REST and MCP API that agents and scripts use;
+- **the board** (`tools/memory_explorer.py` serving `tools/board.html`): the web page people use.
+
+What matters most, in order: that no one outside the squad can read or change the record; that an agent cannot do more than the
+person it works for; that a decision is only ever a person's; that the record is not lost.
+
+The server never runs an agent and never holds the code. Agents run on each person's own machine, with that person's credentials
+and clones; the server only stores what they report.
+
+## Trust boundaries
+
+```
+ THE INTERNET          nothing of Total Recall listens here
+      |
+ THE TAILNET           tailscale serve terminates TLS and names the caller (later: a company sign-in proxy)
+ (or a proxy)          :443 -> board, :8443 -> Hive
+      |
+ THE SERVER            board and Hive bound to 127.0.0.1 only; server mode on; every request needs a credential
+      |
+ THE STORE             one SQLite file + attachments on the server's disk; link tokens stored only as hashes
+```
+
+| Boundary | What crosses it | What guards it | Status |
+|---|---|---|---|
+| Internet to server | nothing | No public port. `deploy/gcp/deploy.sh` creates a network whose only inbound rule is SSH from Google's IAP range; `deploy/gcp/vm-setup.sh` sets a host firewall (ufw) that admits only SSH, and only from the same IAP range. The tailnet needs no open port. | built (deploy/gcp) |
+| Tailnet to server | HTTPS from people's browsers and agents | `tailscale serve` forwards :443 and :8443 to the loopback ports (`deploy/gcp/start-on-vm.sh`). Only devices on the host's tailnet reach it. | built (deploy/gcp) |
+| Loopback to board and Hive | every request | Both containers publish on `127.0.0.1` only (`deploy/gcp/compose.yaml`). Server mode refuses requests with no identity (below). | built |
+| Process to store | SQL | Only the two processes open the file. Link tokens are kept as SHA-256 hashes (`people.py`). Anyone with the disk can read everything else. | built |
+
+On a single desk (no server), the board and Hive bind to `127.0.0.1` by default (`total-recall hive start`, `total-recall explore`),
+and the desk itself is the host. The Hive's lower-level `serve()` function and the `hive-server --host 0.0.0.0` example in the CLI
+help can bind to every interface: only do that behind a firewall or a proxy, and with `HIVE_SECRET` set.
+
+## Credentials, and what each may do
+
+| Credential | Who holds it | Where it lives | What it may do |
+|---|---|---|---|
+| **Personal link token** | one invited person | the person's browser (an `HttpOnly`, `SameSite=Lax` cookie set by `/join`), and on their machine in `~/.config/total-recall/squads/<squad>.token`, mode 600, written by `total-recall join` (`squad.py`) | Exactly that person's **role** on exactly their **boards**. See below. |
+| **The same token, used by their agent** | the person's own Claude Code or other agent | read from the squad file by the work MCP or `tr-board`; never on a command line, never in a repository | The same as the person: their agent cannot do more than they can. Everything it writes is signed `<agent> (<name>)`. |
+| **`HIVE_SECRET`** | the host (operator) | the server's environment (`deploy/gcp/.env`, made on the VM by `start-on-vm.sh`) | Full read-write access to the Hive, every board. For the host's own tools: the loop service, the night shift, bridges. |
+| **`HIVE_READ_TOKEN`** (optional) | the host | the server's environment | Read-only Hive routes. |
+| **`HIVE_ADMIN_TOKEN`** (optional) | the host | the server's environment | Everything, including admin-only routes (the memory library's tiers). |
+| **Bridges** (`pr_sync` today; Trello and Slack later) | run by the host | the host's machine or the server | The operator's token. A bridge acting for a person must map the outside account to a person and act with that person's role (Trello and Slack bridges: not yet). |
+| **Tailscale identity** | a person on the host's tailnet | Tailscale | With `TR_TRUST_TAILSCALE=1`, the `Tailscale-User-Login` header set by `tailscale serve` names the caller on the board; a login on the People page gets that person's role, a login in `TR_BOARD_OWNERS` is an admin. |
+| **The prompt key** | the board's server and the host's loop service | `~/.config/total-recall/prompt.key`, mode 600 (`prompt_sign.py`) | Signs prompt cards the board accepted from an admin, so the loop service on the host's desk runs only those, never a card that merely claims to be a prompt. |
+| **A person's model key** | the person | their browser (`localStorage`, or `sessionStorage` if they do not tick "remember") | Sent with the one board request that drafts or grooms a card (`X-TR-AI-Key`), used for that call to the chosen provider, not stored or logged by the server (`tools/memory_explorer.py`). |
+
+### A personal token, in detail
+
+Roles (`people.py`), each with the rights of the one before:
+
+| Role | May |
+|---|---|
+| viewer | read their boards |
+| guest | also comment, attach, and *suggest* an answer to a decision (kept as a comment) |
+| maintainer | also create and edit cards, claim and release, answer decisions, groom |
+| admin | also delete, manage people, send prompts to the host's desk, open the memory library and the loop |
+
+On the Hive, `PersonScope` (`src/total_recall/hive_scope.py`) applies to any request whose Bearer token is a personal link:
+
+- it reaches only the backlog's routes (cards, attachments, links, schema, lint, inbox, groom, insights, PRs, events, the ladder,
+  the clock, the pilot report); the memory library, the night shift and everything else answer 403, unless the person is an admin of every board;
+- a card, attachment or link on another board answers **404**, as if it did not exist; a list must name one of their boards (with
+  exactly one board it is filled in); a card created or moved must land on one of their boards (403 otherwise);
+- reordering and shelving many cards at once are refused to anyone limited to some boards;
+- `agent` on a claim or heartbeat, a comment's author and a claim's holder are rewritten to `<agent> (<name>)`;
+- a claim over someone else's live lease answers **409**.
+
+On the board, `BoardAccess` (`tools/memory_explorer.py`) does the same for people: role checks per route, 404 for a card on
+another board, and a same-origin check on every write so a page on another site cannot post to the board in your name.
+
+Removing a person, or making them a new link, changes the stored hash: their old token, and therefore their agent, stops at once.
+
+## Server mode
+
+`TR_SERVER_MODE=1` (set in `deploy/gcp/compose.yaml`) is for a board that does not run on its owner's desk. It changes four things:
+
+1. **No identity is nobody.** On a desk, a request that came through no proxy is the host, who is always admin. In server mode that
+   rule is gone: a caller is known only by a personal link or by a login the private network names; anyone else gets no role and
+   sees nothing (`people.who`).
+2. **Sharing off is never "everyone is admin".** On a desk with no one on the People page, every caller is the owner. In server mode
+   that shortcut is off.
+3. **Proxy headers are trusted only when you say so.** The `Tailscale-User-*` headers are believed only with `TR_TRUST_TAILSCALE=1`,
+   which you set when `tailscale serve` is the only way in (it sets those headers itself). Behind any other proxy, a client could pass them through.
+4. **The Hive will not start open.** With no `HIVE_SECRET` (or other token) the Hive refuses to start (`make_hive_app`), because an
+   open Hive would answer anyone who reaches it.
+
+Also tied to server mode: personal links **expire**, after 90 days by default (`TR_LINK_DAYS`; `0` or `never` for no limit). On a
+desk they do not expire unless you set it. An expired link is refused, by the board and the Hive alike; New link renews it. The
+last use of each link is noted (at most every five minutes) and shown in Team & access (`people.py`).
+
+## Threats and controls
+
+| Threat | Control | Status |
+|---|---|---|
+| Someone on the internet reaches the board or the API | No public port; loopback binds; the cloud firewall admits SSH only from IAP | built (deploy/gcp) |
+| A request with no identity is treated as the host | Server mode: no identity is nobody; sharing-off is never "everyone is admin" | built |
+| A spoofed identity header | Tailscale headers trusted only with `TR_TRUST_TAILSCALE=1`, behind `tailscale serve` | built · a signed header from an SSO proxy: not yet |
+| A teammate's agent reaches other boards or the memory library | `PersonScope`: role and boards on every Hive route; memory, night shift and bulk routes for admins only | built |
+| Two agents on one card; a card taken from someone | Exclusive leases; a claim over a live lease is refused (409) by the Hive and by `tr-board` | built |
+| A cross-site page posts to the board as the host or a person | Same-origin check on every board write; the Hive's CORS admits only `localhost` unless `HIVE_CORS_ORIGINS` names others | built |
+| A leaked personal token | Stored hashed; `join` refuses to write it inside a git repository and writes it mode 600; `doctor` flags it in a clone's `.mcp.json` or `.claude/settings.json`; a new link revokes the old one | built (expiry 90 days in server mode, "last used" shown) · automatic rotation: not yet |
+| An agent runs an arbitrary command from a card | A card's check (`accept_cmd`) runs only after a person on that machine trusted its exact text (`tr trust`); one changed character asks again (`tools/backlog_runner.py`) | built |
+| A card makes the host's desk run Claude | The loop service runs only prompt cards signed with the prompt key, which only the board holds and signs for admins (`prompt_sign.py`) | built |
+| An agent decides, merges, deploys or spends | The work MCP has no decide tool, and the Hive refuses a decision made with a person's token (`hive_scope.py`): people decide on the board, bridges decide with the operator's token on a person's behalf; agents work on branches and open pull requests; merging stays a person's; unattended runs have caps | built |
+| A prompt injected through a card's text | Context packs fence card text as information, not instructions; outward actions must be named by the card; a person reviews before merge | built, as a **mitigation, not a guarantee** |
+| Model keys leaking through the server | A person's key stays in their browser and is sent only with the request that needs it; the server does not store or log it | built |
+| A compromised dependency or release | PyPI Trusted Publishing (no stored PyPI token); the image built and pushed to GHCR by CI; every action pinned to a commit hash (Dependabot keeps them current); CodeQL; pip-audit in CI; OpenSSF Scorecard | built · secret scanning: a repository setting |
+| A Trello or Slack account misused to decide | Each outside member mapped to a person, their role applied, unknown members ignored and reported | not yet (no such bridge exists) |
+| Losing the record | Online SQLite backups (`scripts/tr-backup`, a daily timer with `tr-backup install`, keeps the newest five and weekly copies); daily disk snapshots kept 14 days (deploy/gcp); on the server `tr-backup` each night and `scripts/restore-drill` each month (cron, deploy/gcp/vm-setup.sh); `deploy/gcp/restore.sh` | built · a copy outside the cloud project: not yet |
+
+## Data that leaves the machine
+
+None by default. There is no telemetry, no install ping and no crash reporting ([telemetry.md](telemetry.md)). Network calls happen
+only where you point them:
+
+- **GitHub**, through your own `gh`: pull request and CI state (`pr_sync`), dispatching a card to a cloud agent.
+- **A model provider**: the board's drafting and grooming send the card's text to the model the host set up (Ollama by default,
+  local) or to the provider a person chose with their own key. Agents send whatever their own host sends; that is between the person
+  and their agent's provider.
+- **Notifications you configure.** The loop service's messages (ntfy, Discord) carry no card title, repository or name. `total-recall notify`
+  (Slack, Teams, Discord, ntfy) sends a new decision's question, its recommended option and a link, and the morning brief's top three:
+  `TR_NOTIFY_DETAIL=counts` sends numbers only, for a channel people outside the squad can read ([NOTIFY.md](NOTIFY.md)).
+- **OpenTelemetry**, only to an endpoint you set.
+- **Bridges to Trello or Slack** (not yet built) will be per board and off by default: a board's inbox items would reach that service
+  only when its host switches it on.
+
+## What is not defended
+
+Be clear about these before you put sensitive work on a board.
+
+- **Prompt injection is mitigated, not prevented.** Card text, comments, evidence and linked documents are written by people and
+  agents and are read by other agents. Fencing and review lower the risk; a model can still be talked into something. The controls
+  that hold regardless are structural: agents work on branches, a person merges, and a check runs only after a person trusted it.
+- **A person's agent can still do anything a maintainer may do except decide.** It can edit cards, claim, comment and close on
+  that person's boards. That is the point of an agent; the controls are the board scoping, the leases, the signed ledger, and that a
+  person merges.
+- **A leaked link works until it expires or is replaced.** Links last 90 days in server mode and do not expire on a desk unless
+  `TR_LINK_DAYS` is set; there is no automatic rotation. The link travels in a URL (`/join?t=...`), so it can sit in chat and
+  browser histories. The board's cookie holds the token itself, with a one-year cookie lifetime (the link's expiry still applies).
+- **The SQLite file is readable by whoever has the disk.** Link tokens are hashed, but cards, decisions, evidence and names are not
+  encrypted by Total Recall. Disk encryption is the cloud provider's (Google encrypts persistent disks by default) or yours on a desk.
+  Backups and snapshots contain the same data.
+- **The operator tokens are all-powerful and long-lived.** `HIVE_SECRET` and the admin token have full access to every board and do
+  not expire. Keep them on the server and the host's own machine.
+- **The board's own model key, if the host sets one**, lives in the server's environment (`ANTHROPIC_API_KEY` and similar). The
+  deploy files set none; the board then uses a local model or a person's own key.
+- **No outside audit yet.** The design and code have been reviewed by the maintainers only. An outside security review is on the
+  roadmap for the organisation stage.
+- **Desk mode trusts the desk.** On a desk with sharing off, every caller is the owner. That is safe only because the board and Hive
+  listen on `127.0.0.1`; do not publish a desk board on a network without server mode, people, or a proxy that names callers.
+- **Out of scope**: a compromised machine (yours, the server, or a teammate's), a compromised tailnet or identity provider, and the
+  security of the agents and models themselves.
+
+## Automated checks on this repository
+
+| Check | Where | What it does |
+|---|---|---|
+| CodeQL | `.github/workflows/codeql.yml` | Static analysis of the Python and the board's JavaScript, on every pull request, on main and weekly |
+| OpenSSF Scorecard | `.github/workflows/scorecard.yml` | Supply-chain practices of the repository, published weekly |
+| pip-audit | `.github/workflows/ci.yml` | Known vulnerabilities in the installed dependencies; fails when a fixed version exists |
+| Dependabot | `.github/dependabot.yml` | Weekly updates for Python packages, GitHub Actions and the Docker base image |
+| Secret scanning | repository setting | GitHub's scan for committed credentials, with push protection |
+
+## Reporting
+
+Please report privately, not in a public issue: [SECURITY.md](../SECURITY.md).
