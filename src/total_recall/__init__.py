@@ -53,7 +53,7 @@ def __getattr__(name: str):
     return value
 
 
-__version__ = "0.5.0"   # keep equal to pyproject.toml (tests/test_version.py checks)
+__version__ = "0.5.1"   # keep equal to pyproject.toml (tests/test_version.py checks)
 
 
 def version() -> str:

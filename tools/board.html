@@ -1451,6 +1451,9 @@ async function load() {
     return;
   }
   S.tasks = tasks; S.timers = Array.isArray(timers) ? timers : [];
+  // A first look (no sprint filter chosen yet) at a backlog with nothing in this sprint, such as the demo, opens on Everything:
+  // an empty board on the first press of b told newcomers there was nothing there.
+  if (!localStorage.getItem('tr-scope') && S.scope === 'S1' && !tasks.some((t) => meta(t).sprint === 'S1')) S.scope = 'all';
   try { tabSignals(); } catch { /* never stop the board for a badge */ }
   if (S.editing) return;
   try { render(); openFromHash(); }

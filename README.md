@@ -71,6 +71,10 @@ pip install ".[hive]" && total-recall demo                         # from a clon
 
 The demo is a made-up startup with two products, agents at work and decisions waiting, so none of your files are touched.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/demo.gif" width="860" alt="The first minute of the demo: the inbox with nine things waiting, the top decision answered with its recommended option in one press, the count dropping, then the board view with every card, and one card opened.">
+</p>
+
 1. **Answer the top decision.** The recommended option is already picked, so press **Decide**. Watch the count drop and the
    cards it was blocking go back to the agents.
 2. **Press `b`** to see the backlog as a board, and **`?`** for every key.
@@ -242,7 +246,7 @@ nothing for local models. The night shift's test runs spend no tokens, and the m
 
 <details><summary><b>How mature is it?</b></summary>
 
-It is young: 0.5.0 is the first public release, and it is in daily use by its author on several real projects, as a squad
+It is young: 0.5 is the first public release, and it is in daily use by its author on several real projects, as a squad
 server. Its 1,205 tests run in CI on Python 3.10 to 3.13 (the image runs 3.15), with CodeQL and OpenSSF Scorecard on every
 change; the browser tests (`tests/e2e`) run locally with Playwright. It has been load-tested at 50 agents and 52,000 cards.
 Expect rough edges, and please report them.

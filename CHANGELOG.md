@@ -4,6 +4,27 @@ All notable changes to **total-recall** are documented here.
 
 ---
 
+## 0.5.1 — ready for the first visitors _(2026-12-15)_
+
+### Fixed
+- **`uvx total-recall-board demo` works on a machine that has never seen Total Recall.** The board and the Hive need the web
+  framework, which only the `hive` extra installed, so the demo failed on a fresh machine. FastAPI, uvicorn and httpx are now
+  core dependencies (the `hive` extra stays, for compatibility). CI installs the built wheel into a new environment with an
+  empty home and runs the demo on every change.
+- **The board on a first look shows every card.** It opened on "This sprint", which was empty in the demo.
+- **A token the Hive does not know gets 401** (sign in again), not 403; `/shelf` refuses `days: 0` instead of reading it as 30.
+- The release workflow tests the way CI does; the main-only neural job installs the web framework too.
+
+### Added
+- `HIVE_STRICT_CARDS=1`: the Hive lints a card before it writes it and refuses one with errors.
+- A demo GIF in the README and on the website; tests for the loop's messages and heartbeat, a person's token through to
+  done and its revocation, and the board's privacy.
+
+### Removed
+- Technical debt: the `store.py` shim, the old `edge/` front-door design, three unused tools, two broken benchmarks; the
+  memory-library roadmap is archived (`docs/archive/`). Private names and patent language are gone from the code. ruff now
+  covers `tools/` and `benchmarks/` in CI.
+
 ## 0.5.0 — the board, shared _(2026-12-15)_
 
 The first public release, on PyPI as **`total-recall-board`** (`uvx total-recall-board demo`).
