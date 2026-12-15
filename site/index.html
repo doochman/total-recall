@@ -10,7 +10,8 @@
 <meta property="og:description" content="The backlog where coding agents do the work and you make the calls. One inbox, ranked by what your answer frees.">
 <meta property="og:image" content="img/inbox.png">
 <meta name="theme-color" content="#15131f">
-<link rel="icon" href="img/logo.png">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/mark.svg">
 <style>
 :root{
   --ink:#15131f; --ink-2:#1d1a2b; --ink-3:#272339; --line:#34304a;
@@ -45,6 +46,9 @@ nav.top .gh{padding:7px 14px;border:1px solid var(--line);border-radius:999px;co
 .hero{position:relative;overflow:hidden;padding:88px 0 40px;text-align:center}
 .hero::before{content:"";position:absolute;inset:-40% -20% auto;height:720px;background:radial-gradient(closest-side,rgba(90,90,255,.35),transparent 70%),radial-gradient(closest-side at 70% 40%,rgba(167,139,250,.28),transparent 70%);filter:blur(10px);pointer-events:none}
 .hero > *{position:relative}
+.wordmark{display:flex;align-items:center;justify-content:center;gap:16px;margin:0 auto 26px}
+.wordmark img{border-radius:20px;box-shadow:0 14px 40px -10px rgba(90,90,255,.75),0 0 0 1px rgba(255,255,255,.08)}
+.wordmark span{font-size:clamp(1.9rem,4vw,2.6rem);font-weight:800;letter-spacing:-.035em;background:linear-gradient(92deg,var(--text) 30%,var(--lilac));-webkit-background-clip:text;background-clip:text;color:transparent}
 .eyebrow{display:inline-flex;gap:8px;align-items:center;padding:6px 14px;border:1px solid var(--line);border-radius:999px;color:var(--soft);font-size:.88rem;background:color-mix(in srgb,var(--ink-2) 70%,transparent)}
 .eyebrow b{color:var(--mint);font-weight:600}
 h1{font-size:clamp(2.3rem,5.4vw,4.1rem);line-height:1.06;letter-spacing:-.035em;margin:22px auto 18px;max-width:19ch}
@@ -141,7 +145,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 
 <nav class="top" aria-label="Main">
   <div class="wrap">
-    <a class="brand" href="#"><img src="img/logo.png" alt="">Total Recall</a>
+    <a class="brand" href="#"><img src="img/mark.svg" width="30" height="30" alt="">Total Recall</a>
     <div class="links">
       <a href="#loop">The loop</a>
       <a href="#teams">For teams</a>
@@ -156,6 +160,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 <main id="main">
 <header class="hero">
   <div class="wrap">
+    <div class="wordmark"><img src="img/mark.svg" width="76" height="76" alt=""><span>Total Recall</span></div>
     <span class="eyebrow"><b>Open source</b> · MIT · one SQLite file · runs on your machine</span>
     <h1>You decide. Agents do the work. <span class="grad">The record proves it.</span></h1>
     <p class="lede">Total Recall is the backlog where coding agents do the work and you make the calls. Everything that needs a person lands in

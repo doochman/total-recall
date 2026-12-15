@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Total Recall">
+  <defs>
+    <linearGradient id="trg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="1" stop-color="#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#trg)"/>
+  <!-- the recall loop: a ring that comes back round, an arrow at its end -->
+  <path d="M32 13.5 A18.5 18.5 0 1 1 15.6 23.4" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M20.6 15.6 L11.2 20.2 L20.2 26.6 Z" fill="#fff"/>
+  <!-- the one thing that needs you -->
+  <circle cx="32" cy="32" r="6.5" fill="#fff"/>
+</svg>
