@@ -9,13 +9,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  packages: write
+  contents: read          # read-only by default; the one job that pushes the image asks for more
 
 jobs:
   image:
     name: "Server image"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write     # push to ghcr.io
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
