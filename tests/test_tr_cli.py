@@ -201,7 +201,7 @@ def test_note_on_an_unknown_card(env):
 def test_done_with_evidence_and_with_an_open_blocker(env):
     t = env.card("Finish me")
     code, out, _ = env.run("done", t[:8], "tests", "pass")
-    assert code == 0 and out == "done\n" and env.get(t)["status"] == "done"
+    assert code == 0 and out.startswith("done\n") and "no hand-in note" in out and env.get(t)["status"] == "done"
     assert any(c["kind"] == "evidence" and c["body"] == "tests pass" for c in env.comments(t))
     blocker = env.card("Still open")
     waits = env.card("Waits", blocked_by=[blocker])
