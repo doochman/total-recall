@@ -11,7 +11,14 @@ printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgr
 # Inbound: only SSH, and the cloud firewall admits SSH only from Google's IAP range. The tailnet does not need an open port.
 ufw default deny incoming
 ufw default allow outgoing
-ufw allow 22/tcp
+ufw allow from 35.235.240.0/20 to any port 22 proto tcp   # Google's IAP range only, as the cloud firewall says
 ufw --force enable
-mkdir -p /opt/total-recall && chmod 700 /opt/total-recall
+mkdir -p /opt/total-recall/backups && chmod 700 /opt/total-recall /opt/total-recall/backups
+# A backup every night (newest five plus weekly copies) and a restore drill each month that proves the newest one restores.
+cat > /etc/cron.d/total-recall <<'CRON'
+SHELL=/bin/sh
+40 3 * * * root HIVE_CONTAINER=total-recall-hive-1 TR_BACKUP_DIR=/opt/total-recall/backups python3 /opt/total-recall/tr-backup >> /var/log/total-recall-backup.log 2>&1
+10 4 1 * * root TR_BACKUP_DIR=/opt/total-recall/backups python3 /opt/total-recall/restore-drill >> /var/log/total-recall-drill.log 2>&1
+CRON
+chmod 644 /etc/cron.d/total-recall
 echo "setup done: next, 'sudo tailscale up --ssh --hostname=total-recall' and open the link it prints"
