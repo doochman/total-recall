@@ -4,6 +4,16 @@ All notable changes to **total-recall** are documented here.
 
 ---
 
+## 0.5.2 — security fixes from the first full code scan _(2026-12-15)_
+
+### Security
+- The memory explorer escapes quotes in attributes, drops an unused and badly escaped inline value, and loads Mermaid as an
+  exact version with a Subresource Integrity hash and its strict security level.
+- The board calls only its own server: a request path must start with a single `/`.
+- loopd checks a run id before it names a file, and writes its sign-in cookie from its own token.
+- `total-recall secret list` shows names and lengths only, never part of a value.
+- The image workflow is read-only at the top; only the job that pushes the image may write packages.
+
 ## 0.5.1 — ready for the first visitors _(2026-12-15)_
 
 ### Changed
