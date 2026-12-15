@@ -38,7 +38,7 @@ COMMANDS: list[tuple[str, ...]] = [
     ("search",), ("ask",), ("clear",), ("consolidate",), ("forget",), ("store-file",),
     ("store",), ("export",), ("import",), ("warmup",), ("recent",), ("recall",), ("update",),
     ("delete",), ("pin",), ("unpin",), ("tags",), ("find-dupes",), ("reset-counts",),
-    ("sleep",), ("decay",), ("consolidate-llm",), ("demo",), ("explore",), ("hive-server",),
+    ("sleep",), ("decay",), ("consolidate-llm",), ("demo",), ("join",), ("doctor",), ("notify",), ("trello",), ("explore",), ("hive-server",),
     ("hive-status",), ("morning-report",), ("approve",), ("reject",), ("backlog-run",),
     ("log-prompt",),
     ("task",), ("task", "add"), ("task", "list"), ("task", "done"), ("task", "reject"),

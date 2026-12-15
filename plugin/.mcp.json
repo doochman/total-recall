@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "total-recall-work": {
+      "command": "uvx",
+      "args": ["--from", "total-recall-board", "total-recall", "mcp", "--work"]
+    }
+  }
+}

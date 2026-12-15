@@ -13,12 +13,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # package and the board files the wheel force-includes): a change under src/
 # no longer reinstalls them (card 8cfb008c; it took about 20 minutes per code change). A stub package lets pip resolve them.
 COPY pyproject.toml README.md ./
+# EXTRAS picks the optional dependencies. The default keeps the memory library's neural embedder (torch, about 9 GB); a server
+# that only hosts the backlog and the board builds with --build-arg EXTRAS=hive (about 300 MB). See docs/HOSTING.md.
+ARG EXTRAS=neural
 RUN --mount=type=cache,target=/root/.cache/pip \
     mkdir -p src/total_recall && echo '__version__ = "0"' > src/total_recall/__init__.py && \
     mkdir -p tools/static tools/proposals && touch tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html && \
+    mkdir -p scripts skills/tr-harness skills/tr-groom && touch scripts/tr skills/tr-harness/SKILL.md skills/tr-groom/SKILL.md && \
     pip install --upgrade pip && \
     pip install --prefix=/deps \
-        ".[neural]" \
+        ".[${EXTRAS}]" \
         fastapi \
         httpx \
         uvicorn[standard] \
@@ -30,6 +34,9 @@ COPY src/ ./src/
 COPY tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html ./tools/
 COPY tools/static/ ./tools/static/
 COPY tools/proposals/ ./tools/proposals/
+# tr-board and the squad skills are packaged too (pyproject force-include).
+COPY scripts/tr ./scripts/tr
+COPY skills/ ./skills/
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --prefix=/pkg --no-deps .
 

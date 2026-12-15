@@ -97,4 +97,5 @@ not the project you expected, ask the owner to add it to the shared projects.
   A typed name is a label, never a permission.
 - Identity comes from request headers, so it is only as good as the proxy in front. Keep the Explorer published on loopback
   only (the default), so nothing but the proxy and the machine itself can reach it. Anyone with a shell on the machine is an owner.
-- The Hive API is not shared by this feature. An agent on another machine still needs the Hive's own secret.
+- A person's personal link is also their agent's token for the Hive API (Settings › You › Connect your agent): the agent gets
+  their role and their boards, and signs what it does with their name. The Hive's own secret stays with the operator.

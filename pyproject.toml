@@ -1,5 +1,6 @@
 [project]
-name = "total-recall"
+# On PyPI as total-recall-board: "totalrecall" (an unrelated profiler) blocks "total-recall" under PyPI's similar-name rule.
+name = "total-recall-board"
 version = "0.5.0"
 description = "Total Recall — local AI agent memory with neural embeddings and MCP"
 readme = "README.md"
@@ -73,6 +74,8 @@ all = [
 
 [project.scripts]
 total-recall = "total_recall.__main__:main"
+tr-board = "total_recall.tr_entry:main"
+total-recall-board = "total_recall.__main__:main"   # the same as total-recall, so `uvx total-recall-board join <link>` works   # not "tr": that is the Unix character translator
 
 [project.urls]
 Homepage      = "https://github.com/doochman/total-recall"
@@ -98,6 +101,9 @@ packages = ["src/total_recall"]
 "tools/vision.html" = "total_recall/_explorer/vision.html"
 "tools/static" = "total_recall/_explorer/static"
 "tools/proposals" = "total_recall/_explorer/proposals"
+"scripts/tr" = "total_recall/_cli/tr_board.py"
+"skills/tr-harness" = "total_recall/_skills/tr-harness"
+"skills/tr-groom" = "total_recall/_skills/tr-groom"
 
 [tool.hatch.build.targets.sdist]
 include = [

@@ -40,6 +40,19 @@ We'll acknowledge within **2 business days**, and aim to ship a fix within:
   people and roles (docs/SHARING-THE-BOARD.md), but the Hive's own API trusts whoever can reach it unless `HIVE_SECRET` is set.
 - Social engineering, phishing, physical attacks
 
+## How we keep it safe
+
+The threat model, the trust boundaries, what each credential may do and what is not defended are in
+[docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). Automated checks on this repository:
+
+- **CodeQL** (`.github/workflows/codeql.yml`): static analysis of the Python and the board's JavaScript on every pull request, on
+  `main` and weekly.
+- **OpenSSF Scorecard** (`.github/workflows/scorecard.yml`): the repository's supply-chain practices, published weekly.
+- **pip-audit** (in `.github/workflows/ci.yml`): known vulnerabilities in the installed dependencies; the build fails when a fix exists.
+- **Dependabot** (`.github/dependabot.yml`): weekly updates for Python packages, GitHub Actions and the Docker base image.
+- **Secret scanning with push protection**: a repository setting the owner turns on (Settings › Code security).
+- **Trusted Publishing**: releases reach PyPI without a stored PyPI token, and the server image is built and pushed to GHCR by CI.
+
 ## Coordinated disclosure
 
 We follow standard 90-day coordinated disclosure. If we can't ship a fix in that window, we'll publish an advisory with mitigations and continue working on a fix in the open.

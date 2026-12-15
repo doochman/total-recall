@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Board · Total Recall</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#5B45E0">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%235B45E0%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2716%27 fill=%27none%27 stroke=%27white%27 stroke-width=%276%27/%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%275%27 fill=%27white%27/%3E%3C/svg%3E">
 <style>
   :root {
@@ -71,6 +75,7 @@
   .blink--architecture i { color: #0B7A75; } .blink--target i { color: #A21CAF; } .blink--environment i { color: #2f9e44; }
   .blinks--card { margin-top: 0; }
   .mlinks { margin-top: 0; }
+  .agentcmd { display: flex; gap: .4rem; margin: .3rem 0 .6rem; } .agentcmd input { flex: 1; min-width: 0; font: .82rem ui-monospace, Menlo, Consolas, monospace; padding: .45rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
   .blrow { display: grid; grid-template-columns: 9.5rem 1fr 1.6fr 1fr auto; gap: .4rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
   .blrow input, .blrow select { padding: .4rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; }
   @media (max-width: 700px) { .blrow { grid-template-columns: 1fr 1fr; } .blrow .bl-url, .blrow .bl-note { grid-column: 1 / -1; } }
@@ -155,6 +160,7 @@
   .aiopt span { display: grid; gap: .15rem; } .aiopt small { color: var(--ink-3); font-size: .8rem; }
   .set__check { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; font-size: .9rem; }
   .set__body .ok { color: #2f7d32; font-weight: 650; }
+  .panel .ok { color: var(--good, #2f7d32); font-weight: 650; } .panel .bad { color: var(--bad, #b42318); font-weight: 650; }
   .eprow { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
   .epdot { width: 12px; height: 12px; border-radius: 50%; background: var(--ep-none); flex: none; }
   .epcode { width: 3.6rem; text-transform: uppercase; font-weight: 800; } .epname { flex: 1; min-width: 0; }
@@ -839,6 +845,10 @@ function askNotify() {
   if (!('Notification' in window) || Notification.permission !== 'default') return;
   Notification.requestPermission().then((p) => toast(p === 'granted' ? 'You will get one notification per new decision while the board is open.' : 'No notifications: the tab badge still shows the count.'));
 }
+// The pilot report's "minutes in the inbox": a beat a minute while the inbox is on screen (the server counts at most one a minute).
+// The board as an installable app (manifest + a service worker that never caches cards).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('/sw.js').catch(() => {});
+setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visible') fetch('/presence', { method: 'POST', headers: { 'X-Editor': 'board' } }).catch(() => {}); }, 60000);
 function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
    Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
@@ -885,6 +895,7 @@ function inboxSide() {
       ${S.prs.filter(inProject).length ? `<ul>${S.prs.filter(inProject).slice(0, 8).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo.split('/')[1])}</b></a> ${prChip(p)}<br><button type="button" class="t" data-open="${esc(p.card)}">${esc(p.card_title || p.title || '')}</button><span class="r">needs ${esc(p.needs || '')}</span></li>`).join('')}</ul>`
         : '<p>No open pull request is linked to a card. <code>tr link</code> links one; <code>tools/pr_sync.py</code> finds those on <code>tr/&lt;card&gt;</code> branches.</p>'}</section>
     ${insightsPanel()}
+    ${pilotPanel()}
     ${ladderPanel()}
     <section class="panel"><h3>Later shelf <span>${ib.shelved}</span></h3>
       <p>Cards nobody touched for 30 days rest here, out of the way. Nothing is deleted.</p>
@@ -915,6 +926,22 @@ function ladderPanel() {
   const rows = L.rows.filter(inProject).filter((r) => r.level >= 2 || r.level === 0 || /1 more/.test(r.next)).slice(0, 6);
   if (!rows.length) return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><p>Every kind of work is at level 1: a branch and a pull request, which a person reviews and merges. Docs, tests and generated work rise after three first-try passes in a row. <code>tr ladder</code> shows the record.</p></section>`;
   return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><ul>${rows.map((r) => `<li><b>L${r.level}</b> ${esc(r.project)} · ${esc(r.work_kind)} · ${esc(r.tier)}<span class="r">${esc(r.passes)} first-try, ${esc(r.escapes)} escapes · ${esc(r.next)}</span></li>`).join('')}</ul><p style="margin-top:.6rem">A person merges at every level. <code>tr ladder</code> has the evidence.</p></section>`;
+}
+/* The pilot report: six numbers against their targets (docs/ARCHITECTURE.md, "How we know it works"). */
+function pilotPanel() {
+  const p = S.pilot; if (!p || !p.decisions) return '';
+  const mark = (ok) => ok == null ? '' : ok ? ' <span class="ok">on target</span>' : ' <span class="bad">off target</span>';
+  const n = (x, unit) => (x == null ? '–' : `${x}${unit || ''}`);
+  const rows = [
+    ['Decisions waited', n(p.decisions.median_wait_hours, ' h'), `median of ${p.decisions.answered} · target under ${p.decisions.target_hours} h`, p.decisions.median_wait_hours == null ? null : p.decisions.median_wait_hours <= p.decisions.target_hours],
+    ['Cards closed', n(p.throughput.per_day, ' a day'), `${p.throughput.closed} in ${p.days} days`, null],
+    ['First-try passes', p.first_try.rate == null ? '–' : `${Math.round(p.first_try.rate * 100)}%`, `${p.first_try.passed} of ${p.first_try.of} · target ${Math.round(p.first_try.target * 100)}%`, p.first_try.rate == null ? null : p.first_try.rate >= p.first_try.target],
+    ['Given back or reopened', n(p.struggled.given_back_or_reopened), `${p.struggled.reopened} reopened`, null],
+    ['Minutes in the inbox', n(p.inbox_minutes.median_per_person_day, ' a day'), `median per person · target under ${p.inbox_minutes.target}`, p.inbox_minutes.median_per_person_day == null ? null : p.inbox_minutes.median_per_person_day <= p.inbox_minutes.target],
+    ['Invitation to first claim', n(p.join_minutes.median, ' min'), `${p.join_minutes.people} people · target under ${p.join_minutes.target} min`, p.join_minutes.median == null ? null : p.join_minutes.median <= p.join_minutes.target],
+  ];
+  return `<section class="panel"><h3>Pilot report <span>${S.project !== 'all' ? esc(S.project) : 'all projects'}</span></h3>
+    <ul>${rows.map(([k, v, r, ok]) => `<li>${esc(k)}: <b>${esc(v)}</b>${mark(ok)} <span class="r">${esc(r)}</span></li>`).join('')}</ul></section>`;
 }
 function insightsPanel() {
   const n = S.ins; if (!n || !n.work) return '';
@@ -1415,6 +1442,7 @@ async function load() {
     S.night = await api('GET', '/nightshift').catch(() => null);
     S.ladder = await api('GET', '/ladder').catch(() => null);
     S.ins = await api('GET', '/insights' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
+    S.pilot = await api('GET', '/pilot' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
     S.inbox = ib && Array.isArray(ib.items) ? ib : null; S.groom = gr && Array.isArray(gr.queue) ? gr.queue : []; S.lenses = (gr && gr.lenses) || {};
   } catch (e) {
     // Reading failed. If a board is already on screen it stays (it is at most 15 seconds old) and a line says so; otherwise the message is the page.
@@ -1552,7 +1580,25 @@ async function youHtml() {
       <div class="set__row"><span>Text size</span><div class="seg" id="set-size" role="group" aria-label="Text size"></div></div>
       <div class="set__row"><span>Theme</span><div class="seg" id="set-theme" role="group" aria-label="Theme"></div></div></section>
     <section class="set__sec"><h3>Notifications</h3><p class="muted">A notice on this device when a new decision waits on you, while the board is open.</p>
-      <button type="button" class="btn" data-snotify>${'Notification' in window && Notification.permission === 'granted' ? 'On for this browser' : 'Tell me about new decisions'}</button></section>`;
+      <button type="button" class="btn" data-snotify>${'Notification' in window && Notification.permission === 'granted' ? 'On for this browser' : 'Tell me about new decisions'}</button></section>
+    ${await agentHtml()}`;
+}
+
+/* Connect your agent: your own Claude Code (or tr) works this board as you, on your boards only. */
+async function agentHtml() {
+  let a;
+  try { a = await api('GET', '/whoami/agent'); } catch { return ''; }
+  const copy = (v, label) => `<div class="agentcmd"><input readonly value="${esc(v)}" aria-label="${esc(label)}"><button type="button" class="btn" data-copy>Copy</button></div>`;
+  let body;
+  if (a.join) body = `<p>Run this once on the computer where you code. It installs Total Recall, finds or clones the repositories your
+      boards work on, connects Claude Code for you, and checks everything. Then your agent claims cards from your boards, works in a
+      branch of your own clone (<code>tr-board start &lt;card&gt;</code>), and everything it does is signed with your name.${a.can_claim ? '' : ' Your role reads the board; ask the host for maintainer to let your agent claim cards.'}</p>
+    ${copy(a.join, 'Install and join')}
+    ${a.mcp ? `<details><summary class="muted">Or connect by hand</summary><p class="muted">Claude Code only:</p>${copy(a.mcp, 'Claude Code command')}<p class="muted">From a shell:</p>${copy(a.shell, 'Shell settings')}</details>` : ''}
+    <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask the host for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
+  else if (a.has_token) body = '<p class="muted">The host has not set the Hive\'s address yet (<code>TR_HIVE_PUBLIC_URL</code>).</p>';
+  else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Team &amp; access to get a token of your own.</p>';
+  return `<section class="set__sec"><h3>Connect your agent</h3>${body}</section>`;
 }
 
 /* Team & access: a grid of people and boards. Every change is saved at once. */
@@ -1562,13 +1608,16 @@ async function teamHtml(shown) {
   const roleSel = (cur, attr) => `<select ${attr}>${Object.keys(ROLE_NAME).map((r) => `<option value="${r}"${r === cur ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select>`;
   const row = (p) => {
     const all = p.projects === null;
-    return `<tr data-login="${esc(p.login)}"><th scope="row"><b>${esc(p.name)}</b><small>${p.login.startsWith('link:') ? 'personal link' : esc(p.login)}</small></th>
+    const days = p.link_expires ? Math.round((p.link_expires - Date.now() / 1000) / 86400) : null;
+    const life = p.has_link ? [p.link_used_at ? `used ${ago(p.link_used_at)}` : 'not used yet',
+      days === null ? '' : days < 0 ? '<span class="bad">expired: make a new link</span>' : days <= 7 ? `<span class="bad">expires in ${days} d</span>` : `expires in ${days} d`].filter(Boolean).join(' · ') : '';
+    return `<tr data-login="${esc(p.login)}"><th scope="row"><b>${esc(p.name)}</b><small>${p.login.startsWith('link:') ? 'personal link' : esc(p.login)}${life ? ' · ' + life : ''}</small></th>
       <td>${roleSel(p.role, `data-prole aria-label="Role of ${esc(p.name)}"`)}</td>
       <td class="c" data-label="All boards"><input type="checkbox" data-all${all ? ' checked' : ''} aria-label="${esc(p.name)} sees every board"></td>
       ${boards.map((b) => `<td class="c" data-label="${esc(b)}"><input type="checkbox" data-board="${esc(b)}"${all || (p.projects || []).includes(b) ? ' checked' : ''}${all ? ' disabled' : ''} aria-label="${esc(p.name)} sees ${esc(b)}"></td>`).join('')}
       <td class="acts"><div class="acts__in"><button type="button" class="btn" data-plink title="A new link; the old one stops working">New link</button><button type="button" class="linkish" data-pdel>Remove</button></div></td></tr>`;
   };
-  return `${shown ? `<div class="newlink" role="status"><strong>Send this link to ${esc(shown.name)}</strong><span class="muted">It is shown once. Opening it signs them in on that browser.</span>${/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(shown.link) ? '<span class="bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</span>' : ''}<input readonly value="${esc(shown.link)}" aria-label="Personal link"><button type="button" class="btn btn--primary" data-copy>Copy link</button></div>` : ''}
+  return `${shown ? `<div class="newlink" role="status"><strong>Send this link to ${esc(shown.name)}</strong><span class="muted">It is shown once. Opening it signs them in on that browser.</span>${/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(shown.link) ? '<span class="bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</span>' : ''}<input readonly value="${esc(shown.link)}" aria-label="Personal link"><button type="button" class="btn btn--primary" data-copy>Copy link</button>${shown.invite ? `<textarea readonly hidden aria-label="Invite message">${esc(shown.invite)}</textarea><button type="button" class="btn" data-copyinvite>Copy invite message</button>` : ''}</div>` : ''}
     <section class="set__sec"><h3>Who can open which board</h3>
       <p class="muted">Tick the boards each person can open. Changes are saved as you make them. ${Object.entries(ROLE_TEXT).map(([r, t]) => `<b>${ROLE_NAME[r]}</b> ${t}`).join(' · ')}.</p>
       <div class="acc-wrap"><table class="acc"><thead><tr><th>Person</th><th>Role</th><th class="c">All boards</th>${boards.map((b) => `<th class="c"><span>${esc(b).replace(/[-_]/g, '$&<wbr>')}</span></th>`).join('')}<th></th></tr></thead>
@@ -1722,7 +1771,8 @@ $('settings').addEventListener('click', async (ev) => {
   if (t.closest('[data-sx]')) return closeSettings();
   const tab = t.closest('[data-tab]'); if (tab) { S.setTab = tab.dataset.tab; return openSettings(S.setTab); }
   if (t.closest('[data-snotify]')) return askNotify();
-  if (t.closest('[data-copy]')) { const i = $('set-body').querySelector('.newlink input'); i.select(); try { await navigator.clipboard.writeText(i.value); toast('Copied'); } catch { document.execCommand('copy'); toast('Copied'); } return; }
+  if (t.closest('[data-copyinvite]')) { const m = t.closest('.newlink').querySelector('textarea').value; try { await navigator.clipboard.writeText(m); } catch { const x = document.createElement('textarea'); x.value = m; document.body.append(x); x.select(); document.execCommand('copy'); x.remove(); } toast('Invite message copied: send it to them'); return; }
+  if (t.closest('[data-copy]')) { const i = t.closest('[data-copy]').parentElement.querySelector('input'); i.select(); try { await navigator.clipboard.writeText(i.value); toast('Copied'); } catch { document.execCommand('copy'); toast('Copied'); } return; }
   const tr = t.closest('tr[data-login]'); const login = tr && encodeURIComponent(tr.dataset.login);
   try {
     if (t.closest('[data-invite]')) {
@@ -1730,9 +1780,9 @@ $('settings').addEventListener('click', async (ev) => {
       const projects = b.querySelector('#iv-all').checked ? ['*'] : [...b.querySelectorAll('[data-ivb]:checked')].map((c) => c.dataset.ivb);
       if (!projects.length) return toast('Tick at least one board', true);
       const r = await api('POST', '/people', { name, role: b.querySelector('#iv-role').value, projects, login: b.querySelector('#iv-login').value.trim() || null });
-      return teamAgain({ name, link: r.link });
+      return teamAgain({ name, link: r.link, invite: r.invite });
     }
-    if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${login}/link`); return teamAgain({ name: tr.querySelector('b').textContent, link: r.link }); }
+    if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${login}/link`); return teamAgain({ name: tr.querySelector('b').textContent, link: r.link, invite: r.invite }); }
     if (t.closest('[data-pdel]')) { if (!confirm(`Remove ${tr.querySelector('b').textContent}? Their link stops working.`)) return; await api('DELETE', `/people/${login}`); toast('Removed'); return teamAgain(); }
     const lb = t.closest('[data-loop]');
     if (lb) {

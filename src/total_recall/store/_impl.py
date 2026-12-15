@@ -2687,6 +2687,7 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         return (task.get("metadata") or {}).get("kind") == "decide" or str(task.get("title", "")).startswith("DECIDE")
 
     LEASE_SECONDS = 2 * 3600
+    CLAIM_PAGE = 50
 
     def expire_leases(self, now: float | None = None) -> list[str]:
         """Give back every claimed task whose lease ran out: it returns to ``todo`` and remembers who held it.
@@ -2724,7 +2725,11 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         """
         from .. import task_schema
         self.expire_leases()
-        for task in self.list_tasks("todo", 10_000, project):
+        # The first page in priority order is nearly always enough. Reading all 10,000 on every claim made each claim parse the whole
+        # backlog inside the single writer, and heartbeats queued behind it (tools/loadtest.py, 50 agents: heartbeat p95 514 ms).
+        first = self.list_tasks("todo", self.CLAIM_PAGE, project)
+        pages = [first] if len(first) < self.CLAIM_PAGE else [first, self.list_tasks("todo", 10_000, project)[self.CLAIM_PAGE:]]
+        for task in (t for page in pages for t in page):
             meta = task.get("metadata") or {}
             if self.is_decision(task) or meta.get("kind") in ("map", "prompt", "you", "person") or meta.get("shelf") == "later" or self.open_blockers(task):
                 continue
