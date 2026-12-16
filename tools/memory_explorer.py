@@ -1088,6 +1088,18 @@ async def route_task_comments(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=422)
 
 
+async def route_task_act(request: Request) -> JSONResponse:
+    """POST /tasks/{id}/act {action, text}: a person's choice on a card that waits on them (total_recall.task_actions): back to the
+    agents, the later shelf, done, trash, restore, or something else in words."""
+    from total_recall import task_actions as _ta
+    try:
+        data = await request.json()
+        return JSONResponse(_ta.act(_db_path_global, request.path_params["task_id"], data.get("action", ""), data.get("text", ""),
+                                    _actor(request, None)))
+    except _ta.ActionError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=404 if str(exc) == "no such task" else 422)
+
+
 async def route_task_decide(request: Request) -> JSONResponse:
     """POST /tasks/{id}/decide {choice, text} — answer a decision card: one of its options, or 'other' with what instead."""
     from total_recall import task_decisions as _td
@@ -2007,6 +2019,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/attachments/{att_id}", route_attachment, methods=["GET", "DELETE"]),
             Route("/tasks/{task_id}/comments", route_task_comments, methods=["GET", "POST"]),
             Route("/tasks/{task_id}/decide", route_task_decide, methods=["POST"]),
+            Route("/tasks/{task_id}/act", route_task_act, methods=["POST"]),
             Route("/whoami",          route_whoami),
             Route("/whoami/agent",    route_whoami_agent),
             Route("/clock",           route_clock),

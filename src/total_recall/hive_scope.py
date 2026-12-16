@@ -178,6 +178,8 @@ class PersonScope:
             return 403, "A personal token reaches the backlog only (cards, the inbox, links). The rest is the operator's."
         if not people.can(person, capability(method, path)):
             return 403, people.REFUSAL
+        if path.endswith("/act"):
+            return 403, "A person's choices on a card (back, later, trash) are made on the board, not through an agent's token."
         if path.endswith("/decide"):
             # A personal token on the API is how a person's agent works, and agents never answer a decision. People decide on the
             # board (their own session), or through a bridge (Trello, Slack) that calls with the operator's token on their behalf.

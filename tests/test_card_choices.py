@@ -1,0 +1,109 @@
+"""Every card that waits on a person is a choice (task_actions.py): options, a recommendation, something else, and Trash."""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from total_recall import people, task_actions, task_inbox  # noqa: E402
+from total_recall.hive_server import make_hive_app  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("memory_explorer_choices", Path(__file__).resolve().parent.parent / "tools" / "memory_explorer.py")
+me = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(me)  # type: ignore[union-attr]
+ACCEPT = "**Do.** x\n\n**Accept.** y"
+
+
+@pytest.fixture()
+def hive(tmp_path, monkeypatch):
+    for k in ("HIVE_SECRET", "HIVE_READ_TOKEN", "HIVE_ADMIN_TOKEN", "TR_SERVER_MODE"):
+        monkeypatch.delenv(k, raising=False)
+    db = str(tmp_path / "c.db")
+    with TestClient(make_hive_app(db)) as h:
+        h.db = db
+        yield h
+
+
+def _card(h, title, **meta):
+    return h.post("/api/tasks", json={"title": title, "project": "web", "description": ACCEPT, "metadata": meta}).json()["id"]
+
+
+def _item(h, tid):
+    return next(i for i in task_inbox.inbox(h.db, "web")["items"] if i["id"] == tid)
+
+
+def test_every_kind_in_the_inbox_comes_with_choices_and_one_recommended(hive):
+    you = _card(hive, "YOU: renew the domain", kind="you")
+    work = _card(hive, "Export as CSV")
+    hive.post("/api/tasks/next?project=web&agent=bot")
+    hive.post(f"/api/tasks/{work}/release?agent=bot&reason=the%20tests%20could%20not%20run")
+    for tid, kind, rec in ((you, "you", "done"), (work, "returned", "back")):
+        i = _item(hive, tid)
+        assert i["kind"] == kind and i["choice_rec"] == rec and {c["key"] for c in i["choices"]} >= {rec, "later"}
+
+
+def test_a_give_back_that_needs_a_person_is_recommended_for_the_shelf_not_a_retry(hive):
+    t = _card(hive, "Phone check")
+    hive.post("/api/tasks/next?project=web&agent=bot")
+    hive.post(f"/api/tasks/{t}/release?agent=bot&reason=Accept%20needs%20Chris's%20phone%20check%2C%20only%20a%20person%20can")
+    assert _item(hive, t)["choice_rec"] == "later"
+
+
+def test_a_card_that_brings_its_own_options_offers_them_and_its_recommendation(hive):
+    t = _card(hive, "YOU: pick a hosting region", kind="you",
+              options=[{"key": "eu", "label": "Frankfurt"}, {"key": "us", "label": "Iowa"}], recommended="eu")
+    i = _item(hive, t)                       # a person's step with options is a decision: its own options, its recommendation
+    assert i["kind"] == "decide" and [o["key"] for o in i["options"]] == ["eu", "us"] and i["recommended"] == "eu"
+    q = _card(hive, "Which CSV separator?")
+    hive.post("/api/tasks/next?project=web&agent=bot")
+    hive.post(f"/api/tasks/{q}/comments", json={"body": "Comma or semicolon?", "kind": "question", "author": "bot"})
+    hive.post(f"/api/tasks/{q}/release?agent=bot&reason=a%20question")
+    from total_recall import task_actions as ta
+    ch, rec = ta.choices_for("question", {"options": [{"key": "c", "label": "Comma"}, {"key": "s", "label": "Semicolon"}], "recommended": "s"})
+    assert [c["key"] for c in ch] == ["c", "s", "later"] and rec == "s"      # an agent's question with options keeps them
+
+
+def test_back_later_done_other_trash_and_restore(hive):
+    t = _card(hive, "Export as CSV")
+    hive.post("/api/tasks/next?project=web&agent=bot")
+    hive.post(f"/api/tasks/{t}/release?agent=bot&reason=stuck")
+    r = task_actions.act(hive.db, t, "other", "Use the semicolon as the separator", "Chris")
+    got = hive.get(f"/api/tasks/{t}").json()
+    assert r["status"] == "todo" and not got["metadata"].get("released") and not got["metadata"].get("claimed_by")
+    assert any("semicolon" in c["body"] for c in hive.get(f"/api/tasks/{t}/comments").json()["results"])
+    task_actions.act(hive.db, t, "later", "", "Chris")
+    assert hive.get(f"/api/tasks/{t}").json()["metadata"]["shelf"] == "later"
+    task_actions.act(hive.db, t, "back", "", "Chris")
+    assert "shelf" not in hive.get(f"/api/tasks/{t}").json()["metadata"]
+    task_actions.act(hive.db, t, "trash", "superseded by the export page", "Chris")
+    got = hive.get(f"/api/tasks/{t}").json()
+    assert got["status"] == "rejected" and got["metadata"]["trashed"]["reason"] == "superseded by the export page"
+    assert task_actions.act(hive.db, t, "restore", "", "Chris")["status"] == "todo"
+    assert "trashed" not in hive.get(f"/api/tasks/{t}").json()["metadata"]
+    with pytest.raises(task_actions.ActionError):
+        task_actions.act(hive.db, t, "other", "", "Chris")                      # something else needs words
+    with pytest.raises(task_actions.ActionError):
+        task_actions.act(hive.db, t, "delete", "", "Chris")
+    assert task_actions.act(hive.db, _card(hive, "YOU: sign", kind="you"), "done", "", "Chris")["status"] == "done"
+
+
+def test_through_the_hive_the_board_and_never_an_agents_token(hive):
+    t = _card(hive, "Old idea")
+    assert hive.post(f"/api/tasks/{t}/act", json={"action": "trash", "text": "no longer relevant", "by": "Chris"}).json()["status"] == "rejected"
+    assert hive.post(f"/api/tasks/{t}/act", json={"action": "restore"}).json()["status"] == "todo"
+    assert hive.post(f"/api/tasks/{t}/act", json={"action": "bogus"}).status_code == 422
+    _, tok = people.add_person(hive.db, name="Maya", role=people.MAINTAINER, projects=["web"])
+    assert hive.post(f"/api/tasks/{t}/act", json={"action": "trash"}, headers={"Authorization": f"Bearer {tok}"}).status_code == 403
+    board = TestClient(me.make_app(hive.db, None))
+    assert board.post(f"/tasks/{t}/act", json={"action": "later"}).json()["status"] == "todo"
+    assert hive.get(f"/api/tasks/{t}").json()["metadata"]["shelf"] == "later"
+
+
+def test_the_board_renders_choices_trash_and_restore():
+    html = (Path(__file__).resolve().parent.parent / "tools" / "board.html").read_text()
+    for needle in ("data-act=", "data-trash=", "data-trashgo=", "data-restore=", "function undoToast", "i.choice_rec"):
+        assert needle in html, needle

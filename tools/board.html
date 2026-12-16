@@ -50,6 +50,9 @@
   .btn--primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .btn--quiet { border-color: transparent; background: none; color: var(--ink-2); }
   .btn--danger { color: var(--bad); }
+  .btn--trash { color: var(--ink-3, var(--ink-2)); } .btn--trash:hover, .btn--trash:focus-visible { color: var(--bad); }
+  .trash { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; flex-wrap: wrap; } .trash input { flex: 1; min-width: 12rem; }
+  .ix--choice .opts { margin-top: 6px; }
   .spacer { flex: 1; }
   /* a button that opens a short list: the board switcher and the epic filter */
   .pick { position: relative; }
@@ -608,6 +611,12 @@ const isDecide = (t) => meta(t).kind === 'decide' || /^DECIDE/.test(t.title);  /
 const byId = () => new Map(S.tasks.map((t) => [t.id, t]));
 const openBlockers = (t, m = byId()) => (meta(t).blocked_by || []).map((id) => m.get(id)).filter((b) => b && b.status !== 'done' && b.status !== 'rejected');
 
+function undoToast(msg, undo) {
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status');
+  d.innerHTML = `<span>${esc(msg)}</span> <button type="button" class="linkish">Undo</button>`;
+  d.querySelector('button').addEventListener('click', async () => { d.remove(); try { await undo(); } catch (err) { toast(err.message, true); } });
+  document.body.appendChild(d); setTimeout(() => d.remove(), 7000);
+}
 function toast(msg, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg; d.setAttribute('role', 'status'); document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 /* A person's own model (Settings › AI model): {provider, model, key}. Kept in this browser only, and sent only with the requests
    that ask a model (drafting, grooming, the test). "host" or nothing means the board's own model. */
@@ -854,6 +863,9 @@ setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visi
 function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
    Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
+/* Trash, on every card: an optional reason, then one press; an Undo follows for a few seconds. */
+const trashStrip = (id) => `<div class="trash" hidden><input type="text" placeholder="Why is it no longer relevant? (optional)" aria-label="Why it is trashed">
+  <button type="button" class="btn btn--danger" data-trashgo="${esc(id)}">Trash it</button></div>`;
 function ixRow(i, n) {
   const opts = (i.options || []).filter((o) => o && o.key);
   const meta1 = `<div class="m">${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
@@ -865,8 +877,25 @@ function ixRow(i, n) {
         <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}
         ${opts.length > 5 ? `<p class="more-opts">${opts.length - 5} more option(s) in the card.</p>` : ''}</fieldset>
       <div class="else" hidden><textarea rows="2" placeholder="What do you want instead?" aria-label="What you want instead"></textarea></div>
+      ${trashStrip(i.id)}
       <div class="acts"><button type="button" class="btn btn--primary" data-decide="${esc(i.id)}">Decide</button>
-        <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button></div></article>`;
+        <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button>
+        <button type="button" class="btn btn--quiet btn--trash" data-trash="${esc(i.id)}">Trash</button></div></article>`;
+  }
+  const ch = (i.choices || []).filter((o) => o && o.key);
+  if (ch.length) {
+    // Every other item is a choice too (task_actions.py on the server): the recommended option is picked, one button does it.
+    const picked = i.choice_rec && ch.some((o) => o.key === i.choice_rec) ? i.choice_rec : ch[0].key;
+    return `<article class="ix ix--decide ix--choice" data-ix="${n}" data-id="${esc(i.id)}" aria-selected="${S.sel === n}"><span class="k k--${esc(i.kind)}">${KLAB[i.kind] || esc(i.label)}</span>${head}
+      ${i.why ? `<p class="w">${esc(i.why)}</p>` : ''}
+      <fieldset class="opts"><legend class="sr">What to do</legend>${ch.map((o) => `<label class="opt${o.key === i.choice_rec ? ' opt--rec' : ''}"><input type="radio" name="c-${esc(i.id)}" value="${esc(o.key)}"${o.key === picked ? ' checked' : ''}>
+        <span><b>${esc(o.label)}</b>${o.key === i.choice_rec ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}</fieldset>
+      <div class="else" hidden><textarea rows="2" placeholder="Something else: what should happen? (the agents read it)" aria-label="Something else"></textarea></div>
+      ${trashStrip(i.id)}
+      <div class="acts"><button type="button" class="btn btn--primary" data-act="${esc(i.id)}">Do it</button>
+        <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button>
+        <button type="button" class="btn btn--quiet" data-open="${esc(i.id)}">Open</button>
+        <button type="button" class="btn btn--quiet btn--trash" data-trash="${esc(i.id)}">Trash</button></div></article>`;
   }
   const act = { merge: ['Open the pull request', 'pr'], red: ['Open the pull request', 'pr'], question: ['Reply', 'reply'], returned: ['Reply', 'reply'],
     stalled: ['Put it back in the queue', 'requeue'], you: ['Done', 'done'] }[i.kind] || ['Open', 'open'];
@@ -1096,7 +1125,7 @@ async function openDrawer(id) {
         ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}</div>` : ''}
       <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
     </div>
-    <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button><span class="spacer"></span><span class="muted" id="d-state"></span></div>
+    <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button>${mt.trashed ? `<button class="btn btn--quiet" data-restore="${esc(t.id)}">Restore from the trash</button>` : `<button class="btn btn--quiet btn--trash" data-trash="${esc(t.id)}">Trash</button>`}<span class="spacer"></span><span class="muted" id="d-state"></span>${mt.trashed ? '' : trashStrip(t.id)}</div>
   </aside>`;
   // A phone: no keyboard until you ask for one, and the title shown whole. A card open is an address you can send: /board#card=<id>.
   const ti = $('d-title');
@@ -1280,6 +1309,39 @@ document.addEventListener('click', async (e) => {
     catch (err) { dc.disabled = false; toast(err.message, true); }
     return;
   }
+  const ac = el.closest('[data-act]');
+  if (ac) {
+    const art = ac.closest('.ix'); const id = ac.dataset.act;
+    const words = art.querySelector('.else:not([hidden]) textarea')?.value.trim() || '';
+    const key = words ? 'other' : art.querySelector('input[type=radio]:checked')?.value;
+    if (!key) return toast('Pick an option first', true);
+    if (key === 'pr') {
+      const url = (S.tasks.find((t) => t.id === id)?.metadata?.prs || []).find((p) => p && p.url)?.url;
+      return url ? window.open(url, '_blank', 'noopener') : openDrawer(id);
+    }
+    if (key === 'other' && !words) { const box = art.querySelector('.else'); box.hidden = false; box.querySelector('textarea').focus(); return toast('Write what should happen', true); }
+    // An option the card brought itself (an agent's question with choices) is an answer: written down, and back to the agents.
+    const own = !['back', 'later', 'done', 'other'].includes(key);
+    const label = own ? art.querySelector('input[type=radio]:checked').closest('.opt').querySelector('b').textContent : '';
+    ac.disabled = true;
+    try { await api('POST', `/tasks/${id}/act`, own ? { action: 'other', text: `Chose: ${label}` } : { action: key, text: words });
+      toast({ back: 'Back to the agents', later: 'On the later shelf', done: 'Done', other: 'Noted' }[key] || 'Done'); await load(); }
+    catch (err) { ac.disabled = false; toast(err.message, true); }
+    return;
+  }
+  const tr_ = el.closest('[data-trash]');
+  if (tr_) { const box = (tr_.closest('.ix') || tr_.closest('.drawer')).querySelector('.trash'); box.hidden = !box.hidden; if (!box.hidden) box.querySelector('input').focus(); return; }
+  const tg = el.closest('[data-trashgo]');
+  if (tg) {
+    const id = tg.dataset.trashgo; const why = tg.closest('.trash').querySelector('input').value.trim();
+    tg.disabled = true;
+    try { await api('POST', `/tasks/${id}/act`, { action: 'trash', text: why }); if (tg.closest('.drawer')) closeDrawer();
+      undoToast('Trashed', async () => { await api('POST', `/tasks/${id}/act`, { action: 'restore' }); toast('Restored'); await load(); }); await load(); }
+    catch (err) { tg.disabled = false; toast(err.message, true); }
+    return;
+  }
+  const rs = el.closest('[data-restore]');
+  if (rs) { try { await api('POST', `/tasks/${rs.dataset.restore}/act`, { action: 'restore' }); toast('Restored'); closeDrawer(); await load(); } catch (err) { toast(err.message, true); } return; }
   const ec = el.closest('[data-else]');
   if (ec) { const box = ec.closest('.ix').querySelector('.else'); box.hidden = !box.hidden; ec.textContent = box.hidden ? 'Something else' : 'Use the options'; if (!box.hidden) box.querySelector('textarea').focus(); return; }
   const ro = el.closest('[data-replyopen]');

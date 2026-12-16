@@ -224,6 +224,8 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             "waited": _days(waited), "options": _as_list(m.get("options")) if kind == "decide" else [], "recommended": m.get("recommended"),
             "badge": m.get("badge"), "epic": m.get("epic"), "lenses": [x for x in _as_list(m.get("lenses")) if isinstance(x, str)],
             "trust_level": levels.get(c["id"], 1),
+            # Every item is a choice (task_actions.py): options, one recommended, something else, and Trash on the board.
+            **dict(zip(("choices", "choice_rec"), _choices(kind, m, why))),
         })
     # One pull request that delivers several cards is one thing to review or fix, not one per card.
     by_pr: dict[tuple, dict[str, Any]] = {}
@@ -263,6 +265,11 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
                         {"decide": 2, "merge": 5, "question": 3, "returned": 4, "stalled": 2, "you": 10, "red": 3}[i["kind"]]) for i in items),
         "at": now,
     }
+
+
+def _choices(kind: str, meta: dict[str, Any], why: str) -> tuple[list[dict[str, str]], str | None]:
+    from . import task_actions
+    return task_actions.choices_for(kind, meta, why)
 
 
 def _first_line(body: str) -> str:
