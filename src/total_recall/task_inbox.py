@@ -224,6 +224,9 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             "waited": _days(waited), "options": _as_list(m.get("options")) if kind == "decide" else [], "recommended": m.get("recommended"),
             "badge": m.get("badge"), "epic": m.get("epic"), "lenses": [x for x in _as_list(m.get("lenses")) if isinstance(x, str)],
             "trust_level": levels.get(c["id"], 1),
+            # Who is asking: the author of the question or the give-back, so a person knows whose it is.
+            "asked_by": (last.get("author") if kind in ("question", "returned") and last.get("kind") == "question"
+                         else (m.get("released") or {}).get("by") if kind == "returned" and isinstance(m.get("released"), dict) else None),
             # Every item is a choice (task_actions.py): options, one recommended, something else, and Trash on the board.
             **dict(zip(("choices", "choice_rec"), _choices(kind, m, why))),
         })

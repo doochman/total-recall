@@ -51,7 +51,6 @@
   .btn--quiet { border-color: transparent; background: none; color: var(--ink-2); }
   .btn--danger { color: var(--bad); }
   .btn--trash { color: var(--ink-3, var(--ink-2)); } .btn--trash:hover, .btn--trash:focus-visible { color: var(--bad); }
-  .trash { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; flex-wrap: wrap; } .trash input { flex: 1; min-width: 12rem; }
   .ix--choice .opts { margin-top: 6px; }
   .spacer { flex: 1; }
   /* a button that opens a short list: the board switcher and the epic filter */
@@ -584,7 +583,7 @@ const vurl = (u) => away(String(u));
 document.documentElement.classList.toggle('is-remote', REMOTE);
 const STAGE_VISION = jsonSetting('tr-stage-vision', {});   // {stage: [label, path under VISION_BASE]}: a card with no link of its own gets its stage's
 const COLS = [
-  { key: 'decide', title: 'Waiting on you', hint: 'Decisions only a person takes. Agents never pick these up.' },
+  { key: 'decide', title: 'Waiting on you', hint: 'Decisions, work to review and steps only a person does. Agents never pick these up.' },
   { key: 'todo', title: 'To do', hint: '' },
   { key: 'in-progress', title: 'In progress', hint: '' },
   { key: 'done', title: 'Done', hint: '' },
@@ -734,7 +733,10 @@ function visible() {
     return true;
   });
 }
-const colOf = (t) => (t.status === 'done' ? 'done' : t.status === 'in-progress' ? 'in-progress' : isDecide(t) ? 'decide' : 'todo');
+const isPersonStep = (t) => ['you', 'person'].includes(meta(t).kind) || /^YOU /.test(t.title);
+// Waiting on you: decisions, finished work to review and steps only a person does (the inbox's own items), never in To do.
+const colOf = (t) => (t.status === 'done' ? 'done' : t.status === 'needs-review' || isDecide(t) || (isPersonStep(t) && t.status !== 'in-progress') ? 'decide'
+  : t.status === 'in-progress' ? 'in-progress' : 'todo');
 
 // On a phone a waiting decision says what is recommended before you open it.
 function recLine(t) { const mt = meta(t); const o = isDecide(t) && t.status !== 'done' && !mt.decision ? (mt.options || []).find((x) => x.key === mt.recommended) : null; return o ? `<span class="card__rec"><b>Recommended:</b> ${esc(o.label)}</span>` : ''; }
@@ -758,9 +760,7 @@ function cardHtml(t, m) {
     (mt.vision || []).length ? '<span class="chip chip--vision">Vision</span>' : '',
     asList(mt.lenses).length ? `<span class="chip chip--lens" title="Second opinions asked for">Lens: ${esc(asList(mt.lenses).map((k) => LENS_NAME[k] || k).join(', '))}</span>` : '',
     ...asList(mt.prs).filter((p) => p && p.number).slice(0, 2).map(prChip),
-    S.ladder && S.ladder.levels && S.ladder.levels[t.id] != null && t.status !== 'done' ? `<span class="chip chip--minor" title="${esc((S.ladder.rules || {})[S.ladder.levels[t.id]] || '')}">Trust L${S.ladder.levels[t.id]}</span>` : '',
     mt.shelf === 'later' ? '<span class="chip chip--shelf" title="Untouched for a month: out of the board and the inbox until it is brought back">On the shelf</span>' : '',
-    `<span class="chip chip--prio" title="Priority: lower is sooner">#${esc(t.priority)}</span>`,
   ].join('');
   return `<button type="button" class="card${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}">
     <p class="card__title">${esc(t.title)}</p>${recLine(t)}<div class="card__meta">${chips}</div></button>`;
@@ -863,12 +863,10 @@ setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visi
 function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
    Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
-/* Trash, on every card: an optional reason, then one press; an Undo follows for a few seconds. */
-const trashStrip = (id) => `<div class="trash" hidden><input type="text" placeholder="Why is it no longer relevant? (optional)" aria-label="Why it is trashed">
-  <button type="button" class="btn btn--danger" data-trashgo="${esc(id)}">Trash it</button></div>`;
+/* Trash, on every card: one press, then Undo for a few seconds; a trashed card is restored from its drawer. */
 function ixRow(i, n) {
   const opts = (i.options || []).filter((o) => o && o.key);
-  const meta1 = `<div class="m">${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
+  const meta1 = `<div class="m">${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}${i.asked_by ? `<span>asked by ${esc(i.asked_by)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
   const head = `<button type="button" class="t" data-open="${esc(i.id)}">${esc(i.title.replace(/^\s*decide\s*:\s*/i, '').replace(/^./, (c) => c.toUpperCase()))}</button>${meta1}`;
   if (i.kind === 'decide' && opts.length) {
     const shown = opts.slice(0, 5); const picked = i.recommended && shown.some((o) => o.key === i.recommended) ? i.recommended : shown[0].key;
@@ -877,7 +875,6 @@ function ixRow(i, n) {
         <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}
         ${opts.length > 5 ? `<p class="more-opts">${opts.length - 5} more option(s) in the card.</p>` : ''}</fieldset>
       <div class="else" hidden><textarea rows="2" placeholder="What do you want instead?" aria-label="What you want instead"></textarea></div>
-      ${trashStrip(i.id)}
       <div class="acts"><button type="button" class="btn btn--primary" data-decide="${esc(i.id)}">Decide</button>
         <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button>
         <button type="button" class="btn btn--quiet btn--trash" data-trash="${esc(i.id)}">Trash</button></div></article>`;
@@ -888,10 +885,9 @@ function ixRow(i, n) {
     const picked = i.choice_rec && ch.some((o) => o.key === i.choice_rec) ? i.choice_rec : ch[0].key;
     return `<article class="ix ix--decide ix--choice" data-ix="${n}" data-id="${esc(i.id)}" aria-selected="${S.sel === n}"><span class="k k--${esc(i.kind)}">${KLAB[i.kind] || esc(i.label)}</span>${head}
       ${i.why ? `<p class="w">${esc(i.why)}</p>` : ''}
-      <fieldset class="opts"><legend class="sr">What to do</legend>${ch.map((o) => `<label class="opt${o.key === i.choice_rec ? ' opt--rec' : ''}"><input type="radio" name="c-${esc(i.id)}" value="${esc(o.key)}"${o.key === picked ? ' checked' : ''}>
+      <fieldset class="opts"><legend class="sr">What to do</legend>${ch.map((o) => `<label class="opt${o.key === i.choice_rec ? ' opt--rec' : ''}"><input type="radio" name="c-${esc(i.id)}" value="${esc(o.key)}"${o.needs_text ? ' data-needstext="1"' : ''}${o.key === picked ? ' checked' : ''}>
         <span><b>${esc(o.label)}</b>${o.key === i.choice_rec ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}</fieldset>
-      <div class="else" hidden><textarea rows="2" placeholder="Something else: what should happen? (the agents read it)" aria-label="Something else"></textarea></div>
-      ${trashStrip(i.id)}
+      <div class="else"${ch.find((o) => o.key === picked)?.needs_text ? '' : ' hidden'}><textarea rows="2" placeholder="Write it here: the agents read it" aria-label="What to tell the agents"></textarea></div>
       <div class="acts"><button type="button" class="btn btn--primary" data-act="${esc(i.id)}">Do it</button>
         <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button>
         <button type="button" class="btn btn--quiet" data-open="${esc(i.id)}">Open</button>
@@ -914,30 +910,32 @@ function ixRow(i, n) {
 function inboxSide() {
   const ib = S.inbox; const work = ib.working.filter(inProject); const groom = S.groom.filter(inProject).slice(0, 5);
   const mins = (s) => (s == null ? '' : s <= 0 ? 'lease ran out' : `lease ${Math.ceil(s / 60)} min left`);
+  // A panel shows when it has something in it; the operator's panels (grooming, night shift, pilot, trust) only for an admin.
+  const admin = !S.me || S.me.role === 'admin'; const prs = S.prs.filter(inProject);
   return `<aside class="side" aria-label="Around the inbox">
     <section class="panel"><h3>Agents at work <span>${work.length}</span></h3>
       ${work.length ? `<ul>${work.map((w) => `<li><span class="pulse${w.lease_left_seconds != null && w.lease_left_seconds <= 0 ? ' is-off' : ''}" aria-hidden="true"></span><b>${esc(w.agent)}</b><br><button type="button" class="t" data-open="${esc(w.id)}">${esc(w.title)}</button><span class="r">${esc(mins(w.lease_left_seconds))}${w.since_seconds >= 60 ? ` · for ${Math.round(w.since_seconds / 60)} min` : ' · just started'}</span></li>`).join('')}</ul>`
-        : '<p>No agent holds a card right now. Start one in Settings › Loop, or claim with <code>tr next</code>.</p>'}</section>
-    <section class="panel"><h3>The agent on the loop <span>grooming</span></h3>
+        : `<p>No agent holds a card right now. ${admin ? 'Start one in Settings › Loop, or claim with <code>tr-board next</code>.' : 'When one starts a card, it shows here.'}</p>`}</section>
+    ${admin && groom.length ? `<section class="panel"><h3>The agent on the loop <span>grooming</span></h3>
       ${groom.length ? `<ul>${groom.map((g) => `<li><button type="button" class="t" data-open="${esc(g.id)}">${esc(g.title)}</button><span class="r">${esc(g.reasons[0])}${g.reasons.length > 1 ? ` · and ${g.reasons.length - 1} more` : ''}</span></li>`).join('')}</ul>
-        <p style="margin-top:.7rem">It refines, re-ranks and asks for second opinions on these. Run <code>tr groom</code>, or the <code>tr-groom</code> skill.</p>` : '<p>Nothing to groom: every open card has an Accept line and its opinions.</p>'}</section>
-    ${nightPanel()}
-    <section class="panel"><h3>Merge queue <span>${S.prs.filter(inProject).length}</span></h3>
-      ${S.prs.filter(inProject).length ? `<ul>${S.prs.filter(inProject).slice(0, 8).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo.split('/')[1])}</b></a> ${prChip(p)}<br><button type="button" class="t" data-open="${esc(p.card)}">${esc(p.card_title || p.title || '')}</button><span class="r">needs ${esc(p.needs || '')}</span></li>`).join('')}</ul>`
-        : '<p>No open pull request is linked to a card. <code>tr link</code> links one; <code>tools/pr_sync.py</code> finds those on <code>tr/&lt;card&gt;</code> branches.</p>'}</section>
+        <p style="margin-top:.7rem">It refines, re-ranks and asks for second opinions on these. Run <code>tr-board groom</code>, or the <code>tr-groom</code> skill.</p>` : ''}</section>` : ''}
+    ${admin ? nightPanel() : ''}
+    ${prs.length ? `<section class="panel"><h3>Merge queue <span>${prs.length}</span></h3>
+      ${prs.length ? `<ul>${prs.slice(0, 8).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo.split('/')[1])}</b></a> ${prChip(p)}<br><button type="button" class="t" data-open="${esc(p.card)}">${esc(p.card_title || p.title || '')}</button><span class="r">needs ${esc(p.needs || '')}</span></li>`).join('')}</ul>`
+        : ''}</section>` : ''}
     ${insightsPanel()}
-    ${pilotPanel()}
-    ${ladderPanel()}
-    <section class="panel"><h3>Later shelf <span>${ib.shelved}</span></h3>
+    ${admin ? pilotPanel() : ''}
+    ${admin ? ladderPanel() : ''}
+    ${ib.shelved ? `<section class="panel"><h3>Later shelf <span>${ib.shelved}</span></h3>
       <p>Cards nobody touched for 30 days rest here, out of the way. Nothing is deleted.</p>
-      <div class="acts"><button type="button" class="btn" data-scope="shelf">Look at the shelf</button><button type="button" class="btn btn--quiet" data-shelfrun="">Find idle cards</button></div></section>
+      <div class="acts"><button type="button" class="btn" data-scope="shelf">Look at the shelf</button><button type="button" class="btn btn--quiet" data-shelfrun="">Find idle cards</button></div></section>` : ''}
   </aside>`;
 }
 function nightPanel() {
   const n = S.night;
   if (!n) return '';
   const L = n.latest;
-  if (!n.available || !L) return `<section class="panel"><h3>Night shift <span>not running yet</span></h3><p>Every regression at night, with no model, and a brief by morning. Install it with <code>scripts/leave-desk install-nightshift</code> (docs/NIGHT-SHIFT.md).</p></section>`;
+  if (!n.available || !L) return '';                 // shown once it runs (docs/NIGHT-SHIFT.md says how to set it up)
   const pill = (st) => `<span class="chip chip--pr chip--pr-${st === 'green' ? 'green' : st === 'red' || st === 'blocked' ? 'red' : st === 'flaky' ? 'review' : 'open'}">${esc(st || '?')}</span>`;
   const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '?');
   const rows = (L.suites || []).map((x) => {
@@ -955,8 +953,8 @@ function nightPanel() {
 function ladderPanel() {
   const L = S.ladder; if (!L || !L.rows) return '';
   const rows = L.rows.filter(inProject).filter((r) => r.level >= 2 || r.level === 0 || /1 more/.test(r.next)).slice(0, 6);
-  if (!rows.length) return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><p>Every kind of work is at level 1: a branch and a pull request, which a person reviews and merges. Docs, tests and generated work rise after three first-try passes in a row. <code>tr ladder</code> shows the record.</p></section>`;
-  return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><ul>${rows.map((r) => `<li><b>L${r.level}</b> ${esc(r.project)} · ${esc(r.work_kind)} · ${esc(r.tier)}<span class="r">${esc(r.passes)} first-try, ${esc(r.escapes)} escapes · ${esc(r.next)}</span></li>`).join('')}</ul><p style="margin-top:.6rem">A person merges at every level. <code>tr ladder</code> has the evidence.</p></section>`;
+  if (!rows.length) return '';                         // everything at level 1: nothing to say yet
+  return `<section class="panel"><h3>Earned autonomy <span>trust ladder</span></h3><ul>${rows.map((r) => `<li><b>L${r.level}</b> ${esc(r.project)} · ${esc(r.work_kind)} · ${esc(r.tier)}<span class="r">${esc(r.passes)} first-try, ${esc(r.escapes)} escapes · ${esc(r.next)}</span></li>`).join('')}</ul><p style="margin-top:.6rem">A person merges at every level. <code>tr-board ladder</code> has the evidence.</p></section>`;
 }
 /* The pilot report: six numbers against their targets (docs/ARCHITECTURE.md, "How we know it works"). */
 function pilotPanel() {
@@ -1125,7 +1123,7 @@ async function openDrawer(id) {
         ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}</div>` : ''}
       <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
     </div>
-    <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button>${mt.trashed ? `<button class="btn btn--quiet" data-restore="${esc(t.id)}">Restore from the trash</button>` : `<button class="btn btn--quiet btn--trash" data-trash="${esc(t.id)}">Trash</button>`}<span class="spacer"></span><span class="muted" id="d-state"></span>${mt.trashed ? '' : trashStrip(t.id)}</div>
+    <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button>${mt.trashed ? `<button class="btn btn--quiet" data-restore="${esc(t.id)}">Restore from the trash</button>` : `<button class="btn btn--quiet btn--trash" data-trash="${esc(t.id)}">Trash</button>`}<span class="spacer"></span><span class="muted" id="d-state"></span></div>
   </aside>`;
   // A phone: no keyboard until you ask for one, and the title shown whole. A card open is an address you can send: /board#card=<id>.
   const ti = $('d-title');
@@ -1294,6 +1292,11 @@ function viewer(src) {
 }
 
 /* ── Events ── */
+document.addEventListener('change', (e) => {
+  const r = e.target.closest('.ix--choice input[type=radio]'); if (!r) return;
+  const box = r.closest('.ix').querySelector('.else');
+  if (r.dataset.needstext) { box.hidden = false; box.querySelector('textarea').focus(); } else if (!box.querySelector('textarea').value.trim()) box.hidden = true;
+});
 document.addEventListener('click', async (e) => {
   const el = e.target;
   const pk = el.closest('[data-pick]'); if (pk) return pickOption(pk);
@@ -1313,8 +1316,10 @@ document.addEventListener('click', async (e) => {
   if (ac) {
     const art = ac.closest('.ix'); const id = ac.dataset.act;
     const words = art.querySelector('.else:not([hidden]) textarea')?.value.trim() || '';
-    const key = words ? 'other' : art.querySelector('input[type=radio]:checked')?.value;
+    const radio = art.querySelector('input[type=radio]:checked');
+    const key = radio?.dataset.needstext ? radio.value : words ? 'other' : radio?.value;
     if (!key) return toast('Pick an option first', true);
+    if (radio?.dataset.needstext && radio.value === key && !words) { const box = art.querySelector('.else'); box.hidden = false; box.querySelector('textarea').focus(); return toast('Write what the agents should know first', true); }
     if (key === 'pr') {
       const url = (S.tasks.find((t) => t.id === id)?.metadata?.prs || []).find((p) => p && p.url)?.url;
       return url ? window.open(url, '_blank', 'noopener') : openDrawer(id);
@@ -1329,11 +1334,10 @@ document.addEventListener('click', async (e) => {
     catch (err) { ac.disabled = false; toast(err.message, true); }
     return;
   }
-  const tr_ = el.closest('[data-trash]');
-  if (tr_) { const box = (tr_.closest('.ix') || tr_.closest('.drawer')).querySelector('.trash'); box.hidden = !box.hidden; if (!box.hidden) box.querySelector('input').focus(); return; }
-  const tg = el.closest('[data-trashgo]');
+  const tg = el.closest('[data-trash]');
   if (tg) {
-    const id = tg.dataset.trashgo; const why = tg.closest('.trash').querySelector('input').value.trim();
+    // One press; Undo follows for a few seconds. No reason asked: a trashed card can be restored from its drawer.
+    const id = tg.dataset.trash; const why = '';
     tg.disabled = true;
     try { await api('POST', `/tasks/${id}/act`, { action: 'trash', text: why }); if (tg.closest('.drawer')) closeDrawer();
       undoToast('Trashed', async () => { await api('POST', `/tasks/${id}/act`, { action: 'restore' }); toast('Restored'); await load(); }); await load(); }
@@ -1489,6 +1493,7 @@ document.addEventListener('drop', async (e) => {
   }
   const key = col.dataset.col; const t = S.tasks.find((x) => x.id === id);
   // "Waiting on you" is a kind of card, not a status: dropping there marks it a decision; dropping a decision elsewhere keeps it one.
+  if (key === 'decide' && (t.status === 'needs-review' || isPersonStep(t))) return;   // already waiting on you: nothing to change
   const body = key === 'decide' ? { status: 'todo', metadata: { kind: 'decide' } } : { status: key };
   if (key === 'todo' && isDecide(t) && !/^DECIDE/.test(t.title)) body.metadata = { kind: null };
   try { await api('PATCH', `/tasks/${id}`, body); await load(); } catch (err) { toast(`Not moved: ${err.message}`, true); }
