@@ -984,6 +984,18 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     # ── Decisions: answered by picking one of the card's options, or by saying what instead (see task_decisions.py).
 
+    @app.post("/api/tasks/{task_id}/act", dependencies=[Depends(require_write)])
+    async def api_task_act(task_id: str, body: dict):
+        """What a person chose for a card that waits on them (task_actions.py): back, later, done, trash, restore, or other with
+        words. For the board and for bridges with the operator's token; a person's own token cannot (hive_scope.py)."""
+        from . import task_actions
+        try:
+            r = await wq.submit(task_actions.act, db_path, task_id, body.get("action", ""), body.get("text", ""), body.get("by", "the host"))
+        except task_actions.ActionError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "no such task" else 422, detail=str(exc))
+        bus.publish("task_update", {"id": task_id, "status": r["status"]})
+        return {**r, "task": await wq.run_read(store.get_task, task_id)}
+
     @app.post("/api/tasks/{task_id}/decide", dependencies=[Depends(require_write)])
     async def api_task_decide(task_id: str, body: dict):
         from . import task_decisions

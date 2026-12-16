@@ -1,0 +1,116 @@
+"""Every card that waits on a person is a choice: two to four options, one recommended, "something else" in words, and Trash.
+
+The inbox (task_inbox.py) gives each item ``choices`` and ``recommended`` from here, so the board, a phone, the API and the
+Trello window all offer the same thing. A card that carries its own ``metadata.options`` (an agent asked something and gave
+options, as the harness says it must) uses those. A decision is still answered with decide (task_decisions.py); everything
+else is answered with :func:`act`.
+
+Actions, each written to the card's timeline with who and why:
+
+* ``back``     back to the agents: to do, unheld, the give-back cleared (it is offered again in its normal place)
+* ``later``    onto the later shelf (it leaves the inbox and the agents' queue until someone unshelves it)
+* ``done``     a person's step is done
+* ``trash``    no longer relevant: rejected, with the reason; ``restore`` undoes it
+* ``other``    something else, in words: a note on the card; for work the agents hold or gave back, it also goes back to them
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from typing import Any
+
+ACTIONS = ("back", "later", "done", "trash", "restore", "other")
+
+# What each kind of inbox item offers, and which one is recommended: (choices, recommended key).
+_CHOICES: dict[str, tuple[list[dict[str, str]], str]] = {
+    "merge": ([{"key": "pr", "label": "Review and merge the pull request", "detail": "Opens it on GitHub; the card closes itself when it merges"},
+               {"key": "back", "label": "Send it back to the agents", "detail": "Write what to change below"},
+               {"key": "later", "label": "Not now: the later shelf"}], "pr"),
+    "red": ([{"key": "back", "label": "Back to the agents to fix the build", "detail": "The failing check is on the card"},
+             {"key": "pr", "label": "Look at the pull request first"},
+             {"key": "later", "label": "Not now: the later shelf"}], "back"),
+    "question": ([{"key": "other", "label": "Answer, and give it back to the agents", "detail": "Write your answer below"},
+                  {"key": "back", "label": "Back to the agents as it is", "detail": "They try again with what is on the card"},
+                  {"key": "later", "label": "Not now: the later shelf"}], "other"),
+    "returned": ([{"key": "back", "label": "Back to the agents as it is", "detail": "Its reason has gone (an environment fixed, a blocker closed)"},
+                  {"key": "other", "label": "Tell the agents something, then give it back", "detail": "Write it below"},
+                  {"key": "later", "label": "Not now: the later shelf"}], "back"),
+    "stalled": ([{"key": "back", "label": "Back to the agents", "detail": "The lease ran out; another run takes it"},
+                 {"key": "later", "label": "Not now: the later shelf"}], "back"),
+    "you": ([{"key": "done", "label": "Done: I did it"},
+             {"key": "later", "label": "Not now: the later shelf"}], "done"),
+}
+
+# A give-back whose reason names something a person must do is better parked than retried at once.
+_NEEDS_A_PERSON = ("only chris", "only a person", "a person's", "needs a person", "your phone", "his phone", "on his", "decision",
+                   "decide", "approval", "credentials", "key and token")
+
+
+def choices_for(kind: str, meta: dict[str, Any] | None, why: str = "") -> tuple[list[dict[str, str]], str | None]:
+    """The options a person gets for an inbox item of this kind, and the recommended one."""
+    meta = meta or {}
+    own = [o for o in (meta.get("options") or []) if isinstance(o, dict) and o.get("key")]
+    if own and kind != "decide":                       # the card brought its own choices (an agent's question with options)
+        rec = meta.get("recommended") if any(o["key"] == meta.get("recommended") for o in own) else own[0]["key"]
+        return [*own, {"key": "later", "label": "Not now: the later shelf"}], rec
+    if kind not in _CHOICES:
+        return [], None
+    options, rec = _CHOICES[kind]
+    if kind == "returned" and any(w in (why or "").lower() for w in _NEEDS_A_PERSON):
+        rec = "later"                                  # retrying at once would only hand it back again
+    return [dict(o) for o in options], rec
+
+
+class ActionError(ValueError):
+    pass
+
+
+def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a person") -> dict[str, Any]:
+    """Do what a person chose for a card. Returns {"action", "status"}; the timeline says who and why."""
+    from . import task_notes
+    action, text, by = str(action or "").strip(), str(text or "").strip(), (by or "a person")[:80]
+    if action not in ACTIONS:
+        raise ActionError(f"action is one of {', '.join(ACTIONS)}")
+    conn = sqlite3.connect(db_path, timeout=5)
+    try:
+        row = conn.execute("SELECT status, metadata_json FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if row is None:
+            raise ActionError("no such task")
+        status, meta = row[0], json.loads(row[1] or "{}")
+        now = time.time()
+        unheld = {"claimed_by": None, "claimed_at": None, "lease_expires": None, "released": None}
+        if action == "back" or (action == "other" and status in ("todo", "in-progress", "needs-review") and
+                                (meta.get("released") or meta.get("claimed_by") or status == "needs-review")):
+            new_status, meta = "todo", {**meta, **unheld, "shelf": None}
+            line = "**Back to the agents.**" if action == "back" else "**Something else, and back to the agents.**"
+        elif action == "later":
+            new_status, meta = ("todo" if status == "in-progress" else status), {**meta, **unheld, "shelf": "later"}
+            line = "**On the later shelf.**"
+        elif action == "done":
+            new_status, line = "done", "**Done.**"
+        elif action == "trash":
+            if status == "rejected":
+                raise ActionError("this card is already in the trash")
+            new_status, meta = "rejected", {**meta, **unheld, "trashed": {"by": by, "at": now, "from": status, "reason": text}}
+            line = "**Trashed:** no longer relevant."
+        elif action == "restore":
+            if not isinstance(meta.get("trashed"), dict):
+                raise ActionError("this card is not in the trash")
+            new_status, meta = meta["trashed"].get("from") or "todo", {**meta, "trashed": None}
+            line = "**Restored from the trash.**"
+        else:                                          # other, on a card nobody holds: a note, nothing else changes
+            if not text:
+                raise ActionError("something else needs a sentence saying what")
+            new_status, line = status, "**Something else.**"
+        if action == "other" and not text:
+            raise ActionError("something else needs a sentence saying what")
+        meta = {k: v for k, v in meta.items() if v is not None}
+        conn.execute("UPDATE tasks SET status = ?, metadata_json = ?, updated_at = ? WHERE id = ?", (new_status, json.dumps(meta), now, task_id))
+        from . import task_events
+        task_events.record(conn, f"act.{action}", task_id, by, {"from": status, "to": new_status, "text": text[:200]}, at=now)
+        conn.commit()
+    finally:
+        conn.close()
+    task_notes.add(db_path, task_id, line + (f"\n\n{text}" if text else ""), by, "note")
+    return {"action": action, "status": new_status}

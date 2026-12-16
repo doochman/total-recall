@@ -336,6 +336,7 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("POST", re.compile(r"^/presence$"), "read"),                                    # the pilot report's inbox minutes
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
+    ("POST", re.compile(r"^/tasks/[^/]+/act$"), "edit"),                 # a person's choice on a card: back, later, done, trash
     ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve))$"), "edit"),
     ("PATCH", re.compile(r"^/tasks/[^/]+$"), "edit"),
     ("DELETE", re.compile(r"^/attachments/[^/]+$"), "edit"),
