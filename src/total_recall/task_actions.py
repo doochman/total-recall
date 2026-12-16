@@ -25,16 +25,16 @@ ACTIONS = ("back", "later", "done", "trash", "restore", "other")
 # What each kind of inbox item offers, and which one is recommended: (choices, recommended key).
 _CHOICES: dict[str, tuple[list[dict[str, str]], str]] = {
     "merge": ([{"key": "pr", "label": "Review and merge the pull request", "detail": "Opens it on GitHub; the card closes itself when it merges"},
-               {"key": "back", "label": "Send it back to the agents", "detail": "Write what to change below"},
+               {"key": "back", "label": "Send it back to the agents", "detail": "Write what to change below", "needs_text": "1"},
                {"key": "later", "label": "Not now: the later shelf"}], "pr"),
     "red": ([{"key": "back", "label": "Back to the agents to fix the build", "detail": "The failing check is on the card"},
              {"key": "pr", "label": "Look at the pull request first"},
              {"key": "later", "label": "Not now: the later shelf"}], "back"),
-    "question": ([{"key": "other", "label": "Answer, and give it back to the agents", "detail": "Write your answer below"},
+    "question": ([{"key": "other", "label": "Answer, and give it back to the agents", "detail": "Write your answer below", "needs_text": "1"},
                   {"key": "back", "label": "Back to the agents as it is", "detail": "They try again with what is on the card"},
                   {"key": "later", "label": "Not now: the later shelf"}], "other"),
     "returned": ([{"key": "back", "label": "Back to the agents as it is", "detail": "Its reason has gone (an environment fixed, a blocker closed)"},
-                  {"key": "other", "label": "Tell the agents something, then give it back", "detail": "Write it below"},
+                  {"key": "other", "label": "Tell the agents something, then give it back", "detail": "Write it below", "needs_text": "1"},
                   {"key": "later", "label": "Not now: the later shelf"}], "back"),
     "stalled": ([{"key": "back", "label": "Back to the agents", "detail": "The lease ran out; another run takes it"},
                  {"key": "later", "label": "Not now: the later shelf"}], "back"),
@@ -56,10 +56,20 @@ def choices_for(kind: str, meta: dict[str, Any] | None, why: str = "") -> tuple[
         return [*own, {"key": "later", "label": "Not now: the later shelf"}], rec
     if kind not in _CHOICES:
         return [], None
-    options, rec = _CHOICES[kind]
-    if kind == "returned" and any(w in (why or "").lower() for w in _NEEDS_A_PERSON):
+    options, rec = [dict(o) for o in _CHOICES[kind][0]], _CHOICES[kind][1]
+    if kind == "merge" and not _has_pr(meta):          # finished work with no pull request: accept it here, or send it back
+        options = [{"key": "done", "label": "Accept: it is done", "detail": "The evidence is on the card"},
+                   *[o for o in options if o["key"] != "pr"]]
+        rec = "done"
+    if kind == "returned" and (why or "").rstrip().endswith("?"):
+        rec = "other"                                  # a question is answered with words, not by sending it back as it is
+    elif kind == "returned" and any(w in (why or "").lower() for w in _NEEDS_A_PERSON):
         rec = "later"                                  # retrying at once would only hand it back again
-    return [dict(o) for o in options], rec
+    return options, rec
+
+
+def _has_pr(meta: dict[str, Any]) -> bool:
+    return bool(meta.get("pr") or any(isinstance(p, dict) and p.get("number") for p in meta.get("prs") or []))
 
 
 class ActionError(ValueError):
@@ -103,6 +113,8 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
             if not text:
                 raise ActionError("something else needs a sentence saying what")
             new_status, line = status, "**Something else.**"
+        if action == "back" and status == "needs-review" and not text:
+            raise ActionError("say what to change, so the agents know")
         if action == "other" and not text:
             raise ActionError("something else needs a sentence saying what")
         meta = {k: v for k, v in meta.items() if v is not None}

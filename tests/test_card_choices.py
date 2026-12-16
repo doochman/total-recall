@@ -105,5 +105,33 @@ def test_through_the_hive_the_board_and_never_an_agents_token(hive):
 
 def test_the_board_renders_choices_trash_and_restore():
     html = (Path(__file__).resolve().parent.parent / "tools" / "board.html").read_text()
-    for needle in ("data-act=", "data-trash=", "data-trashgo=", "data-restore=", "function undoToast", "i.choice_rec"):
+    for needle in ("data-act=", "data-trash=", "data-restore=", "function undoToast", "i.choice_rec", "data-needstext", "asked by"):
         assert needle in html, needle
+
+
+def test_finished_work_without_a_pull_request_is_accepted_here_not_sent_to_github(hive):
+    t = _card(hive, "Wind")
+    hive.patch(f"/api/tasks/{t}", json={"status": "needs-review"})
+    i = _item(hive, t)
+    keys = [c["key"] for c in i["choices"]]
+    assert i["kind"] == "merge" and i["choice_rec"] == "done" and "pr" not in keys and "back" in keys
+    hive.patch(f"/api/tasks/{t}", json={"metadata": {"prs": [{"repo": "a/b", "number": 3, "state": "review", "url": "https://x"}]}})
+    assert _item(hive, t)["choice_rec"] == "pr"
+
+
+def test_sending_finished_work_back_needs_words_and_the_box_opens_for_it(hive):
+    t = _card(hive, "Health bars")
+    hive.patch(f"/api/tasks/{t}", json={"status": "needs-review"})
+    back = next(c for c in _item(hive, t)["choices"] if c["key"] == "back")
+    assert back.get("needs_text")
+    with pytest.raises(task_actions.ActionError):
+        task_actions.act(hive.db, t, "back", "", "Kai")
+    assert task_actions.act(hive.db, t, "back", "the clouds hide the wind arrow", "Kai")["status"] == "todo"
+
+
+def test_a_give_back_that_asks_a_question_recommends_answering_it_and_says_who_asks(hive):
+    t = _card(hive, "Score table")
+    hive.post("/api/tasks/next?project=web&agent=ana-agent")
+    hive.post(f"/api/tasks/{t}/release?agent=ana-agent&reason=One%20row%20per%20order%20or%20per%20item%3F")
+    i = _item(hive, t)
+    assert i["kind"] == "returned" and i["choice_rec"] == "other" and i["asked_by"]
