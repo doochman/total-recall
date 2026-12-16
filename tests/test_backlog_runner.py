@@ -208,7 +208,7 @@ class TestTrust:
         hive = FakeHive()
         assert work(repo, hive, scripted({"tool": "check"})) == "released"
         reason = next(c[2] for c in hive.calls if c[0] == "release")
-        assert "not trusted on this machine" in reason and "tr trust" in reason
+        assert "not trusted on this machine" in reason and "tr-board trust" in reason
         assert "done" not in hive.kinds()
 
 

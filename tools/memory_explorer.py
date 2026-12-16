@@ -279,7 +279,13 @@ async def _poll_db() -> None:
 
 # ── Route handlers ────────────────────────────────────────────────────────────
 
+async def route_root(request: Request) -> Response:
+    """The board is what a person opens: / goes there for everyone (the memory library's explorer lives at /memory)."""
+    return Response("", status_code=303, headers={"Location": "/board"})
+
+
 async def route_index(request: Request) -> HTMLResponse:
+    """The memory library's explorer (graph, search, dream), for the host only: people._RULES does not list /memory."""
     html_path = _HERE / "memory_explorer.html"
     return HTMLResponse(headers={"Cache-Control": "no-store"}, content=html_path.read_text(encoding="utf-8"))
 
@@ -866,7 +872,7 @@ async def route_prompt(request: Request) -> JSONResponse:
         return JSONResponse({"error": "Only the host or an admin can send prompts to this computer."}, status_code=403)
     k = prompt_sign.key()
     if not k:
-        return JSONResponse({"error": "Prompts from the board need the loop service on this computer (scripts/leave-desk install), "
+        return JSONResponse({"error": "Prompts from the board need the loop service on this computer (scripts/leave-desk install, in a clone of total-recall), "
                                       "and the board needs its key (TR_PROMPT_KEY_FILE). Nothing was sent."}, status_code=503)
     try:
         data = await request.json()
@@ -1878,7 +1884,7 @@ class BoardAccess:
                                                   client=(scope.get("client") or ("",))[0])
         if person["role"] == _people.ADMIN:
             return await self.app(scope, receive, send)
-        if path == "/" and method == "GET":
+        if path in ("/", "/memory") and method == "GET":   # the memory explorer is the host's: everyone else goes to the board
             return await Response("", status_code=303, headers={"Location": "/board"})(scope, receive, send)
         if not _people.may(person, method, path):
             if method == "GET" and "text/html" in headers.get("accept", "") and path == "/board":
@@ -1966,7 +1972,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
 
     app = Starlette(
         routes=[
-            Route("/",                route_index),
+            Route("/",                route_root),
+            Route("/memory",          route_index),
             Route("/static/{filename:str}", route_static),
             Route("/sw.js",           route_sw),
             Route("/info",            route_info),
@@ -2142,25 +2149,23 @@ def main() -> None:
             sys.exit(1)
 
     # ── Banner ────────────────────────────────────────────────────────────────
-    n_mem  = _count_memories(db)
     db_rel = db.replace(os.path.expanduser("~"), "~")
+    shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
+    url  = f"http://{shown}:{args.port}/board"
+    # OSC 8 hyperlink — clickable in VS Code terminal, iTerm2, modern xterm
+    link = f"\033]8;;{url}\033\\{url}\033]8;;\033\\" if tty else url
 
     print()
     print(f"  {C}{B}╔══════════════════════════════════════════════════════════╗{R}")
-    print(f"  {C}{B}║{R}   {M}{B}★  TOTAL RECALL  ·  MEMORY EXPLORER{R}   {D}v1.0{R}          {C}{B}║{R}")
+    print(f"  {C}{B}║{R}   {M}{B}★  TOTAL RECALL  ·  THE BOARD AND THE INBOX{R}             {C}{B}║{R}")
     print(f"  {C}{B}╚══════════════════════════════════════════════════════════╝{R}")
     print()
     print(f"  {D}◈{R}  {B}Database {R}  {G}{db_rel}{R}")
-    print(f"  {D}◈{R}  {B}Memories {R}  {Y}{n_mem:,}{R} stored")
-    url  = f"http://{args.host}:{args.port}"
-    # OSC 8 hyperlink — clickable in VS Code terminal, iTerm2, modern xterm
-    link = f"\033]8;;{url}\033\\{url}\033]8;;\033\\" if tty else url
-    print(f"  {D}◈{R}  {B}Explorer {R}  {C}{B}{link}{R}")
-    print(f"  {D}◈{R}  {B}Updates  {R}  {D}live-refresh every 1.5 s{R}")
+    print(f"  {D}◈{R}  {B}Board    {R}  {C}{B}{link}{R}  {D}← open this{R}")
+    print(f"  {D}◈{R}  {B}Memory   {R}  {D}http://{shown}:{args.port}/memory  (the optional memory library, for the host){R}")
     print()
-    print(f"  {D}Open  →  {R}{link}")
     print(f"  {D}Stop  →  Ctrl-C{R}")
-    print()
+    print(flush=True)
 
     # Auto-open in default browser (skip if --no-browser or not a TTY)
     if tty and not args.no_browser:

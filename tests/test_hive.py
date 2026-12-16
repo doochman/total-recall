@@ -143,6 +143,13 @@ def authed_hive_client(tmp_path):
 
 
 class TestHiveAppHealth:
+    def test_root_opens_the_board_its_banner_names(self, hive_client):
+        """The Hive's banner says "BOARD .../board ← open this": / goes there, and the memory explorer is at /memory."""
+        r = hive_client.get("/", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/board"
+        assert hive_client.get("/board").status_code == 200
+        assert "<html" in hive_client.get("/memory").text.lower()
+
     def test_health_no_auth(self, hive_client):
         r = hive_client.get("/health")
         assert r.status_code == 200

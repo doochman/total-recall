@@ -71,7 +71,9 @@ def memory(db, text, tier="semantic", meta=None, created_at=None, mid=None):
 # ── pages and probes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_the_explorer_page_info_health_favicon_and_static_files(board):
-    r = board.get("/")
+    r = board.get("/", follow_redirects=False)                       # / is the board, for everyone (fresh-eyes S3)
+    assert r.status_code == 303 and r.headers["location"] == "/board"
+    r = board.get("/memory")                                         # the memory library's explorer moved here
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store" and "<html" in r.text.lower()
     info = board.get("/info").json()
     assert info["total"] == 0 and info["tiers"] == {} and info["db_path"] == board.db and info["version"]
@@ -88,6 +90,8 @@ def test_the_explorer_page_info_health_favicon_and_static_files(board):
 def test_a_viewer_is_sent_from_the_explorer_to_the_board_and_reads_health(board):
     viewer = person(board, "viewer")
     r = board.get("/", headers=viewer)
+    assert r.status_code == 303 and r.headers["location"] == "/board"
+    r = board.get("/memory", headers=viewer, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/board"
     assert board.get("/health", headers=viewer).json()["status"] == "ok"
     assert board.get("/info", headers=viewer).status_code == 403

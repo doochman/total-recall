@@ -103,14 +103,14 @@ def _backups(backup_dir: str, copy_to: str, now: float) -> list[Row]:
         return [("Backups", None, "not checked here: run this on the server, with TR_BACKUP_DIR set")]
     runs = sorted(p for p in d.glob("hive-*") if (p / "manifest.json").exists())
     if not runs:
-        return [("A recent backup", False, f"no backup in {d}: scripts/tr-backup, and check the nightly cron")]
+        return [("A recent backup", False, f"no backup in {d}: run scripts/tr-backup (in a clone of total-recall), and check its nightly timer")]
     m = json.loads((runs[-1] / "manifest.json").read_text())
     hours = (now - m.get("taken_at", 0)) / 3600
     rows: list[Row] = [("A recent backup", hours <= 26, f"{runs[-1].name}, {hours:.0f} h old, {m.get('tasks', '?')} cards" +
                         ("" if hours <= 26 else ": is the nightly cron running? tail /var/log/total-recall-backup.log"))]
     if copy_to:
         copied = (runs[-1] / "copied.json").exists()
-        rows.append(("The newest backup is off this machine", copied, f"in {copy_to}" if copied else "not copied: scripts/tr-backup copy"))
+        rows.append(("The newest backup is off this machine", copied, f"in {copy_to}" if copied else "not copied: run scripts/tr-backup copy (in a clone of total-recall)"))
     else:
         rows.append(("A copy off this machine", None, "none set: deploy/gcp/deploy.sh bucket, or TR_BACKUP_COPY_TO"))
     return rows

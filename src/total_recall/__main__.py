@@ -107,7 +107,50 @@ def _default_db() -> str:
     )
 
 
+def _short_help() -> str:
+    """What `total-recall --help` shows: the backlog a newcomer needs. Everything else is under `total-recall memory --help`."""
+    B, C, D, R, Y = _B(), _C(), _D(), _R(), _Y()
+
+    def row(cmd: str, what: str, star: bool = False) -> str:
+        mark = f"{Y}{B}★{R} " if star else "  "
+        return f"  {mark}{C}{cmd:<30}{R} {D}{what}{R}"
+
+    return "\n".join([
+        "usage: total-recall <command> [options]",
+        "",
+        f"  {B}Total Recall{R}: you decide, agents do the work, the record proves it.",
+        "",
+        f"  {B}Start here{R}",
+        row("demo", "a made-up backlog on the board, in one command", star=True),
+        row("hive start --db ~/team.db", "your backlog and its API, on :8000"),
+        row("explore --db ~/team.db", "the board and the inbox, on :7331 (open /board)"),
+        row("join '<your link>'", "join a squad's board from your personal link"),
+        row("doctor", "check your setup, with a fix for each red"),
+        row("server-check", "the host's check: is the squad server set up safely?"),
+        row("mcp --work", "seven tools for any agent: claim, evidence, done, ..."),
+        "",
+        f"  {B}The backlog from a shell{R}",
+        row("tr-board --help", "next, claim, done, inbox, block, ... (a separate command)"),
+        "",
+        f"  {B}More{R}",
+        row("total-recall <command> --help", "one command's options"),
+        row("total-recall memory --help", "every other command: notify, trello, webhooks, the memory library"),
+        row("total-recall --version", "the version"),
+        "",
+    ])
+
+
 def main() -> None:
+    # `total-recall --help` is short: the backlog. `total-recall memory --help` is the whole tree, and `total-recall memory <command>`
+    # runs any command by its old name too (the names themselves still work as before, so scripts do not break).
+    argv = sys.argv[1:]
+    if argv in (["--help"], ["-h"], ["help"]):
+        print(_short_help())
+        return
+    full_help = argv[:1] == ["memory"] and argv[1:] in ([], ["--help"], ["-h"])
+    if argv[:1] == ["memory"] and not full_help:
+        sys.argv = [sys.argv[0], *argv[1:]]
+
     W = 70  # box interior width
 
     # ── layout helpers (TTY-aware) ─────────────────────────────────────────────
@@ -1335,21 +1378,15 @@ def main() -> None:
         "explore",
         help="★  Open the board (the inbox, the backlog, the vision page) on a Total Recall database",
         description=(
-            "Launch the Total Recall Memory Explorer.\n\n"
-            "Opens a Starlette/uvicorn server serving a live force-graph\n"
-            "visualisation of your memory database.  Open the printed URL\n"
-            "in any browser.\n\n"
-            "4-Channel Context Loop (per node):\n"
-            "  ①  Source   —  file path + chunk label\n"
-            "  ②  Math     —  dominant Ramanujan periods  (q*=181, q*=167 ...)\n"
-            "  ③  AI Tag   —  auto-extracted conceptual tag from source code\n"
-            "  ④  Human    —  your HITL annotation (overrides AI tag for retrieval)\n\n"
-            "The graph streams live updates as the live-sync daemon indexes code.\n\n"
+            "Open the board and the inbox on a Total Recall database: http://localhost:7331/board.\n\n"
+            "The inbox (what needs you, ranked by what an answer frees) opens first; the board shows every card,\n"
+            "Settings invites your team. / goes to the board. The optional memory library's explorer is at /memory.\n\n"
+            "Point it at the same file as the Hive. Started right after `hive start`, it waits up to 10 s for the\n"
+            "Hive to create the database, then creates an empty one itself.\n\n"
             "Examples:\n"
-            "  python -m total_recall explore\n"
-            "  python -m total_recall explore --db ~/.total_recall_self.db\n"
-            "  python -m total_recall explore --port 8080 --host 0.0.0.0\n"
-            "  python -m total_recall explore --force   # restart if already running"
+            "  total-recall explore --db ~/team.db\n"
+            "  total-recall explore --db ~/team.db --port 8080 --host 0.0.0.0\n"
+            "  total-recall explore --force   # restart if already running"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -2065,6 +2102,9 @@ def main() -> None:
     p_hive_status_ns.add_argument("--url", default="", metavar="URL",
                                   help="Server URL  (default: HIVE_URL env or http://127.0.0.1:8000)")
 
+    if full_help:
+        parser.print_help()
+        return
     args = parser.parse_args()
 
     if args.cmd in (None, "serve"):
@@ -4122,16 +4162,71 @@ def _cmd_hive_status(url: str = "") -> None:
     print()
 
 
+_DB_WAIT = 10.0   # seconds explore waits for the Hive to create a database before it creates one itself
+
+
+def _db_ready(db_path: str, wait: float | None = None) -> str:
+    """Make sure the board has a database to open: "ready" (it was there), "waited" (the Hive made it) or "created".
+
+    ``hive start --db X &`` and then ``explore --db X`` used to fail with "Database not found": the Hive creates the file a moment
+    later. So wait up to ``wait`` seconds for the file and its schema (the Hive is starting), then create it ourselves, with the same
+    migrations every MemoryStore runs when it opens a database."""
+    import sqlite3
+    import time as _time
+
+    from .migrate import MIGRATIONS, current_version
+    from .migrate import migrate as _migrate
+
+    latest = max(m.id for m in MIGRATIONS)
+    wait = _DB_WAIT if wait is None else wait
+
+    def up_to_date() -> bool:
+        if not os.path.exists(db_path):
+            return False
+        try:
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2)
+            try:
+                return current_version(conn) >= latest
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return False
+
+    if os.path.exists(db_path):
+        return "ready"   # as before: the board opens what is there (the Hive migrates a database when it opens it)
+    deadline = _time.monotonic() + wait
+    while _time.monotonic() < deadline:
+        _time.sleep(0.2)
+        if up_to_date():
+            return "waited"
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path, timeout=10)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
+        _migrate(conn)
+    finally:
+        conn.close()
+    return "created"
+
+
 def _cmd_explore(db_path: str, port: int, host: str, force: bool = False,
                  no_browser: bool = False) -> None:
-    """Launch the visual Memory Explorer dashboard."""
+    """Open the board and the inbox (tools/memory_explorer.py) on a database."""
     import importlib.util
 
     R, B, M, D = _R(), _B(), _M(), _D()
+    db_path = os.path.expanduser(db_path)
     if not os.path.exists(db_path):
-        print(f"\n  {M}✗  Database not found:{R} {B}{db_path}{R}")
-        print(f"  {D}→  Set TOTAL_RECALL_DB env or pass --db <path>{R}\n")
+        print(f"  {D}No database at {db_path} yet: waiting up to 10 s for the Hive to create it...{R}", flush=True)
+    try:
+        state = _db_ready(db_path)
+    except Exception as exc:   # a folder we may not write to, a file that is not a database
+        print(f"\n  {M}✗  Cannot open or create the database:{R} {B}{db_path}{R} ({exc})")
+        print(f"  {D}→  Pass --db <path> to a file you can write, or set TOTAL_RECALL_DB{R}\n")
         sys.exit(1)
+    if state == "created":
+        print(f"  {D}Created {db_path}: an empty backlog. Start the Hive on the same file: total-recall hive start --db {db_path}{R}", flush=True)
 
     # The Explorer and the board: a source checkout's tools/ first, else the copy the wheel ships inside the package (_explorer/).
     pkg_dir  = Path(__file__).parent          # src/total_recall/

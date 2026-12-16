@@ -1580,28 +1580,25 @@ def serve(
         else f"{Y}disabled{R}  {D}— set HIVE_SECRET to enable{R}"
     )
 
-    url  = f"http://{host}:{port}"
+    url  = f"http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:{port}"
     link = f"\033]8;;{url}\033\\{url}\033]8;;\033\\" if tty else url
 
-    print(f"\n  {C}{B}◈  T O T A L   R E C A L L  ·  H I V E   M I N D{R}")
+    print(f"\n  {C}{B}◈  T O T A L   R E C A L L  ·  T H E   H I V E{R}")
     print(sep)
     print(f"  {G}▸{R}  {D}DATABASE   {R}  {B}{db_abs}{R}")
-    print(f"  {G}▸{R}  {D}LISTEN     {R}  {B}{link}{R}")
-    print(f"  {M}▸{R}  {D}DASHBOARD  {R}  {B}{link}/{R}  {D}← open this{R}")
-    print(f"  {G}▸{R}  {D}API DOCS   {R}  {B}{link}/docs{R}")
-    print(f"  {G}▸{R}  {D}MCP SSE    {R}  {B}{link}/mcp/sse{R}")
+    print(f"  {G}▸{R}  {D}API        {R}  {B}{link}/docs{R}  {D}(the REST API and its docs){R}")
+    print(f"  {M}▸{R}  {D}BOARD      {R}  {B}{link}/board{R}  {D}← open this{R}")
     print(f"  {G}▸{R}  {D}AUTH       {R}  {auth_status}")
     print(sep)
-    print(f"  {D}Connect thin clients:{R}")
-    print(f"  {D}  total-recall live-sync ./src --hive-url {url}{R}")
-    print(f"  {D}MCP config for VS Code / Cursor:{R}")
-    print(f'  {D}  {{ "url": "{url}/mcp/sse" }}{R}')
+    print(f"  {D}The board on its own port:  total-recall explore --db {db_abs}   (http://localhost:7331/board){R}")
+    print(f"  {D}Your agents:  claude mcp add total-recall-work -e HIVE={url} -- total-recall mcp --work{R}")
+    print(f"  {D}A shell:      HIVE={url} tr-board next <board>{R}")
     print(sep)
     print(f"  {D}Stop → Ctrl-C{R}\n")
 
     if tty and not no_browser:
         import threading
         import webbrowser
-        threading.Timer(1.5, lambda: webbrowser.open_new_tab(f"{url}/")).start()
+        threading.Timer(1.5, lambda: webbrowser.open_new_tab(f"{url}/board")).start()
 
     uvicorn.run(app, host=host, port=port, log_level=log_level, workers=workers)
