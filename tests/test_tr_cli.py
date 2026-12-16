@@ -134,10 +134,22 @@ def repo(env, monkeypatch):
 # ── help, unknown commands, a Hive that is down ────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("argv", [[], ["help"], ["-h"], ["--help"], ["no-such-command"]])
-def test_help_and_unknown_commands_print_the_usage(env, argv):
-    code, _, msg = env.run(*argv)
+def test_bare_tr_prints_the_usage_and_exits_1(env):
+    code, _, msg = env.run()
     assert code == 1 and "tr next <project>" in msg and "tr timer <name>" in msg
+
+
+@pytest.mark.parametrize("argv", [["help"], ["-h"], ["--help"]])
+def test_help_prints_the_usage_and_exits_0(env, argv):
+    code, out, _ = env.run(*argv)
+    assert code == 0 and "tr next <project>" in out and "tr claim <id>" in out and "6 or more characters" in out
+
+
+def test_an_unknown_command_is_named_with_the_closest_one(env):
+    code, out, msg = env.run("nxet", "p")
+    assert code == 1 and out == "" and msg.startswith("unknown command 'nxet': did you mean 'next'?")
+    code, _, msg = env.run("no-such-command")
+    assert code == 1 and "unknown command 'no-such-command'" in msg
 
 
 @pytest.mark.parametrize("argv", [["next", "p"], ["show", "abcdef12"], ["list"], ["inbox"], ["note", "abcdef12", "x"], ["timer", "t"]])
@@ -195,23 +207,44 @@ def test_note_writes_to_the_timeline_with_a_kind(env):
 
 def test_note_on_an_unknown_card(env):
     code, _, msg = env.run("note", "ffffffff", "hello")
-    assert code == 1 and msg.startswith("404 GET /api/tasks/ffffffff")
+    assert code == 1 and msg == "no card starts with ffffffff"
 
 
 def test_done_with_evidence_and_with_an_open_blocker(env):
     t = env.card("Finish me")
     code, out, _ = env.run("done", t[:8], "tests", "pass")
-    assert code == 0 and out == "done\n" and env.get(t)["status"] == "done"
+    assert code == 0 and out.startswith("in review: a person accepts it") and env.get(t)["status"] == "needs-review"
     assert any(c["kind"] == "evidence" and c["body"] == "tests pass" for c in env.comments(t))
     blocker = env.card("Still open")
     waits = env.card("Waits", blocked_by=[blocker])
     code, out, _ = env.run("done", waits[:8])
-    assert code == 0 and f"it still waits for {blocker[:8]}" in out and env.get(waits)["status"] == "done"
+    assert code == 0 and f"it still waits for {blocker[:8]}" in out and env.get(waits)["status"] == "needs-review"
+
+
+def test_done_close_closes_outright_for_the_operator(env):
+    t = env.card("Close me")
+    env.run("next", env.p, "--agent", "bot")
+    code, out, _ = env.run("done", t[:8], "--close", "merged", "by", "hand")
+    assert code == 0 and out == "done\n" and env.get(t)["status"] == "done"
+    assert any(c["kind"] == "evidence" and c["body"] == "merged by hand" for c in env.comments(t))
+
+
+def test_done_refuses_a_decision_and_a_person_step_by_name(env):
+    d = env.card("Pick one", kind="decide", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
+    for argv in (("done", d[:8], "I pick a"), ("done", d[:8], "--close")):
+        code, _, msg = env.run(*argv)
+        assert code == 1 and msg.startswith("A decision is a person's: it waits in their inbox")
+    assert env.get(d)["status"] == "todo" and not any("I pick a" in c["body"] for c in env.comments(d))
+    y = env.card("Rotate the key", kind="you")
+    code, _, msg = env.run("done", y[:8])
+    assert code == 1 and "A person step is a person's" in msg and env.get(y)["status"] == "todo"
+    code, _, msg = env.run("set", d[:8], "status=done")                    # the Hive refuses the generic route too
+    assert code == 1 and msg.startswith("403") and "A decision is a person's" in msg
 
 
 def test_done_on_a_full_unknown_id(env):
     code, _, msg = env.run("done", "f" * 36)
-    assert code == 1 and msg.startswith("404 PATCH")
+    assert code == 1 and msg == "no card starts with " + "f" * 36
 
 
 def test_release_gives_the_card_back_with_the_reason(env):
@@ -252,6 +285,59 @@ def test_list_and_its_filters(env):
     assert {a[:8], b[:8]} <= ids(env.run("list")[1])
 
 
+def test_list_workable_with_a_person_s_token_keeps_the_board(env, monkeypatch):
+    """--workable used to ask for every board as well, which a person's token may not: 400 "say which board" (fresh-eyes S19)."""
+    from total_recall import people
+    a = env.card("Mine", priority=1)
+    other = env.card("Elsewhere", project=env.p + "-other")
+    env.card("Waits elsewhere", priority=2, blocked_by=[other])
+    _, token = people.add_person(env.db, name="Sam", role=people.MAINTAINER, projects=[env.p, "unrelated"])
+    monkeypatch.setattr(env.tr, "TOKEN", token)
+    code, out, msg = env.run("list", env.p, "--workable")
+    assert code == 0 and msg == "" and {ln.split()[0] for ln in out.splitlines()} == {a[:8]}
+
+
+def test_claim_a_named_card(env):
+    a, b = env.card("First", priority=1), env.card("Second", priority=2)
+    code, out, _ = env.run("claim", b[:8], "--agent", "bot")
+    assert code == 0 and out.startswith("# Second")
+    held = env.get(b)
+    assert held["status"] == "in-progress" and held["metadata"]["claimed_by"] == "bot" and held["metadata"]["lease_expires"] > time.time()
+    assert env.get(a)["status"] == "todo"
+    code, _, msg = env.run("claim", b[:8], "--agent", "someone-else")
+    assert code == 1 and msg.startswith("409") and "held by bot" in msg
+    assert env.run("claim", b[:8], "--agent", "bot")[0] == 0                   # its own claim again: the lease is renewed
+    blocker = env.card("Blocker")
+    waits = env.card("Waits", blocked_by=[blocker])
+    code, out, _ = env.run("claim", waits[:8])
+    assert code == 0 and out.startswith(f"warning: it still waits for {blocker[:8]}")
+    d = env.card("Pick", kind="decide", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
+    code, _, msg = env.run("claim", d[:8])
+    assert code == 1 and msg.startswith("422") and "person" in msg
+    code, _, msg = env.run("claim")
+    assert code == 1 and "tr claim <id>" in msg
+
+
+def test_block_and_unblock_with_short_ids(env):
+    t, b1, b2 = env.card("Wind"), env.card("Aiming"), env.card("Turns")
+    code, out, _ = env.run("block", t[:8], b1[:6], b2[:8])
+    assert code == 0 and out == f"{t[:8]} waits for {b1[:8]}, {b2[:8]}\n" and env.get(t)["metadata"]["blocked_by"] == [b1, b2]
+    assert env.run("block", t[:8], b1[:8])[1] == f"{t[:8]} waits for {b1[:8]}, {b2[:8]}\n"        # no duplicates
+    assert set(env.get(t)["open_blockers"]) == {b1, b2}
+    code, out, _ = env.run("unblock", t[:8], b1[:8])
+    assert code == 0 and out == f"{t[:8]} waits for {b2[:8]}\n" and env.get(t)["metadata"]["blocked_by"] == [b2]
+    code, _, msg = env.run("unblock", t[:8], b1[:8])
+    assert code == 1 and msg == f"{t[:8]} does not wait for {b1[:8]}"
+    code, _, msg = env.run("block", t[:8], t[:8])
+    assert code == 1 and "cannot wait for itself" in msg
+    code, _, msg = env.run("block", t[:8], "abc")
+    assert code == 1 and "6 or more characters" in msg
+    code, _, msg = env.run("block", t[:8])
+    assert code == 1 and "tr block <id>" in msg
+    env.run("unblock", t[:8], b2[:8])
+    assert env.get(t)["metadata"].get("blocked_by") in ([], None)
+
+
 def test_find_matches_every_word_in_the_title(env):
     t = env.card("Zebra crossing lights")
     env.card("Zebra stripes")
@@ -281,9 +367,10 @@ def test_show_prints_the_whole_card(env, tmp_path):
 
 def test_show_an_unknown_or_too_short_id(env):
     code, _, msg = env.run("show", "ffffffff")
-    assert code == 1 and "404" in msg
-    code, _, msg = env.run("show", "ab")
-    assert code == 1 and msg[:3] in ("404", "422")
+    assert code == 1 and msg == "no card starts with ffffffff"
+    for short in ("ab", "eae15"):
+        code, _, msg = env.run("show", short)
+        assert code == 1 and msg == f"no card {short}: a short id needs 6 or more characters (the first 8 that the board shows work)"
 
 
 def test_events_lists_the_ledger_of_a_card(env):
@@ -293,7 +380,7 @@ def test_events_lists_the_ledger_of_a_card(env):
     code, out, _ = env.run("events", t[:8])
     assert code == 0 and out.strip() and all(len(ln.split()) >= 4 for ln in out.splitlines())
     code, _, msg = env.run("events", "ffffffff")
-    assert code == 1 and "404" in msg
+    assert code == 1 and "no card starts with ffffffff" in msg
 
 
 def test_context_prints_the_pack_inside_the_budget(env):
@@ -448,7 +535,7 @@ def test_shelf_dry_then_apply_and_unshelve(env):
 
 def test_unshelve_an_unknown_card(env):
     code, _, msg = env.run("unshelve", "ffffffff")
-    assert code == 1 and "404" in msg
+    assert code == 1 and "no card starts with ffffffff" in msg
 
 
 def test_ladder_prints_levels(env):
@@ -490,10 +577,11 @@ def test_timer_start_ask_and_report(env):
     env.run("next", env.p, "--agent", "tester")
     env.run("done", t[:8])
     code, out, _ = env.run("report", name)
-    assert code == 0 and f"Loop report: {name}" in out
+    # handed in for review counts as the loop's finished work, marked as waiting for a person
+    assert code == 0 and f"Loop report: {name}" in out and f"`{t[:8]}` Worked in the loop _by tester_ (in review)" in out
     sprint = env.card("Sprint map")
     code, out, _ = env.run("report", name, sprint[:8])
-    assert code == 0 and out.startswith("handover written: ") and "done" in out
+    assert code == 0 and out.startswith("handover written: 1 done")
     assert any(c["kind"] == "handover" and name in c["body"] for c in env.comments(sprint))
 
 

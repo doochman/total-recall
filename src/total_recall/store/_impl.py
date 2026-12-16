@@ -2754,6 +2754,32 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         self.update_task(task["id"], status="in-progress", metadata=claim)
         return self.get_task(task["id"])
 
+    class ClaimRefused(Exception):
+        """Why one named card cannot be claimed; ``conflict`` when someone else holds it on a live lease."""
+
+        def __init__(self, message: str, conflict: bool = False):
+            super().__init__(message)
+            self.conflict = conflict
+
+    def claim_task(self, task_id: str, agent: str, lease_seconds: float | None = None) -> dict[str, Any] | None:
+        """Claim one named card for ``agent`` (``tr-board claim <id>``, the work MCP's ``claim`` with a card): the same claim and
+        lease as ``pick_next_task``, for a card the agent chose. None when there is no such card. Refused (ClaimRefused) for a
+        decision or a person step, a closed card, and a card someone else holds on a lease that has not run out."""
+        self.expire_leases()
+        task = self.get_task(task_id)
+        if task is None:
+            return None
+        meta = task.get("metadata") or {}
+        if self.is_decision(task) or meta.get("kind") in ("map", "prompt", "you", "person"):
+            raise self.ClaimRefused("a decision or a person step is a person's: an agent does not claim it")
+        if task["status"] in self._TASK_CLOSED:
+            raise self.ClaimRefused(f"it is {task['status']}: there is nothing left to claim")
+        holder = meta.get("claimed_by")
+        if (task["status"] == "in-progress" and holder and (meta.get("lease_expires") or 0) > time.time()
+                and holder != agent and not str(holder).startswith(f"{agent} (")):
+            raise self.ClaimRefused(f"held by {holder} on a live lease: it is theirs until they give it back", conflict=True)
+        return self._claim(task, agent, lease_seconds)
+
     def heartbeat_task(self, task_id: str, agent: str, lease_seconds: float | None = None) -> bool:
         """Extend the lease of a task ``agent`` holds. False when it is not theirs (any more)."""
         task = self.get_task(task_id)

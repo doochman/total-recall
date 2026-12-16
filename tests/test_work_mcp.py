@@ -13,7 +13,7 @@ import urllib.request
 import pytest
 
 ACCEPT = "**Accept.** true."
-SIX = ["inbox", "claim", "context", "evidence", "release", "done"]
+SEVEN = ["inbox", "claim", "context", "evidence", "release", "done", "attach"]
 
 
 @pytest.fixture()
@@ -98,9 +98,9 @@ def client(hive):
     c.close()
 
 
-def test_lists_exactly_six_tools(client):
+def test_lists_exactly_seven_tools(client):
     tools = client.send("tools/list")["result"]["tools"]
-    assert sorted(t["name"] for t in tools) == sorted(SIX)
+    assert sorted(t["name"] for t in tools) == sorted(SEVEN)
     assert not any("decide" in t["name"] for t in tools)
     for t in tools:
         assert "never take a decision" in t["description"] and t["inputSchema"]["type"] == "object"
@@ -108,7 +108,7 @@ def test_lists_exactly_six_tools(client):
 
 def test_list_flag_prints_the_names():
     out = subprocess.run([sys.executable, "-m", "total_recall", "mcp", "--work", "--list"], capture_output=True, text=True, check=True)
-    assert out.stdout.split() == SIX
+    assert out.stdout.split() == SEVEN
 
 
 def test_claim_evidence_release_and_done(client, hive):
@@ -141,8 +141,10 @@ def test_claim_evidence_release_and_done(client, hive):
     err, got = client.tool("claim", project="p")                      # the card it gave back comes last: it moves on
     assert not err and got["task"]["id"] == b
     err, d = client.tool("done", card=b[:8], evidence="check passed; merge not done")
-    assert not err and d["status"] == "done" and d["closed_with_open_blockers"] == []
-    assert _api(hive, "GET", f"/api/tasks/{b}")["status"] == "done"
+    # an agent's done hands the card in for review: a person accepts it, or its pull request's merge closes it
+    assert not err and d["status"] == "needs-review" and d["closed_with_open_blockers"] == [] and "review" in d["message"]
+    held = _api(hive, "GET", f"/api/tasks/{b}")
+    assert held["status"] == "needs-review" and not held["metadata"].get("lease_expires")
     assert any("check passed" in x["body"] for x in _api(hive, "GET", f"/api/tasks/{b}/comments")["results"])
     err, got = client.tool("claim", project="p")                      # nothing else left: the given-back card again
     assert not err and got["task"]["id"] == a
@@ -155,3 +157,38 @@ def test_claim_with_nothing_workable_and_inbox(client):
     assert not err and isinstance(inbox, dict)
     err, _ = client.tool("claim")
     assert err
+
+
+def test_done_refuses_a_decision_by_name_and_leaves_it_open(client, hive):
+    d = _api(hive, "POST", "/api/tasks", {"title": "Pick a test runner", "project": "p", "description": ACCEPT,
+                                         "metadata": {"kind": "decide", "options": [{"key": "a", "label": "pytest"}, {"key": "b", "label": "unittest"}],
+                                                      "recommended": "a"}})["id"]
+    err, text = client.tool("done", card=d[:8], evidence="I pick pytest")
+    assert err and "A decision is a person's: it waits in their inbox" in text
+    card = _api(hive, "GET", f"/api/tasks/{d}")
+    assert card["status"] == "todo"
+    assert not any("I pick pytest" in x["body"] for x in _api(hive, "GET", f"/api/tasks/{d}/comments")["results"])
+
+
+def test_claim_a_named_card_and_409_on_someone_elses_lease(client, hive):
+    a = _api(hive, "POST", "/api/tasks", {"title": "first", "project": "p", "description": ACCEPT, "priority": 1})["id"]
+    b = _api(hive, "POST", "/api/tasks", {"title": "second", "project": "p", "description": ACCEPT, "priority": 2})["id"]
+    err, got = client.tool("claim", card=b[:8])
+    assert not err and got["task"]["id"] == b and got["task"]["metadata"]["claimed_by"] == "mcp-test" and got["context"]
+    assert _api(hive, "GET", f"/api/tasks/{a}")["status"] == "todo", "only the named card is claimed"
+    err, text = client.tool("claim", card=b[:8], agent="someone-else")
+    assert err and "409" in text and "held by mcp-test" in text
+    err, text = client.tool("claim", card="abc")
+    assert err and "6 or more characters" in text
+
+
+def test_attach_puts_a_file_on_the_card(client, hive, tmp_path):
+    a = _api(hive, "POST", "/api/tasks", {"title": "shot", "project": "p", "description": ACCEPT})["id"]
+    f = tmp_path / "shot.png"
+    f.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 64)
+    err, got = client.tool("attach", card=a[:8], path=str(f), caption="the board at 390 px")
+    assert not err and got["name"] == "shot.png" and got["markdown"].endswith(f"(/attachments/{got['id']})")
+    listed = _api(hive, "GET", f"/api/tasks/{a}/attachments")["results"]
+    assert [x["caption"] for x in listed] == ["the board at 390 px"]
+    err, text = client.tool("attach", card=a[:8], path=str(tmp_path / "missing.png"))
+    assert err and "Nothing was attached" in text

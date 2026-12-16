@@ -175,7 +175,7 @@ class Sandbox:
         if any(x in cmd for x in ("&&", "||", ";", "|", "`", "$(", ">", "<")):
             return "the card's check must be one plain command, with no pipes, redirects or chaining"
         if not is_trusted(cmd):
-            return f"the card's check is not trusted on this machine yet: a person reads it and runs `tr trust <card>` ({cmd[:120]})"
+            return f"the card's check is not trusted on this machine yet: a person reads it and runs `tr-board trust <card>` ({cmd[:120]})"
         return None
 
     def run_check(self) -> tuple[int, str]:

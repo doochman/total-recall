@@ -47,13 +47,15 @@ class TestHelpOutput:
         assert r.returncode == 0
 
     def test_top_level_help_contains_sections(self):
+        # --help is the backlog a newcomer needs; `memory --help` is the whole tree, with every section it printed before
         r = _run("--help")
-        combined = r.stdout + r.stderr
-        for section in ("START HERE", "MEMORY LIBRARY", "MEMORY OPS", "AUTONOMOUS"):   # the sections the help prints today
-            assert section in combined, f"Section '{section}' missing from --help"
-        # a newcomer's first commands are listed first, as in the README
-        for command in ("demo", "hive start", "explore", "mcp --work"):
-            assert command in combined.split("MEMORY LIBRARY")[0], f"'{command}' missing from START HERE"
+        assert r.returncode == 0
+        for command in ("demo", "hive start", "explore", "join", "doctor", "server-check", "mcp --work", "memory --help"):
+            assert command in r.stdout, f"'{command}' missing from --help"
+        assert "MEMORY OPS" not in r.stdout
+        full = _run("memory", "--help")
+        for section in ("START HERE", "MEMORY LIBRARY", "MEMORY OPS", "AUTONOMOUS"):
+            assert section in full.stdout, f"Section '{section}' missing from memory --help"
 
     def test_live_sync_help(self):
         r = _run("live-sync", "--help")
@@ -331,11 +333,11 @@ class TestNewV037Commands:
     # ── help banner includes new commands ────────────────────────────────
 
     def test_help_mentions_delete(self):
-        r = _run("--help")
+        r = _run("memory", "--help")
         assert "delete" in r.stdout
 
     def test_help_mentions_tags(self):
-        r = _run("--help")
+        r = _run("memory", "--help")
         assert "tags" in r.stdout
 
     def test_help_mentions_find_dupes(self):

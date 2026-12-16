@@ -239,7 +239,7 @@ flowchart TB
 | **Night shift and early riser** | Every regression at each repository's real `main`, with no model. Then a capped agent reads the night | `tools/nightshift.py`, `docs/NIGHT-SHIFT.md` |
 | **pr_sync** | Links pull requests to cards and writes their state changes as card events. The merge queue is a view of them | `tools/pr_sync.py` |
 | **Ledger and trust ladder** | Every state change as one append-only row, written with the change; the level each kind of work has earned | `task_events.py`, `task_trust.py` |
-| **Work MCP** | Six tools for any agent host (inbox, claim, context, evidence, release, done), with no decide tool by design | `work_mcp.py`, `docs/WORK-MCP.md` |
+| **Work MCP** | Seven tools for any agent host (inbox, claim, context, evidence, release, done, attach), with no decide tool by design | `work_mcp.py`, `docs/WORK-MCP.md` |
 | **Compiled memory** | Answered decisions and lessons, written into each repo's AGENTS.md | `compiled_memory.py` |
 | **dispatch** | Hands a card to a cloud agent (Claude via GitHub Actions, or Copilot) through an issue; its PR comes back to the card | `tools/dispatch.py` |
 | **tr and skills** | The same contract from a shell. `tr-harness` is the work loop, `tr-groom` is the agent on the loop | `scripts/tr`, `skills/` |
@@ -260,14 +260,14 @@ tr context <card>                          # what to read first: the board's lin
 tr links total-recall                      # the board's architecture, target UI/UX, docs, README, repository and environments
 tr next total-recall --tier capable        # claim the next card this model may take: never blocked, never a decision
 tr note <card> --kind evidence "what changed, the commit, the test output"
-tr done <card> "evidence"                  # or: tr release <card> "the question or the blocker"
+tr done <card> "evidence"                  # in review until a person accepts it or its PR merges; or: tr release <card> "why"
 tr link <card> https://github.com/o/r/pull/12   # pr_sync keeps its state; tr prs prints the merge queue
 tr inbox · tr groom · tr opinion <card> ux "…" · tr shelf · tr trust <card> · tr ladder · tr events <card> · tr compile-memory <project>
 tr timer my-loop 50 · tr report my-loop    # work for 50 minutes on the Hive's clock; read what the loop did
 ```
 
 Or as an MCP server for Claude Code and other hosts: `claude mcp add total-recall-work -- total-recall mcp --work`.
-It has six tools, and no decide tool, because agents never answer decisions ([docs/WORK-MCP.md](WORK-MCP.md)).
+It has seven tools, and no decide tool, because agents never answer decisions ([docs/WORK-MCP.md](WORK-MCP.md)).
 
 | What | How |
 |---|---|

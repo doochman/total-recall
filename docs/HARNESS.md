@@ -26,13 +26,16 @@ curl -s -X POST "$H/api/tasks/$ID/comments" -H 'Content-Type: application/json' 
   -d '{"author":"my-model-name","kind":"evidence","body":"What changed, the commit, the test output, what is not proven."}'
 curl -s -X POST "$H/api/tasks/$ID/attachments?name=after.png&caption=After&by=my-model-name" --data-binary @after.png
 
-# 5a. Done: only when the Accept line is true.
-curl -s -X PATCH "$H/api/tasks/$ID" -H 'Content-Type: application/json' -d '{"status":"done"}'
+# 5a. Hand it in, only when the Accept line is true: needs-review. A person accepts it in their inbox, or it closes when its
+#     pull request merges (pushed with a PR open is review; merged is done). A decision is refused here (403): it is a person's.
+curl -s -X PATCH "$H/api/tasks/$ID" -H 'Content-Type: application/json' -d '{"status":"needs-review"}'
 # 5b. Or give it back with the question or the blocker you found. It returns to the queue with your reason on it.
 curl -s -X POST "$H/api/tasks/$ID/release?agent=my-model-name&reason=Which+estate+is+the+sample%3F"
 ```
 
-Then go to 1. One card at a time. As a command line: `tr next <project> --tier capable`, `tr note`, `tr attach`, `tr done`, `tr release`.
+Then go to 1. One card at a time. As a command line: `tr-board next <project> --tier capable`, `tr-board note`, `tr-board attach`,
+`tr-board done` (hands it in for review; `--close` closes it outright, for the operator), `tr-board release`. `tr-board claim <id>`
+takes one named card on the same lease; `tr-board block <card> <blocker>` and `tr-board unblock` link what a card waits for.
 A card you gave back comes to you last: `next` offers every other workable card first, so one card that needs a person never
 stops a run. `tr list <project> --workable` shows the same set `next` chooses from.
 
@@ -58,7 +61,7 @@ model could take today.
 | `title` | One line, imperative, names the thing that changes. |
 | `description` | Markdown: **What is wrong** (with evidence), **Do**, **Accept**, **Not proven**. It is the specification; it is not a log. A card without an Accept line is not workable. |
 | `priority` | Lower is sooner. 1-99 is the current sprint, 100-199 the next, 200 and up later. |
-| `status` | `todo`, `in-progress`, `done`, `rejected`. |
+| `status` | `todo`, `in-progress`, `needs-review`, `done`, `rejected`. |
 | `metadata.project` | Which backlog the card belongs to. |
 | `metadata.kind` | `decide` is a person's decision and is never handed to an agent; `map` is a note; `prompt` is a prompt sent to this computer and its answer, and is never handed to an agent either (see "Prompts"). Absent means work. |
 | `metadata.badge` | What kind of story: `no-regret`, `big-ticket`, `fork` (a choice that sends the work one way or another), `bug`. |
@@ -86,6 +89,7 @@ null value removes the key).
 | `?status=` that is not a status, or a `limit` outside 1 to 10000 | 422. |
 | The timeline or attachments of an id that is not a card | 404 (not an empty list). Ids are whole: the API does not take a shortened id, `tr` does. |
 | `/decide` on a card that is not a decision | 422. A work card closes with `status: done`, never through an answer. |
+| `PATCH status=done` or `rejected` on a decision | 403, for every token. A decision is answered on the board or through `/decide`. |
 
 `GET /api/tasks` returns at most `limit` cards (default 100) and says `"truncated": true` when there are more: ask with `limit=10000`
 when you mean the whole backlog. `metadata` is always merged: sending one key changes one key. To move a card to another backlog: `PATCH {"metadata": {"project": "other"}}`.
@@ -93,7 +97,7 @@ when you mean the whole backlog. `metadata` is always merged: sending one key ch
 ## Rules
 
 1. **A decision is never yours, and you raise it as choices.** Create a card with `metadata.kind = "decide"`, `metadata.options` (two to four, each `{key, label, detail}`) and `metadata.recommended` (your pick, with the reasoning in the description), and add it to the `blocked_by` of the card that needs it. The person answers on the board; the answer arrives as `metadata.decision` (`choice`, `label`, `text`) and the card closes. Read `text`: it may change the option.
-2. **Done means the Accept line is true.** If part is done, leave the card in progress, say exactly what is left in a comment, and release it.
+2. **Handing in means the Accept line is true.** An agent's done is `needs-review`; a person or the merge closes it. If part is done, leave the card in progress, say exactly what is left in a comment, and release it.
 3. **Evidence is on the card.** Code: the commit and the test output. Something a person sees: a screenshot attached. A measurement: the number and how it was taken. Say what you did not prove.
 4. **Nothing outward without a card that says so.** No push, deploy to a shared environment, deletion or message to anyone unless the card's Do line names it.
 5. **Hold one card.** Release before taking another. Send a heartbeat while you work; a lease that runs out gives the card to someone else.
@@ -204,14 +208,14 @@ says what did not fit. Read it before step 3 of the loop; it replaces gathering 
 
 ## The work MCP: the loop without shell rules
 
-`total-recall mcp --work` is a stdio MCP server with six tools over the Hive: `inbox`, `claim` (the card and its context pack together), `context`, `evidence`, `release`, `done`. There is no decide tool: agents never answer decisions. Register it with `claude mcp add total-recall-work -- total-recall mcp --work`. See `docs/WORK-MCP.md`.
+`total-recall mcp --work` is a stdio MCP server with seven tools over the Hive: `inbox`, `claim` (the next card or a named one, with its context pack), `context`, `evidence`, `release`, `done` (hands it in for review), `attach`. There is no decide tool: agents never answer decisions. Register it with `claude mcp add total-recall-work -- total-recall mcp --work`. See `docs/WORK-MCP.md`.
 
 ## One worktree per card: tr start
 
 `tr start <card>` makes `~/tr-work/<project>/<id8>-<slug>` on branch `tr/<id8>-<slug>` from `origin/main` of the project's
 repository (mapped in `~/.config/total-recall/repos.json`), or reuses it. It claims the card, writes the context pack to `.tr/context.md`
 (git-ignored), and opens Claude there with the pack as the first message (`--headless` runs `claude -p`). `tr where <card>` prints
-the tree; `tr clean` removes trees whose card is done and whose branch is merged, and nothing else. A person's own checkout is
+the tree; `tr clean` removes trees whose card is done or in review and whose branch is merged, and nothing else. A person's own checkout is
 never touched.
 
 Each entry in `repos.json` can also say how to test that repository, which the unattended loop needs before it may push:

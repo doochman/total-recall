@@ -23,7 +23,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | Page | What it covers |
 |---|---|
 | [The agent contract](HARNESS.md) | Claiming a card, the context pack, evidence, handing work back |
-| [The work MCP](WORK-MCP.md) | The six tools any agent host can use, and why there is no decide tool |
+| [The work MCP](WORK-MCP.md) | The seven tools any agent host can use, and why there is no decide tool |
 | [API reference](api/) · [CLI reference](cli/) · [The Hive](hive/) | The HTTP API, the command line, and the server |
 
 ## Background

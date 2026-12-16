@@ -123,8 +123,10 @@ One board for all your projects, built so a person and an agent read the same th
 
 ```bash
 total-recall hive start --db ~/team.db &     # the backlog and its API, on :8000
-total-recall explore --db ~/team.db          # the board and the inbox, on :7331
+total-recall explore --db ~/team.db          # the board and the inbox: open http://localhost:7331/board
 ```
+
+The board waits for the Hive to create the database, so the two lines can run one straight after the other.
 
 **2. Add a card.** Type one sentence into *Add a card*, such as "The export button is missing on the project page". A model
 drafts the card, with the work to do, an Accept line and a size, for you to check and save.
@@ -265,7 +267,7 @@ is optional. The name stayed, because the record of every decision and hand-back
 |---|---|
 | [The guide](https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md) | The inbox in depth, roles, the trust ladder, settings, the architecture, and running and sharing it |
 | [The agent contract](https://github.com/doochman/total-recall/blob/main/docs/HARNESS.md) | How an agent claims a card, what it reads first, and how it hands work back |
-| [The work MCP](https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md) | The six tools any agent host can use |
+| [The work MCP](https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md) | The seven tools any agent host can use |
 | [The night shift](https://github.com/doochman/total-recall/blob/main/docs/NIGHT-SHIFT.md) | Test runs at night with no AI, and the morning brief |
 | [Leaving the desk](https://github.com/doochman/total-recall/blob/main/docs/LEAVE-THE-DESK.md) | Running agents unattended, and deciding from your phone |
 | [Sharing the board](https://github.com/doochman/total-recall/blob/main/docs/SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |

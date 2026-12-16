@@ -722,16 +722,70 @@ def served(monkeypatch):
 def test_explore_binds_localhost_by_default(cli, db, served):
     cli("store", "something to explore", "--db", db)
     r = cli("explore", "--db", db)
-    assert r.code == 0 and "MEMORY EXPLORER" in r.out
+    assert r.code == 0 and "THE BOARD AND THE INBOX" in r.out and "http://localhost:7331/board" in r.out
     [call] = served
     assert (call["host"], call["port"]) == ("127.0.0.1", 7331)
     r = cli("explore", "--db", db, "--host", "0.0.0.0", "--port", "9123", "--force")
     assert (served[-1]["host"], served[-1]["port"]) == ("0.0.0.0", 9123)
 
 
-def test_explore_of_a_missing_db_exits_1(cli, tmp_path, served):
-    r = cli("explore", "--db", tmp_path / "nope.db")
-    assert r.code == 1 and "Database not found" in r.out and not served
+def test_explore_of_a_missing_db_creates_it_after_waiting_for_the_hive(cli, tmp_path, served, monkeypatch):
+    """`hive start --db X &` then `explore --db X` failed with "Database not found": the Hive makes the file a moment later."""
+    monkeypatch.setattr(tr_main, "_DB_WAIT", 0.3)
+    db = tmp_path / "new" / "team.db"
+    r = cli("explore", "--db", db)
+    assert r.code == 0 and "waiting up to 10 s for the Hive" in r.out and "Created" in r.out and served
+    with sqlite3.connect(db) as c:
+        assert c.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0          # the schema the Hive would make
+
+
+def test_explore_waits_for_the_hive_to_make_the_database(tmp_path, monkeypatch):
+    import threading
+
+    from total_recall import migrate
+    db = tmp_path / "team.db"
+
+    def hive_starts():
+        time.sleep(0.4)
+        conn = sqlite3.connect(db)
+        migrate.migrate(conn)
+        conn.close()
+
+    t = threading.Thread(target=hive_starts)
+    t.start()
+    assert tr_main._db_ready(str(db), wait=5) == "waited"
+    t.join()
+    assert tr_main._db_ready(str(db), wait=5) == "ready"                           # there already: opened at once
+
+
+def test_explore_of_a_database_it_cannot_create_exits_1(cli, served, monkeypatch):
+    monkeypatch.setattr(tr_main, "_DB_WAIT", 0.1)
+    r = cli("explore", "--db", "/proc/no-such-place/team.db")
+    assert r.code == 1 and "Cannot open or create the database" in r.out and not served
+
+
+def test_short_help_is_the_backlog_and_memory_help_is_everything(cli):
+    r = cli("--help")
+    assert r.code == 0 and "usage: total-recall <command>" in r.out
+    for needed in ("demo", "hive start", "explore", "join", "doctor", "server-check", "mcp --work", "total-recall memory --help"):
+        assert needed in r.out
+    for memory in ("prune", "Ebbinghaus", "intent", "TOTAL_RECALL_TEMPORAL", "live-sync"):
+        assert memory not in r.out
+    assert len(r.out.splitlines()) < 30
+    full = cli("memory", "--help")
+    assert full.code == 0 and "prune decay" in full.out and "usage: total-recall" in full.out
+    assert cli("memory").out == full.out
+
+
+def test_memory_commands_keep_their_names_and_work_under_memory_too(cli, db):
+    assert cli("store", "kept by its old name", "--db", db).code == 0
+    assert cli("memory", "store", "and under memory", "--db", db).code == 0
+    assert count(db) == 2
+
+
+def test_explore_help_is_about_the_board(cli):
+    r = cli("explore", "--help")
+    assert r.code == 0 and "the board and the inbox" in r.out and "Ramanujan" not in r.out and "Memory Explorer" not in r.out
 
 
 def test_demo_seeds_once_and_serves_on_localhost(cli, tmp_path, served):
@@ -776,7 +830,8 @@ def hive_app(monkeypatch):
 def test_hive_start_binds_localhost_unless_told(cli, db, served, hive_app):
     """Bug: `hive start` bound 0.0.0.0 by default, with auth off unless HIVE_SECRET is set."""
     r = cli("hive", "start", "--db", db, "--no-browser")
-    assert r.code == 0 and "H I V E   M I N D" in r.out and "disabled" in r.out
+    assert r.code == 0 and "T H E   H I V E" in r.out and "disabled" in r.out
+    assert "BOARD" in r.out and "/board" in r.out and "← open this" in r.out and "live-sync" not in r.out and "/mcp/sse" not in r.out
     assert (served[-1]["host"], served[-1]["port"]) == ("127.0.0.1", 8000)
     assert hive_app[-1] == str(Path(db).resolve())
     cli("hive", "start", "--db", db, "--host", "0.0.0.0", "--port", "8123", "--secret", "s3", "--no-browser")
