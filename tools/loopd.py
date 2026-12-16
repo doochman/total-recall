@@ -18,6 +18,8 @@ decisions waiting. It is the only thing on this computer that starts an agent on
   * What the agent may do is a permission file written per run from the AUTONOMY the board decided (decision card 324f1861; "a" until it is answered).
     Permission rules are a guardrail, not a sandbox (see the sandbox card); say so wherever this is described.
   * Away mode runs windows of work back to back with a daily cap, and a circuit breaker: three runs in a row that close nothing pause it.
+  * The Claude allowance is the host's: a run that hits the plan's limit, or the reserve kept for the host (LOOPD_RESERVE, percent
+    of the week, default 40), is stopped, and no run starts until the reset the stream reported.
   * Everything the phone asked for is appended to $LOOPD_STATE/audit.jsonl (no tokens).
 
 Messages (LOOPD_NOTIFY_URL for ntfy, LOOPD_DISCORD_WEBHOOK for Discord) and the heartbeat (LOOPD_HEARTBEAT_URL) are off until configured. A message carries no card title, repository or name.
@@ -264,6 +266,113 @@ def add_minutes(m):
     jwrite(STATE / "day.json", {"date": time.strftime("%Y-%m-%d"), "minutes": round(minutes_today() + m, 1)})
 
 
+# ── The Claude allowance (card 1ef9c741). The loop shares the host's subscription; on 2026-12-15 a run used up the host's week.
+# What the CLI tells us, and all we use: in stream-json it writes rate_limit_event lines, {"rate_limit_info": {"status": allowed |
+# allowed_warning | rejected, "resetsAt": <epoch>, "unifiedWindows": {"five_hour"|"seven_day": {"utilization": 0..1, "resetsAt",
+# "status"}}}}, and at the limit an assistant text and a result "You've hit your weekly limit · resets 11pm (Europe/Berlin)".
+# There is no command that reports plan usage, so the loop learns it only from its own runs' streams.
+RESERVE = max(0.0, min(100.0, float(os.environ.get("LOOPD_RESERVE", "40"))))   # percent of the weekly allowance kept for the host
+ALLOWANCE_LIMIT = "the Claude allowance reached its limit"
+ALLOWANCE_RESERVE = "the Claude allowance reached the reserve kept for the host"
+LIMIT_TEXT = re.compile(r"hit your (?P<what>[\w -]+?) limit\b.*?resets (?P<when>[^()\n]+?)\s*(?:\((?P<tz>[\w/+-]+)\))?\s*$", re.I | re.S)
+
+
+def allowance():
+    return jread(STATE / "allowance.json", {})
+
+
+def allowance_block():
+    """(reason, until) while new runs must wait for the allowance, else None."""
+    a = allowance()
+    return (a["reason"], a["until"]) if a.get("until") and a["until"] > time.time() else None
+
+
+def _reset_from_text(when, tz, now=None):
+    """'11pm', '10:50am' or 'Dec 18, 11pm' in the named zone, as the next such moment; None if it cannot be read."""
+    from datetime import datetime, timedelta
+    try:
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo(tz) if tz else None
+    except Exception:
+        zone = None
+    m = re.search(r"(\d{1,2})(?::(\d{2}))?\s*([ap]m)", when, re.I)
+    if not m:
+        return None
+    hour = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "pm" else 0)
+    base = datetime.fromtimestamp(now or time.time(), zone)
+    at = base.replace(hour=hour, minute=int(m.group(2) or 0), second=0, microsecond=0)
+    day = re.search(r"([A-Z][a-z]{2})\w* (\d{1,2})", when)
+    if day:
+        try:
+            at = at.replace(month=datetime.strptime(day.group(1), "%b").month, day=int(day.group(2)))
+            if at < base:
+                at = at.replace(year=at.year + 1)
+        except ValueError:
+            pass
+    while at <= base:
+        at += timedelta(days=1)
+    return at.timestamp()
+
+
+def allowance_seen(ev, now=None):
+    """What one stream event says about the allowance: (reason, until) when runs must stop, else None. Usage is saved as it is seen."""
+    now = now or time.time()
+    if not isinstance(ev, dict):
+        return None
+    if ev.get("type") == "rate_limit_event" and isinstance(ev.get("rate_limit_info"), dict):
+        info = ev["rate_limit_info"]
+        wins = info.get("unifiedWindows") if isinstance(info.get("unifiedWindows"), dict) else {}
+        a = allowance()
+        a["windows"] = {k: {f: w.get(f) for f in ("utilization", "resetsAt", "status")} for k, w in wins.items() if isinstance(w, dict)}
+        a["seen"] = now
+        jwrite(STATE / "allowance.json", a)
+        hit = [w for w in wins.values() if isinstance(w, dict) and w.get("status") == "rejected"]
+        if info.get("status") == "rejected" or hit:
+            until = max([w.get("resetsAt") or 0 for w in hit] + [info.get("resetsAt") or 0])
+            return ALLOWANCE_LIMIT, until or now + 3600
+        week = wins.get("seven_day") or {}
+        used = week.get("utilization")
+        if RESERVE > 0 and isinstance(used, (int, float)) and used * 100 >= 100 - RESERVE and (week.get("resetsAt") or 0) > now:
+            return f"{ALLOWANCE_RESERVE} ({round(used * 100)}% of the week used, {RESERVE:g}% kept)", week["resetsAt"]
+        return None
+    texts = []
+    if ev.get("type") == "result" and isinstance(ev.get("result"), str):
+        texts.append(ev["result"])
+    msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
+    if ev.get("type") == "assistant":
+        texts += [c.get("text", "") for c in (msg.get("content") if isinstance(msg.get("content"), list) else []) if isinstance(c, dict) and c.get("type") == "text"]
+    for t in texts:
+        m = LIMIT_TEXT.search(t.strip()) if len(t) < 300 else None
+        if m:
+            # the reset time of the window that was refused, if the stream named it; else the time in the words; else an hour
+            wins = (allowance().get("windows") or {}).values()
+            known = [w.get("resetsAt") for w in wins if w.get("status") == "rejected" and (w.get("resetsAt") or 0) > now]
+            return ALLOWANCE_LIMIT, (max(known) if known else None) or _reset_from_text(m.group("when"), m.group("tz"), now) or now + 3600
+    return None
+
+
+def block_allowance(reason, until, run=None):
+    """Hold every new run until the reset the stream reported."""
+    a = allowance()
+    if a.get("until") == until and a.get("reason") == reason:
+        return
+    a.update(reason=reason, until=until, run=run, at=time.time())
+    jwrite(STATE / "allowance.json", a)
+    audit("loopd", "allowance", run=run, reason=reason, until=until)
+
+
+def allowance_status():
+    a, b = allowance(), allowance_block()
+    wins = a.get("windows") or {}
+    used = {k: round(w["utilization"] * 100) for k, w in wins.items() if isinstance(w.get("utilization"), (int, float)) and (w.get("resetsAt") or 0) > time.time()}
+    return {"blocked": bool(b), "reason": b[0] if b else None, "until": b[1] if b else None, "reserve": RESERVE,
+            "week_used": used.get("seven_day"), "five_hour_used": used.get("five_hour"), "seen": a.get("seen")}
+
+
+def _until_text(until):
+    return time.strftime("%a %H:%M", time.localtime(until))
+
+
 # ── Messages (generic text only) and the heartbeat ──────────────────────────────────────────────────────────────────────────────────────
 _last_msg = {}
 DISCORD_URL = os.environ.get("LOOPD_DISCORD_WEBHOOK", "")
@@ -348,6 +457,9 @@ def start_run(project, tier, minutes, budget, source, away=False):
             raise ValueError("a run is already going")
         if (STATE / "paused").exists() and not away:
             raise ValueError("paused: resume first")
+        held = allowance_block()
+        if held:
+            raise ValueError(f"{held[0]}; the loop waits until it resets ({_until_text(held[1])})")
         if project not in PROJECTS:
             raise ValueError(f"project must be one of {', '.join(PROJECTS)}")
         if tier not in MODEL:
@@ -376,11 +488,12 @@ def start_run(project, tier, minutes, budget, source, away=False):
         except Exception as exc:
             raise ValueError(f"the Hive did not start the timer: {exc}")
         log = open(d / "log.jsonl", "ab")
+        log_start = log.tell()          # two runs in one second share a folder: read only this run's lines
         env = {**os.environ, "TR_AGENT": run["agent"]}
         proc = subprocess.Popen(cmd, cwd=WORKDIR, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=env)
         run["pid"] = proc.pid
         jwrite(d / "meta.json", {k: v for k, v in run.items() if k != "proc"})
-        RUN["cur"] = {**run, "proc": proc, "dir": d}
+        RUN["cur"] = {**run, "proc": proc, "dir": d, "read_at": log_start}
         threading.Thread(target=watch, args=(RUN["cur"],), daemon=True).start()
         audit(source, "start", run=rid, project=project, tier=tier, minutes=minutes, autonomy=auto)
         return {k: v for k, v in run.items()}
@@ -413,9 +526,32 @@ def finish(cur, why):
     meta = jread(d / "meta.json", {})
     meta.update({"state": why, "ended": time.time(), "closed": done, "released": len(rep.get("released", [])), "decisions_raised": len(rep.get("decisions_raised", [])),
                  "discovered": len(rep.get("discovered", [])), "exit": cur["proc"].returncode})
+    if cur.get("allowance"):
+        meta["allowance"] = {"reason": cur["allowance"][0], "until": cur["allowance"][1]}
     jwrite(d / "meta.json", meta)
     add_minutes((time.time() - run["started"]) / 60)
     return meta
+
+
+def read_allowance(cur):
+    """Read the run's stream from where we left off; the first word that the allowance is spent (or at the reserve) is kept on the run."""
+    try:
+        with open(cur["dir"] / "log.jsonl", "rb") as f:
+            f.seek(cur.get("read_at", 0))
+            chunk = f.read()
+    except OSError:
+        return cur.get("allowance")
+    end = chunk.rfind(b"\n") + 1               # a line still being written is read next time
+    cur["read_at"] = cur.get("read_at", 0) + end
+    for ln in chunk[:end].splitlines():
+        try:
+            hit = allowance_seen(json.loads(ln))
+        except ValueError:
+            continue
+        if hit and not cur.get("allowance"):
+            cur["allowance"] = hit
+            block_allowance(*hit, run=cur["id"])
+    return cur.get("allowance")
 
 
 def watch(cur):
@@ -427,6 +563,9 @@ def watch(cur):
             break
         if time.time() > deadline:
             why = "time limit"
+            break
+        if read_allowance(cur):
+            why = cur["allowance"][0]
             break
         time.sleep(0.5)
     if why:
@@ -440,11 +579,15 @@ def watch(cur):
         proc.wait()
     else:
         why = "finished" if proc.returncode == 0 else "failed"
+    if why in ("finished", "failed") and read_allowance(cur):   # the CLI ends by itself at the limit: say why
+        why = cur["allowance"][0]
     if cur.get("prompt"):
         finish_prompt(cur, why)
         return
     meta = finish(cur, why)
-    if why == "failed":
+    if cur.get("allowance"):
+        notify("allowance", f"The loop stopped: {why}. It waits until {_until_text(cur['allowance'][1])}.")
+    elif why == "failed":
         notify("failed", "The loop failed. Open the loop page.")
     elif why == "time limit":
         notify("limit", "The loop hit its time limit and was stopped.")
@@ -584,10 +727,11 @@ def start_prompt(entry):
         run = {"id": rid, "project": entry["project"], "tier": entry["tier"], "minutes": minutes, "budget": PROMPT_BUDGET, "autonomy": auto, "source": "prompt",
                "agent": f"loopd-{rid}", "timer": f"loopd-{rid}", "started": time.time(), "state": "running", "away": False, "prompt": entry["id"]}
         log = open(d / "log.jsonl", "ab")
+        log_start = log.tell()          # two runs in one second share a folder: read only this run's lines
         proc = subprocess.Popen(cmd, cwd=entry["repo"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "TR_AGENT": run["agent"]})
         run["pid"] = proc.pid
         jwrite(d / "meta.json", run)
-        RUN["cur"] = {**run, "proc": proc, "dir": d}
+        RUN["cur"] = {**run, "proc": proc, "dir": d, "read_at": log_start}
         entry.update(state="running", started=run["started"], run=rid, autonomy=auto)
         save_prompt(entry)
         threading.Thread(target=watch, args=(RUN["cur"],), daemon=True).start()
@@ -604,10 +748,12 @@ def finish_prompt(cur, why):
     answer, cost, is_error = answer_of(d / "log.jsonl")
     ok = why == "finished" and not is_error
     took = (time.time() - cur["started"]) / 60
-    entry.update(state="done" if ok else "failed", why=why if not is_error else "the agent reported an error", ended=time.time(), answer=answer[:8000], cost=cost)
+    entry.update(state="done" if ok else "failed", why=why if not is_error or cur.get("allowance") else "the agent reported an error", ended=time.time(), answer=answer[:8000], cost=cost)
     save_prompt(entry)
     meta = jread(d / "meta.json", {})
     meta.update({"state": why, "ended": time.time(), "exit": cur["proc"].returncode, "closed": 1 if ok else 0})
+    if cur.get("allowance"):
+        meta["allowance"] = {"reason": cur["allowance"][0], "until": cur["allowance"][1]}
     jwrite(d / "meta.json", meta)
     add_minutes(took)
     foot = f"\n\n*{MODEL[cur['tier']]} · {took:.1f} min" + (f" · ${cost:.2f}" if isinstance(cost, (int, float)) else "") + f" · run {cur['id']}*"
@@ -676,7 +822,7 @@ def pickup_tick():
 
 def prompt_tick():
     """Start the oldest waiting prompt when nothing else is running and the loop is not paused."""
-    if not prompts_on() or (STATE / "paused").exists() or (RUN["cur"] and RUN["cur"]["proc"].poll() is None):
+    if not prompts_on() or (STATE / "paused").exists() or (RUN["cur"] and RUN["cur"]["proc"].poll() is None) or allowance_block():
         return
     waiting_ = sorted((e for e in list_prompts(50) if e["state"] == "queued"), key=lambda e: e["created"])
     if waiting_:
@@ -714,7 +860,8 @@ def away_after(meta):
         if not a.get("active"):
             return
         a["windows"] = a.get("windows", 0) + 1
-        a["streak"] = 0 if meta.get("closed", 0) > 0 or meta.get("decisions_raised", 0) > 0 else a.get("streak", 0) + 1
+        # a window the allowance cut short says nothing about the cards: it does not count toward the breaker
+        a["streak"] = a.get("streak", 0) if meta.get("allowance") else 0 if meta.get("closed", 0) > 0 or meta.get("decisions_raised", 0) > 0 else a.get("streak", 0) + 1
         a["closed"] = a.get("closed", 0) + meta.get("closed", 0)
         if a["streak"] >= 3:
             a["active"], a["ended"] = False, "breaker: three runs closed nothing"
@@ -739,6 +886,12 @@ def away_tick():
         if prompts_on() and any(e["state"] == "queued" for e in list_prompts(50)):
             return  # a person asked for something just now: that goes first
         if time.time() < a.get("next_at", 0):
+            return
+        held = allowance_block()
+        if held:
+            a["next_at"] = held[1]
+            a["note"] = f"{held[0]}; waiting until {_until_text(held[1])}"
+            away_save(a)
             return
         if minutes_today() + a["window"] > DAILY_MINUTES:
             a["next_at"] = time.time() + 900
@@ -840,7 +993,8 @@ def status():
     out = {"running": running, "paused": (STATE / "paused").exists(), "waiting": waiting(), "autonomy": autonomy(), "autonomy_text": AUTONOMY_TEXT[autonomy()],
            "minutes_today": round(minutes_today(), 1), "daily_limit": DAILY_MINUTES, "away": away_state(), "projects": PROJECTS, "now": time.time(),
            "notify": channels(), "heartbeat": bool(HEARTBEAT_URL), "runs": list_runs(5),
-           "board_url": os.environ.get("LOOPD_BOARD_URL", "http://127.0.0.1:7331/board"), "instances": cc_instances()}
+           "board_url": os.environ.get("LOOPD_BOARD_URL", "http://127.0.0.1:7331/board"), "instances": cc_instances(),
+           "allowance": allowance_status()}
     out["prompts"] = {"on": prompts_on(), "max": PROMPT_MAX, "minutes": PROMPT_MINUTES, "projects": [p for p in PROJECTS if Path(REPOS.get(p, "")).is_dir()],
                       "recent": [{k: e.get(k) for k in ("id", "text", "project", "tier", "state", "why", "created", "ended", "answer", "card", "cost")} for e in list_prompts(8)]}
     if running:
