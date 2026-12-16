@@ -141,11 +141,12 @@ const boardUrl = (s) => { const u = s.board_url || '/board'; return /^https?:\/\
 $('where').textContent = REMOTE ? 'away · ' + location.hostname.split('.')[0] : 'at the desk';
 function render(s) {
   show(true);
-  const r = s.run;
+  const r = s.run, q = s.allowance;
   $('state').className = 'state ' + (s.paused ? 'paused' : r ? 'run' : 'idle');
   $('state').textContent = r ? (r.prompt ? 'Running your prompt' : 'Running') : s.paused ? 'Paused' : 'Idle';
   $('detail').textContent = r ? `${r.project} · ${r.tier} · ${r.remaining_minutes != null ? Math.round(r.remaining_minutes) + ' min left' : r.minutes + ' min'}` :
-    `${Math.round(s.minutes_today)} of ${s.daily_limit} minutes used today`;
+    `${Math.round(s.minutes_today)} of ${s.daily_limit} minutes used today` + (q && q.week_used != null ? ` · ${q.week_used}% of the Claude week used (${q.reserve}% kept for you)` : '');
+  if (!r && q && q.blocked) $('detail').textContent = `Waiting for the Claude allowance until ${new Date(q.until * 1000).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'})}: ${q.reason}.`;
   $('last').textContent = r ? r.last || '' : '';
   $('wait').textContent = s.waiting == null ? '?' : s.waiting; $('wait').className = 'badge' + (s.waiting ? '' : ' zero');
   $('now').className = 'card hero wide ' + (s.paused ? 'paused' : r ? 'run' : '');
@@ -159,7 +160,7 @@ function render(s) {
       d.appendChild(document.createTextNode(sub)); a.append(b, d); $('go').appendChild(a); };
     (s.instances || []).forEach(i => tile(i.name || i.id, reach(i.url, i.served_port), i.up ? 'up' : 'down · start: ' + (i.start || '?'), i.up));
   }
-  $('start').disabled = !!r || s.paused; $('stop').disabled = !r;
+  $('start').disabled = !!r || s.paused || !!(q && q.blocked); $('stop').disabled = !r;
   $('pause').textContent = s.paused ? 'Resume' : 'Pause'; $('pause').className = s.paused ? 'go' : 'alt';
   $('policy').textContent = 'The loop may: ' + s.autonomy_text;
   if (!$('project').options.length) s.projects.forEach(p => $('project').add(new Option(p, p)));

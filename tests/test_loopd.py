@@ -613,3 +613,97 @@ def test_the_test_command_comes_from_repos_json(tmp_path, monkeypatch):
     sys.modules.pop("loopd", None)
     mod = importlib.import_module("loopd")
     assert mod.TESTS == {"web": "make test"}
+
+
+# ── The Claude allowance (card 1ef9c741): the loop never uses the part of the host's allowance kept for the host ─────────────────────
+LIMIT_LINES = [
+    {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": "RESET", "rateLimitType": "seven_day",
+                                                     "unifiedWindows": {"five_hour": {"utilization": 0, "resetsAt": "SOON", "status": "allowed"},
+                                                                        "seven_day": {"utilization": 1, "resetsAt": "RESET", "status": "rejected"}}}},
+    {"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "You've hit your weekly limit · resets 11pm (Europe/Berlin)"}]}},
+]
+
+
+def _agent(tmp_path, lines, then="sleep"):
+    """A stub agent that writes these stream lines and then keeps running (as a run that would go on) or exits 1 (as the CLI does)."""
+    f = tmp_path / "limit_agent.py"
+    f.write_text("import json, sys, time\n" + "".join(f"print(json.dumps({json.dumps(ln)}), flush=True)\n" for ln in lines)
+                 + ("time.sleep(30)\n" if then == "sleep" else "sys.exit(1)\n"))
+    return f"{sys.executable} {f}"
+
+
+def _lines(reset, week=None):
+    out = json.loads(json.dumps(LIMIT_LINES).replace('"RESET"', str(reset)).replace('"SOON"', str(reset - 3600)))
+    if week is not None:   # a run that is still allowed, at this share of the week
+        out = [{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed_warning", "resetsAt": reset, "unifiedWindows": {
+            "five_hour": {"utilization": 0.1, "resetsAt": reset - 3600, "status": "allowed"},
+            "seven_day": {"utilization": week, "resetsAt": reset, "status": "allowed_warning"}}}}]
+    return out
+
+
+def test_a_stream_that_hits_the_limit_stops_the_run_gives_the_card_back_and_records_the_reset(lp, tmp_path, monkeypatch):
+    reset = int(time.time()) + 7200
+    monkeypatch.setattr(lp, "AGENT_CMD", _agent(tmp_path, _lines(reset)))
+    code, run = call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable", "minutes": 5})
+    assert code == 200
+    assert wait_for(lambda: StubHive.released), "the card the run held was not given back"
+    assert "the%20Claude%20allowance%20reached%20its%20limit" in StubHive.released[0]
+    meta = wait_for(lambda: (m := lp.jread(lp.runs_dir() / run["id"] / "meta.json", {})).get("ended") and m)
+    assert meta["state"] == "the Claude allowance reached its limit" and meta["allowance"]["until"] == reset
+    assert lp.RUN["cur"]["proc"].returncode is not None, "the run was not stopped"
+    audit = [json.loads(ln) for ln in (lp.STATE / "audit.jsonl").read_text().splitlines()]
+    assert any(a["action"] == "allowance" and a["until"] == reset and a["run"] == run["id"] for a in audit)
+
+
+def test_after_the_limit_no_run_starts_until_the_reset_and_status_says_so(lp, tmp_path, monkeypatch):
+    reset = int(time.time()) + 7200
+    monkeypatch.setattr(lp, "AGENT_CMD", _agent(tmp_path, _lines(reset), then="exit"))   # the CLI ends by itself at the limit
+    run = call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable", "minutes": 5})[1]
+    assert wait_for(lambda: lp.jread(lp.runs_dir() / run["id"] / "meta.json", {}).get("allowance"))
+    code, body = call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable", "minutes": 5})
+    assert code == 409 and "Claude allowance reached its limit" in body["error"] and "waits until it resets" in body["error"]
+    st = call(lp, "GET", "/api/status")[1]["allowance"]
+    assert st["blocked"] and st["until"] == reset and st["week_used"] == 100 and st["reserve"] == 40
+    # the away loop's next window waits for the reset too
+    call(lp, "POST", "/api/away", {"on": True, "hours": 1, "projects": ["command-center"]})
+    monkeypatch.setattr(lp, "workable", lambda p, t: 3)
+    lp.RUN["cur"] = None
+    lp.away_tick()
+    a = lp.away_state()
+    assert lp.RUN["cur"] is None and a["next_at"] == reset and "allowance" in a["note"] and a.get("streak", 0) == 0
+    # once the reset has passed, runs start again
+    al = lp.allowance()
+    al["until"] = time.time() - 1
+    lp.jwrite(lp.STATE / "allowance.json", al)
+    monkeypatch.setattr(lp, "AGENT_CMD", "sleep 30")
+    assert call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable", "minutes": 5})[0] == 200
+    assert call(lp, "GET", "/api/status")[1]["allowance"]["blocked"] is False
+
+
+def test_a_run_stops_at_the_reserve_kept_for_the_host(lp, tmp_path, monkeypatch):
+    reset = int(time.time()) + 86400
+    monkeypatch.setattr(lp, "AGENT_CMD", _agent(tmp_path, _lines(reset, week=0.62)))
+    run = call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable", "minutes": 5})[1]
+    meta = wait_for(lambda: (m := lp.jread(lp.runs_dir() / run["id"] / "meta.json", {})).get("ended") and m)
+    assert meta["state"].startswith("the Claude allowance reached the reserve kept for the host") and "62% of the week used" in meta["state"]
+    assert call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable"})[0] == 409
+
+
+def test_below_the_reserve_a_run_goes_on_and_the_usage_is_shown(lp, tmp_path, monkeypatch):
+    reset = int(time.time()) + 86400
+    monkeypatch.setattr(lp, "AGENT_CMD", _agent(tmp_path, _lines(reset, week=0.22)))
+    call(lp, "POST", "/api/start", {"project": "command-center", "tier": "capable", "minutes": 5})
+    st = wait_for(lambda: (s := call(lp, "GET", "/api/status")[1])["allowance"]["week_used"] is not None and s)
+    assert st["running"] and st["allowance"] == {**st["allowance"], "blocked": False, "week_used": 22, "five_hour_used": 10}
+
+
+def test_the_reset_is_read_from_the_words_when_the_stream_gives_no_time(lp):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    berlin = ZoneInfo("Europe/Berlin")
+    now = datetime(2026, 12, 15, 23, 41, tzinfo=berlin).timestamp()
+    reason, until = lp.allowance_seen({"type": "result", "is_error": True, "result": "You've hit your weekly limit · resets 11pm (Europe/Berlin)"}, now)
+    assert reason == lp.ALLOWANCE_LIMIT and datetime.fromtimestamp(until, berlin) == datetime(2026, 12, 16, 23, 0, tzinfo=berlin)
+    until = lp._reset_from_text("10:50am", "Europe/Berlin", datetime(2026, 12, 11, 10, 33, tzinfo=berlin).timestamp())
+    assert datetime.fromtimestamp(until, berlin) == datetime(2026, 12, 11, 10, 50, tzinfo=berlin)
+    assert lp.allowance_seen({"type": "result", "result": "I raised the limit on the card; it resets the counter"}) is None
