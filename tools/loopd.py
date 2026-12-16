@@ -111,7 +111,7 @@ def _squad_repos():
 
 def _repos():
     """Where each project's code is; a prompt and a run work there. The joined squad wins; repos.json (the file `tr start`
-    reads, or TR_REPOS_FILE: project -> path, or -> {"path", "base", "test"}) fills in what the squad does not name;
+    reads, or TR_REPOS_FILE: project -> path, or -> {"path", "base", "test", "gh_user"}) fills in what the squad does not name;
     LOOPD_REPOS (JSON) overrides both."""
     out = {}
     try:
@@ -133,8 +133,49 @@ def _repos():
     return out
 
 
+def _gh_users():
+    """The GitHub account each board's pull requests are opened as: repos.json {"<project>": {"path": ..., "gh_user": "<login>"}}.
+    A computer whose gh holds several accounts opens them as the active one otherwise, which may not be allowed there (2026-12-15)."""
+    return {name: v["gh_user"].strip() for name, v in _repo_entries().items() if isinstance(v, dict) and str(v.get("gh_user") or "").strip()}
+
+
 REPOS = _repos()
 TESTS = _tests()
+GH_USERS = _gh_users()
+
+
+def _gh_env(project):
+    """(environment changes, state) for a run on this board. With a gh_user, that account's token from `gh auth token --user`
+    goes into this run's environment only, as GH_TOKEN; it is never written to a file, the audit log or the prompt.
+    State is None without a gh_user, "ok" with a token, "unavailable" when gh gave none (the run still starts, push only)."""
+    login = GH_USERS.get(project or "")
+    if not login:
+        return {}, None
+    try:
+        r = subprocess.run(["gh", "auth", "token", "--user", login], capture_output=True, text=True, timeout=15)
+        tok = r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        tok = ""
+    if tok and not any(c.isspace() for c in tok):
+        return {"GH_TOKEN": tok}, "ok"
+    return {}, "unavailable"
+
+
+def _run_env(agent, gh):
+    """The run's environment: this service's, the agent's name, and for a board with a gh_user only that account's token."""
+    env = {**os.environ, "TR_AGENT": agent}
+    if gh[1] is not None:
+        env.pop("GH_TOKEN", None)
+        env.pop("GITHUB_TOKEN", None)
+    env.update(gh[0])
+    return env
+
+
+def _gh_line(project, state):
+    if state != "unavailable":
+        return ""
+    return (f" Pull requests cannot be opened for this board: the GitHub account {GH_USERS.get(project)} gave no token on this computer."
+            " Push your tr/ branch only, do not run `gh pr create`, and say on the card that the pull request is still to be opened.")
 
 
 def _repo_dir(project):
@@ -194,7 +235,7 @@ def _test_line(project):
 def recipe(run):
     """The one prompt an agent is given. Nothing from a caller or a card is put into it except these four values."""
     return (f"You are the unattended Total Recall loop, run {run['id']}, started from the phone. Read ~/.claude/skills/tr-harness/SKILL.md and follow it exactly.\n"
-            f"Project: {run['project']}. Your tier: {run['tier']}. TR_AGENT={run['agent']} is already set in your environment: run `tr-board ...` plainly, one simple command per call, with no variable prefix, no pipes, no `cd`, no `&&`: those do not match the allowed commands. The board's repository is at {REPOS.get(run['project'], '(not mapped: release the card and say so)')}. {_test_line(run['project'])} For git use `git -C <repo path> <verb>`; read files with the Read tool; search with `grep -rn <pattern> <path>` or `git -C <repo path> grep -n <pattern>`. "
+            f"Project: {run['project']}. Your tier: {run['tier']}. TR_AGENT={run['agent']} is already set in your environment: run `tr-board ...` plainly, one simple command per call, with no variable prefix, no pipes, no `cd`, no `&&`: those do not match the allowed commands. The board's repository is at {REPOS.get(run['project'], '(not mapped: release the card and say so)')}. {_test_line(run['project'])}{_gh_line(run['project'], run.get('gh'))} For git use `git -C <repo path> <verb>`; read files with the Read tool; search with `grep -rn <pattern> <path>` or `git -C <repo path> grep -n <pattern>`. "
             f"Start your timer with the name {run['timer']} ({run['minutes']} minutes) and ask it at the top of every turn; when it says EXPIRED, give back the card you hold and stop.\n"
             f"What you may do: {AUTONOMY_TEXT[run['autonomy']]}\n"
             "Never switch branches in an existing checkout: make a worktree for the card with `git -C <repo path> worktree add ~/tr-work/<card> -b tr/<card>` and work only there (the Edit and Write tools may write under ~/tr-work). Work one card at a time, to its Accept line, with the evidence on the card. A decision is never yours: raise it as a card with options and move on. "
@@ -203,11 +244,11 @@ def recipe(run):
             f"At the end run: tr-board report {run['timer']}.")
 
 
-def prompt_recipe(entry, auto):
+def prompt_recipe(entry, auto, gh=None):
     """What the agent is given for a prompt: a fixed frame, then the words exactly as they were sent."""
     return (f"You are running one request that the host of this board sent (prompt {entry['id']}), on their computer, in the repository at {entry['repo']} (project {entry['project']}). "
             "Nobody is watching and nobody can answer a question: where the request is unclear, take the most careful reading and say what you assumed.\n"
-            f"What you may do: {AUTONOMY_TEXT[auto]}\n"
+            f"What you may do: {AUTONOMY_TEXT[auto]}{_gh_line(entry['project'], gh)}\n"
             "One simple command per call, with no variable prefix, no pipes, no `cd`, no `&&`: those do not match the allowed commands. For git use `git -C <repo path> <verb>`; read files with the Read tool; search with `grep -rn <pattern> <path>` or `git -C <repo path> grep -n <pattern>`. "
             f"Never switch branches in an existing checkout: if the request needs a change to tracked files, make a worktree with `git -C <repo path> worktree add ~/tr-work/prompt-{entry['id']} -b tr/prompt-{entry['id']}` and commit there. "
             "Do not take a card from the board unless the request says so. If the request needs something you are not allowed to do, do not look for another way: stop and say so. "
@@ -511,6 +552,9 @@ def start_run(project, tier, minutes, budget, source, away=False):
         auto = autonomy()
         run = {"id": rid, "project": project, "tier": tier, "minutes": minutes, "budget": budget, "autonomy": auto, "source": source,
                "agent": f"loopd-{rid}", "timer": f"loopd-{rid}", "started": time.time(), "state": "running", "away": away}
+        gh = _gh_env(project)
+        if gh[1]:
+            run["gh"] = gh[1]
         d = runs_dir() / rid
         d.mkdir(parents=True, exist_ok=True)
         jwrite(d / "settings.json", settings_for(auto, project))
@@ -524,13 +568,13 @@ def start_run(project, tier, minutes, budget, source, away=False):
             raise ValueError(f"the Hive did not start the timer: {exc}")
         log = open(d / "log.jsonl", "ab")
         log_start = log.tell()          # two runs in one second share a folder: read only this run's lines
-        env = {**os.environ, "TR_AGENT": run["agent"]}
+        env = _run_env(run["agent"], gh)
         proc = subprocess.Popen(cmd, cwd=WORKDIR, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=env)
         run["pid"] = proc.pid
         jwrite(d / "meta.json", {k: v for k, v in run.items() if k != "proc"})
         RUN["cur"] = {**run, "proc": proc, "dir": d, "read_at": log_start}
         threading.Thread(target=watch, args=(RUN["cur"],), daemon=True).start()
-        audit(source, "start", run=rid, project=project, tier=tier, minutes=minutes, autonomy=auto)
+        audit(source, "start", run=rid, project=project, tier=tier, minutes=minutes, autonomy=auto, **({"gh": gh[1]} if gh[1] else {}))
         return {k: v for k, v in run.items()}
 
 
@@ -754,16 +798,19 @@ def start_prompt(entry):
         d = runs_dir() / rid
         d.mkdir(parents=True, exist_ok=True)
         jwrite(d / "settings.json", settings_for(auto, entry["project"]))
-        words = prompt_recipe(entry, auto)
+        gh = _gh_env(entry["project"])
+        words = prompt_recipe(entry, auto, gh[1])
         cmd = ([a.format(prompt=words, model=MODEL[entry["tier"]], settings=d / "settings.json", budget=PROMPT_BUDGET) for a in shlex.split(AGENT_CMD)] if AGENT_CMD else
                ["claude", "-p", words, "--model", MODEL[entry["tier"]], "--permission-mode", "dontAsk", "--settings", str(d / "settings.json"),
                 "--max-budget-usd", str(PROMPT_BUDGET), "--output-format", "stream-json", "--verbose", "--add-dir", WORKDIR, "--add-dir", str(Path.home() / "tr-work")]
                + _repo_dir(entry["project"]))
         run = {"id": rid, "project": entry["project"], "tier": entry["tier"], "minutes": minutes, "budget": PROMPT_BUDGET, "autonomy": auto, "source": "prompt",
                "agent": f"loopd-{rid}", "timer": f"loopd-{rid}", "started": time.time(), "state": "running", "away": False, "prompt": entry["id"]}
+        if gh[1]:
+            run["gh"] = gh[1]
         log = open(d / "log.jsonl", "ab")
         log_start = log.tell()          # two runs in one second share a folder: read only this run's lines
-        proc = subprocess.Popen(cmd, cwd=entry["repo"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "TR_AGENT": run["agent"]})
+        proc = subprocess.Popen(cmd, cwd=entry["repo"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=_run_env(run["agent"], gh))
         run["pid"] = proc.pid
         jwrite(d / "meta.json", run)
         RUN["cur"] = {**run, "proc": proc, "dir": d, "read_at": log_start}

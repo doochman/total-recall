@@ -130,3 +130,33 @@ def test_install_prsync_writes_one_unit_enables_nothing_and_is_idempotent(tmp_pa
     assert wrote == ["total-recall-prsync.service"] and "tools/pr_sync.py --every 300" in unit
     assert all("enable" not in c for c in calls)
     assert ld.install_prsync(units=tmp_path, root=tmp_path / "repo", home=tmp_path, py="/usr/bin/python3", run_fn=lambda c, *a: (0, "")) == []
+
+
+# ---- a board's own GitHub account (card b3e6d7e9)
+def test_the_doctor_checks_each_boards_github_account(monkeypatch):
+    secret = "gho_DOCTORTOKEN"
+    calls = []
+    remotes = {"/r/tr": "origin\tgit@github-personal:doochman/total-recall.git (fetch)\n", "/r/cc": "origin\thttps://github.com/org/cc.git (push)\n",
+               "/r/nas": "nas\t/mnt/nas/x.git (fetch)\n"}
+
+    def gh(cmd, env=None, timeout=15):
+        calls.append((cmd, env))
+        if cmd[:2] == ["git", "-C"]:
+            return 0, remotes.get(cmd[2], "")
+        if cmd[:3] == ["gh", "auth", "token"]:
+            return (0, secret) if cmd[-1] in ("doochman", "worker") else (1, "no oauth token found")
+        if cmd[:2] == ["gh", "api"]:
+            assert env == {"GH_TOKEN": secret}
+            return (0, "true") if cmd[2] == "repos/doochman/total-recall" else (0, "false")
+        raise AssertionError(cmd)
+
+    entries = {"total-recall": {"path": "/r/tr", "gh_user": "doochman"}, "cc": {"path": "/r/cc", "gh_user": "worker"},
+               "other": {"path": "/r/tr", "gh_user": "nobody"}, "nas": {"path": "/r/nas", "gh_user": "doochman"}, "plain": "/r/tr", "no-user": {"path": "/r/tr"}}
+    c = {x[0]: x for x in ld.gh_identity_checks(entries, run_fn=gh)}
+    assert set(c) == {"GitHub as doochman (total-recall)", "GitHub as worker (cc)", "GitHub as nobody (other)", "GitHub as doochman (nas)"}
+    assert c["GitHub as doochman (total-recall)"][1] == "green" and "doochman/total-recall" in c["GitHub as doochman (total-recall)"][2]
+    assert c["GitHub as worker (cc)"][1] == "red" and "may not push" in c["GitHub as worker (cc)"][2] and "write access" in c["GitHub as worker (cc)"][3]
+    assert c["GitHub as nobody (other)"][1] == "red" and "gh auth login" in c["GitHub as nobody (other)"][3]
+    assert c["GitHub as doochman (nas)"][1] == "red" and "remote" in c["GitHub as doochman (nas)"][3]
+    assert all(secret not in " ".join(x) for x in c.values()), "the token is never in the doctor's output"
+    assert ld.gh_identity_checks({"plain": "/r/tr"}, run_fn=gh) == []
