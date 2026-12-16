@@ -110,6 +110,40 @@ def test_a_person_s_token_never_answers_a_decision(team):
     assert h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "Maya"}, headers=op).status_code == 200   # a bridge, for a person
 
 
+def test_no_token_closes_a_decision_by_moving_it(team):
+    """An agent once closed a decision with done (PATCH status=done): the Hive refuses that for every token; /decide still works."""
+    h, db, _, maya, _, op = team
+    dec = h.post("/api/tasks", json={"title": "Pick a runner", "project": "web-app", "metadata": {"kind": "decide",
+                 "options": [{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], "recommended": "a"}}, headers=op).json()["id"]
+    for who in (maya, op):
+        for status in ("done", "rejected"):
+            r = h.patch(f"/api/tasks/{dec}", json={"status": status}, headers=who)
+            assert r.status_code == 403 and "A decision is a person's" in r.json()["detail"]
+    assert h.get(f"/api/tasks/{dec}", headers=op).json()["status"] == "todo"
+    assert h.patch(f"/api/tasks/{dec}", json={"priority": 5}, headers=maya).status_code == 200     # other edits are fine
+    titled = h.post("/api/tasks", json={"title": "DECIDE: a or b", "project": "web-app"}, headers=op).json()["id"]
+    assert h.patch(f"/api/tasks/{titled}", json={"status": "done"}, headers=maya).status_code == 403
+    assert h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "Maya"}, headers=op).status_code == 200
+    assert h.get(f"/api/tasks/{dec}", headers=op).json()["status"] == "done"
+
+
+def test_claim_one_named_card(team):
+    h, db, cards, maya, vic, op = team
+    got = h.post(f"/api/tasks/{cards['web-app'][:8]}/claim?agent=claude", headers=maya)
+    assert got.status_code == 200 and got.json()["task"]["metadata"]["claimed_by"] == "claude (Maya)"
+    assert got.json()["task"]["status"] == "in-progress"
+    _, alice = people.add_person(db, name="Alice", role=people.MAINTAINER, projects=["web-app"])
+    taken = h.post(f"/api/tasks/{cards['web-app']}/claim?agent=claude", headers={"Authorization": f"Bearer {alice}"})
+    assert taken.status_code == 409 and "Maya" in taken.json()["detail"]
+    assert h.post(f"/api/tasks/{cards['web-app']}/claim?agent=claude", headers=maya).status_code == 200   # their own again
+    assert h.post(f"/api/tasks/{cards['api']}/claim?agent=claude", headers=maya).status_code == 404       # not their board
+    assert h.post(f"/api/tasks/{cards['api']}/claim?agent=claude", headers=vic).status_code == 403        # a viewer claims nothing
+    dec = h.post("/api/tasks", json={"title": "Pick", "project": "web-app", "metadata": {"kind": "decide",
+                 "options": [{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], "recommended": "a"}}, headers=op).json()["id"]
+    r = h.post(f"/api/tasks/{dec}/claim?agent=claude", headers=maya)
+    assert r.status_code == 422 and "person" in r.json()["detail"]
+
+
 def test_the_whole_card_through_to_done_then_a_removed_person_is_refused_at_once(team):
     """Claim, evidence, done with the person's token; once the host removes them, the same token gets 401 (card 71fd219c)."""
     h, db, cards, maya, _, op = team

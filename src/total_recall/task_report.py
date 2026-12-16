@@ -1,7 +1,7 @@
 """The loop report: what a timed loop did, in one place, read from what the Hive already recorded.
 
 After an unattended loop a person should read one card, not twelve. ``build`` looks at a window of time (a named timer's, or any
-``since``) and lists, with ids, what was **done**, what was **given back** and why, which **decisions** were raised and answered, which
+``since``) and lists, with ids, what was **done** (or handed in for review), what was **given back** and why, which **decisions** were raised and answered, which
 cards were **discovered**, and what is **still held**. ``markdown`` writes it as a comment body. Nothing here is inferred: every line comes
 from a status move, a release, a card's creation time or a decision, all of which the Hive recorded when they happened.
 """
@@ -40,8 +40,9 @@ def build(conn: sqlite3.Connection, db_path: str, since: float, until: float | N
         if tid not in tasks:
             continue
         moved = re.search(r"Moved to \*\*([a-z-]+)\*\*", body) if kind == "event" else None
-        if moved and moved.group(1) == "done":
-            done[tid] = {**_label(tasks[tid]), "by": author, "at": at}
+        if moved and moved.group(1) in ("done", "needs-review"):
+            # an agent's done hands the card in for review: for the loop it is finished work, marked as waiting for a person
+            done[tid] = {**_label(tasks[tid]), "by": author, "at": at, "in_review": moved.group(1) == "needs-review"}
             released.pop(tid, None)  # given back and then done in the same window counts as done
         elif moved:
             done.pop(tid, None)  # done and then reopened in the same window is not done
@@ -58,7 +59,8 @@ def build(conn: sqlite3.Connection, db_path: str, since: float, until: float | N
         row["by"] = tasks[tid]["metadata"].get("claimed_by") or row["by"]
     # The comments are read in order, so each card is in at most one of the two lists: whichever happened last. A card whose status
     # was changed outside the timeline (a decision closes its card without a "Moved to" event) is trusted as it stands now.
-    done = {tid: row for tid, row in done.items() if tasks[tid]["status"] == "done"}
+    done = {tid: {**row, "in_review": tasks[tid]["status"] == "needs-review"} for tid, row in done.items()
+            if tasks[tid]["status"] in ("done", "needs-review")}
 
     created = [t for t in tasks.values() if since <= t["created_at"] <= until]
     raised = [_label(t) for t in created if t["metadata"].get("kind") == "decide"]
@@ -80,7 +82,8 @@ def markdown(report: dict[str, Any], title: str = "Loop report") -> str:
         return f"**{name} ({len(rows)})**\n" + ("\n".join(line(x) for x in rows) or "_none_") + "\n"
 
     def done(x):
-        return f"- `{x['short']}` {x['title']} _by {x['by']}_" + (f" — {x['evidence']}" if x["evidence"] else "")
+        return (f"- `{x['short']}` {x['title']} _by {x['by']}_" + (" (in review)" if x.get("in_review") else "")
+                + (f" — {x['evidence']}" if x["evidence"] else ""))
 
     def answered(x):
         return f"- `{x['short']}` {x['title']} → **{x['choice']}**" + (f" ({x['text']})" if x["text"] else "")

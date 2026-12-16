@@ -2,7 +2,7 @@
 
 Work a [Total Recall](https://github.com/doochman/total-recall) backlog from Claude Code.
 
-- **The work MCP**, with six tools: `inbox`, `claim` (the card and its context pack), `context`, `evidence`, `release` and `done`. There is no decide tool: agents never answer a decision.
+- **The work MCP**, with seven tools: `inbox`, `claim` (the next card or a named one, with its context pack), `context`, `evidence`, `release`, `done` (hands the card in for review) and `attach`. There is no decide tool: agents never answer a decision.
 - **Two skills**:
   - `tr-harness` works the backlog card by card, to each card's Accept line.
   - `tr-groom` keeps it readable and ranked.

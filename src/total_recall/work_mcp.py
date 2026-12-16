@@ -1,13 +1,14 @@
-"""The work MCP: six tools over the Hive's REST API, so any agent host can do the backlog loop without shell rules.
+"""The work MCP: seven tools over the Hive's REST API, so any agent host can do the backlog loop without shell rules.
 
     total-recall mcp --work          stdio MCP server
-    total-recall mcp --work --list   print the six tool names and exit
+    total-recall mcp --work --list   print the seven tool names and exit
 
 Environment: HIVE (default http://127.0.0.1:8000), HIVE_TOKEN (sent as a Bearer token when set), TR_AGENT (the agent name;
 every tool that writes also takes an ``agent`` argument).
 
 There is deliberately no decide tool: agents never answer decisions (AGENTS.md). ``inbox`` shows what waits on a person.
-The tools are thin; the rules live in their descriptions because that is what the model reads.
+``done`` hands a card in for review (status needs-review): a person accepts it in their inbox, or it closes when its pull request
+merges. The tools are thin; the rules live in their descriptions because that is what the model reads.
 """
 from __future__ import annotations
 
@@ -39,11 +40,13 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "claim",
-        "description": "Claim the next workable card of a project for your model tier (it becomes in-progress, held by you with a "
-                       "lease) and return the card together with its context pack: read the pack before you start. Returns "
-                       "{\"task\": null} when nothing is workable. Give the card back with `release` if you cannot finish. " + RULES,
-        "inputSchema": {"type": "object", "required": ["project"], "properties": {
-            "project": {**_STR, "description": "Backlog to take a card from, e.g. total-recall."},
+        "description": "Claim the next workable card of a project for your model tier, or one named card (it becomes "
+                       "in-progress, held by you with a lease), and return the card together with its context pack: read the pack "
+                       "before you start. Returns {\"task\": null} when nothing is workable. A card someone else holds on a live "
+                       "lease is refused. Give the card back with `release` if you cannot finish. " + RULES,
+        "inputSchema": {"type": "object", "properties": {
+            "project": {**_STR, "description": "Backlog to take the next card from, e.g. total-recall (needed without card)."},
+            "card": {**_CARD, "description": "Claim this card instead of the next one: its id, or its first 6+ characters."},
             "tier": {**_STR, "enum": list(TIERS), "description": "Only cards for a model this strong (local, capable, frontier)."},
             "budget": {"type": "integer", "description": "Context pack size in characters (default 16000)."},
             "agent": _AGENT}},
@@ -72,12 +75,21 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "done",
-        "description": "Post your evidence (if given) and mark the card done. Only when its Accept line passes. The result says "
-                       "closed_with_open_blockers when cards that block it are still open: then say so on the card. There is no "
-                       "tool to answer a decision: agents never decide. " + RULES,
+        "description": "Post your evidence (if given) and hand the card in for review (status needs-review): a person accepts it "
+                       "in their inbox, or it closes when its pull request merges. Only when its Accept line passes. The result "
+                       "says closed_with_open_blockers when cards that block it are still open: then say so on the card. A "
+                       "decision or a person step is refused: agents never decide. " + RULES,
         "inputSchema": {"type": "object", "required": ["card"], "properties": {
             "card": _CARD, "evidence": {**_STR, "description": "Evidence to post first: what passed, what is not proven."},
             "agent": _AGENT}},
+    },
+    {
+        "name": "attach",
+        "description": "Attach a file from this machine (a screenshot, a log, a document) to the card's timeline, with a caption. "
+                       "Up to 15 MB. " + RULES,
+        "inputSchema": {"type": "object", "required": ["card", "path"], "properties": {
+            "card": _CARD, "path": {**_STR, "description": "The file's path on this machine."},
+            "caption": {**_STR, "description": "What it shows."}, "agent": _AGENT}},
     },
 ]
 TOOL_NAMES = [t["name"] for t in TOOLS]
@@ -95,18 +107,26 @@ def _agent(args: dict) -> str:
     return str(args.get("agent") or os.environ.get("TR_AGENT") or "agent")
 
 
-def http(method: str, path: str, body: dict | None = None) -> Any:
-    """One call to the Hive; JSON in, JSON out."""
-    headers = {"Content-Type": "application/json"}
+def http(method: str, path: str, body: dict | None = None, raw: bytes | None = None) -> Any:
+    """One call to the Hive; JSON in (or the raw bytes of a file), JSON out."""
+    headers = {} if raw is not None else {"Content-Type": "application/json"}
     if os.environ.get("HIVE_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['HIVE_TOKEN']}"
-    data = json.dumps(body).encode() if body is not None else None
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(_hive() + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise WorkError(f"{e.code} {method} {path}: {e.read().decode('utf8', 'replace')[:400]}") from None
+        text = e.read().decode("utf8", "replace")
+        try:
+            detail = json.loads(text).get("detail")
+        except (ValueError, AttributeError):
+            detail = None
+        if e.code == 404 and path.startswith("/api/tasks/"):
+            ref = urllib.parse.unquote(path[len("/api/tasks/"):].split("/")[0].split("?")[0])
+            raise WorkError(no_card(ref)) from None
+        raise WorkError(f"{e.code} {method} {path}: {detail if isinstance(detail, str) else text[:400]}") from None
     except (urllib.error.URLError, OSError) as e:
         raise WorkError(f"The Hive at {_hive()} is not answering ({getattr(e, 'reason', e)}). Nothing was changed.") from None
 
@@ -114,6 +134,29 @@ def http(method: str, path: str, body: dict | None = None) -> Any:
 def _q(**kw: Any) -> str:
     kw = {k: v for k, v in kw.items() if v not in (None, "")}
     return "?" + urllib.parse.urlencode(kw) if kw else ""
+
+
+def no_card(ref: str) -> str:
+    """What to say when no card has this id: ids shorter than six characters are never looked up."""
+    if len(ref) < 6:
+        return f"no card {ref}: a short id needs 6 or more characters (the first 8 that the board shows work)"
+    return f"no card starts with {ref}"
+
+
+PERSONS = {"decide": "A decision is a person's: it waits in their inbox. Raise what you need with `evidence` (kind question) "
+                     "or give the card back with `release`.",
+           "you": "A person step is a person's: it waits in their inbox. Say what you found with `evidence`."}
+
+
+def persons(task: dict) -> str | None:
+    """The refusal for a card only a person may close (a decision, a person step), else None."""
+    meta = task.get("metadata") or {}
+    if meta.get("kind") == "decide" or str(task.get("title", "")).startswith("DECIDE"):
+        return PERSONS["decide"]
+    return PERSONS["you"] if meta.get("kind") in ("you", "person") else None
+
+
+MAX_ATTACH = 15 * 1024 * 1024   # task_files.MAX_BYTES
 
 
 def _card(args: dict) -> str:
@@ -128,8 +171,16 @@ def call_tool(name: str, args: dict) -> Any:
         return http("GET", "/api/inbox" + _q(project=args.get("project")))
     if name == "claim":
         project = str(args.get("project") or "").strip()
+        if args.get("card"):
+            got = http("POST", f"/api/tasks/{_card(args)}/claim" + _q(agent=_agent(args)))
+            task = got["task"]
+            pack = http("GET", f"/api/tasks/{task['id']}/context" + _q(budget=args.get("budget")))
+            out = {"task": task, "context": pack, "reminder": RULES}
+            if task.get("open_blockers"):
+                out["warning"] = "Cards that block it are still open: " + ", ".join(b[:8] for b in task["open_blockers"])
+            return out
         if not project:
-            raise WorkError("project is required: say which backlog")
+            raise WorkError("project is required: say which backlog (or name a card)")
         if args.get("tier") and args["tier"] not in TIERS:
             raise WorkError(f"tier must be one of {', '.join(TIERS)}")
         got = http("POST", "/api/tasks/next" + _q(project=project, agent=_agent(args), tier=args.get("tier")))
@@ -155,15 +206,36 @@ def call_tool(name: str, args: dict) -> Any:
         return http("POST", f"/api/tasks/{_card(args)}/release" + _q(agent=_agent(args), reason=reason))
     if name == "done":
         card = _card(args)
+        refusal = persons(http("GET", f"/api/tasks/{card}"))
+        if refusal:
+            raise WorkError(refusal)
         text = str(args.get("evidence") or "").strip()
         if text:
             http("POST", f"/api/tasks/{card}/comments", {"body": text, "author": _agent(args), "kind": "evidence"})
-        task = http("PATCH", f"/api/tasks/{card}", {"status": "done"})
+        task = http("PATCH", f"/api/tasks/{card}", {"status": "needs-review"})
         out: dict[str, Any] = {"id": task.get("id"), "title": task.get("title"), "status": task.get("status"),
-                               "closed_with_open_blockers": task.get("closed_with_open_blockers") or []}
+                               "closed_with_open_blockers": task.get("closed_with_open_blockers") or [],
+                               "message": "Handed in for review: a person accepts it in their inbox, or it closes when its pull "
+                                          "request merges."}
         if out["closed_with_open_blockers"]:
-            out["warning"] = "Closed while cards that block it are still open: say so on the card."
+            out["warning"] = "Handed in while cards that block it are still open: say so on the card."
         return out
+    if name == "attach":
+        card = _card(args)
+        path = os.path.expanduser(str(args.get("path") or "").strip())
+        if not path:
+            raise WorkError("path is required: the file to attach")
+        try:
+            size = os.path.getsize(path)
+            if size > MAX_ATTACH:
+                raise WorkError(f"{path} is {size // (1024 * 1024)} MB: attachments are up to 15 MB. Nothing was attached.")
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            raise WorkError(f"cannot read {path}: {e.strerror}. Nothing was attached.") from None
+        got = http("POST", f"/api/tasks/{card}/attachments" + _q(name=os.path.basename(path), caption=args.get("caption"),
+                                                                 by=_agent(args)), raw=data)
+        return {"id": got.get("id"), "name": got.get("name"), "markdown": f"![{args.get('caption') or got.get('name')}](/attachments/{got.get('id')})"}
     raise WorkError(f"unknown tool {name}")
 
 
@@ -173,7 +245,7 @@ SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 def handle(msg: dict) -> dict | None:
     """One JSON-RPC 2.0 message in, the response out (None for a notification). Hand-rolled on purpose: the official `mcp`
-    package changed its server API between 1.x and 2.x, and six tools do not need it."""
+    package changed its server API between 1.x and 2.x, and seven tools do not need it."""
     method, mid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
 
     def ok(result: Any) -> dict:

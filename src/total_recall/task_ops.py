@@ -149,8 +149,8 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
     if description is not None:
         sets.append("description = ?")
         vals.append(description)
-    if status in ("done", "rejected") and status != row[2]:
-        # a closed card gives up its lease (claimed_by stays: the loop report credits it)
+    if status in ("done", "rejected", "needs-review") and status != row[2]:
+        # a closed card, or one handed in for review, gives up its lease (claimed_by stays: the loop report credits it)
         current = json.loads(row[4]) if row[4] else {}
         if "lease_expires" in current or (metadata or {}).get("lease_expires") is not None:
             metadata = {**(metadata or {}), "lease_expires": None}

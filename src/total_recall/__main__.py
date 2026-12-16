@@ -164,8 +164,8 @@ def main() -> None:
             f"      {_C()}doctor{_R()}       {_D()}check your squad setup, with a fix for each red{_R()}",
         ),
         _bl(
-            "      mcp --work   six tools for any agent: claim, evidence, done",
-            f"      {_C()}mcp --work{_R()}   {_D()}six tools for any agent: claim, evidence, done{_R()}",
+            "      mcp --work   seven tools for any agent: claim, evidence, done",
+            f"      {_C()}mcp --work{_R()}   {_D()}seven tools for any agent: claim, evidence, done{_R()}",
         ),
         _box(""),
         _bl(
@@ -592,7 +592,7 @@ def main() -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p_mcp.add_argument("--work", action="store_true", help="The work MCP: six tools over the Hive API")
+    p_mcp.add_argument("--work", action="store_true", help="The work MCP: seven tools over the Hive API")
     p_mcp.add_argument("--list", action="store_true", dest="list_tools", help="Print the tool names and exit")
     p_mcp.add_argument("--squad", default=None, help="Use a joined squad's Hive and token (total-recall join), unless HIVE is set")
 

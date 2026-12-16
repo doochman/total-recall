@@ -627,6 +627,15 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
     async def api_task_update(task_id: str, body: TaskUpdateRequest):
+        if body.status in ("done", "rejected"):
+            # A decision is a person's. The board answers it in its own session (the Explorer writes the database itself), a
+            # bridge through /decide, and a person's "trash" or "done" through /act: never a status change through this route,
+            # whoever's token it carries, or an agent could close a decision with done.
+            current = await wq.run_read(store.get_task, task_id)
+            if current and store.is_decision(current) and current.get("status") != body.status:
+                raise HTTPException(status_code=403, detail=(
+                    "A decision is a person's: it waits in their inbox. It is answered on the board (or POST /decide from a "
+                    "bridge); it cannot be closed by moving it to " + body.status + "."))
         if os.environ.get("HIVE_STRICT_CARDS"):
             before = await wq.run_read(store.get_task, task_id)
             if before:
@@ -646,7 +655,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         task = await wq.run_read(store.get_task, task_id)
         if body.status:
             from . import task_notes
-            waiting = (await wq.run_read(store.task_links, task_id)).get("open_blockers") or [] if body.status == "done" else []
+            waiting = ((await wq.run_read(store.task_links, task_id)).get("open_blockers") or []
+                       if body.status in ("done", "needs-review") else [])
             note = f" while still waiting for {', '.join(w[:8] for w in waiting)}" if waiting else ""
             task_notes.event(db_path, task_id, f"Moved to **{body.status}**{note}.")
             if waiting:
@@ -853,6 +863,25 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         every = await wq.run_read(store.list_tasks, None, 10_000, None)
         report = task_schema.lint_all([t for t in tasks if not open_only or t["status"] not in ("done", "rejected")], {t["id"] for t in every})
         return report
+
+    @app.post("/api/tasks/{task_id}/claim", dependencies=[Depends(require_write)])
+    async def api_task_claim(task_id: str, agent: str | None = None, lease_seconds: float | None = None):
+        """Claim one named card (status in-progress, held by ``agent`` with a lease), as /api/tasks/next does for the next one.
+        409 when someone else holds it on a live lease; 422 for a decision, a person step or a closed card."""
+        who = (agent or "").strip()
+        if not who:
+            raise HTTPException(status_code=422, detail="say who is claiming it: agent=<name>")
+        try:
+            task = await wq.submit(store.claim_task, task_id, who, lease_seconds)
+        except store.ClaimRefused as exc:
+            raise HTTPException(status_code=409 if exc.conflict else 422, detail=f"{task_id[:8]}: {exc}")
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        from . import task_clock, task_notes
+        task_notes.event(db_path, task["id"], f"Claimed by **{who}**.", who)
+        bus.publish("task_claim", {"id": task["id"], "agent": who})
+        task.update(await wq.run_read(store.task_links, task["id"]))
+        return {"task": task, **task_clock.now()}
 
     @app.post("/api/tasks/{task_id}/heartbeat", dependencies=[Depends(require_write)])
     async def api_task_heartbeat(task_id: str, agent: str, lease_seconds: float | None = None):

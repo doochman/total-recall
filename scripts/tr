@@ -4,15 +4,20 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
 
     tr next <project> [--agent NAME] [--tier local|capable|frontier]
                                             claim the next workable card (a tier means: only cards for a model of that strength)
+    tr claim <id> [--agent NAME]            claim this card (a lease, as next gives) without opening Claude Code
     tr list <project> [--sprint S1] [--open] [--badge no-regret] [--tier local] [--workable]
-    tr lint [project...]                    what is wrong with a card, by the schema (default: the three backlogs; tr schema prints the schema)
+    tr lint [project...]                    what is wrong with a card, by the schema (default: every board; tr schema prints the schema)
     tr show <id>                            the card, what blocks it, its timeline and attachments
     tr find <words...>                      cards whose title contains every word
     tr note <id> <text> [--kind evidence]   add to the timeline (note, evidence, question, decision, handover)
     tr attach <id> <file> [caption]         attach a screenshot or document
-    tr done <id> [evidence text]            close it (writes the evidence first when given)
+    tr done <id> [evidence text] [--close]  hand it in for review (needs-review; writes the evidence first when given): a person
+                                            accepts it in the inbox, or it closes when its pull request merges. --close closes it
+                                            outright (for the operator). A decision or a person step is refused: it is a person's
     tr release <id> <reason> [--agent NAME] give a claimed card back with the reason
     tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
+    tr block <id> <blocker-id...>           this card waits for those cards (it is not offered by next until they close)
+    tr unblock <id> <blocker-id>            it no longer waits for that card
     tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
     tr decisions [project]                  what waits for a person, and what was decided
     tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
@@ -24,7 +29,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr links [project]                      a board's links: its architecture, target UI/UX, docs, README, repository, environments
     tr start <id> [--headless] [--model M] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there with the context pack
     tr where <id>                           the card's worktree, if it has one
-    tr clean [--dry-run]                    remove the worktrees of done cards whose branch is merged
+    tr clean [--dry-run]                    remove the worktrees of done or in-review cards whose branch is merged
     tr trust <id> | --list                  read a card's check (metadata.accept_cmd) and trust it to run on this machine: a person, at a terminal
     tr ladder [project]                     the trust ladder: what level each kind of work has earned, with the evidence
     tr pilot [project] [--days 14]          the pilot report: decision wait, throughput, first-try passes, struggles, inbox minutes, time to join
@@ -37,7 +42,8 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr timer <name> [minutes]               start a loop timer, or ask how long is left
     tr report <timer> [card-id]             the loop's report (done, given back, decisions, discovered); with a card id it is written there as a handover
 
-An id may be shortened to its first characters. The Hive is $HIVE (default http://127.0.0.1:8000); the agent name is $TR_AGENT.
+An id may be shortened to its first 6 or more characters (the 8 the board shows always work). The Hive is $HIVE
+(default http://127.0.0.1:8000); the agent name is $TR_AGENT.
 """
 import json
 import os
@@ -69,9 +75,24 @@ def call(method, path, body=None, raw=None):
         with urllib.request.urlopen(urllib.request.Request(H + path, data=data, method=method, headers=headers), timeout=60) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        sys.exit(f'{e.code} {method} {path}: {e.read().decode("utf8", "replace")[:300]}')
+        text = e.read().decode("utf8", "replace")
+        try:
+            detail = json.loads(text).get('detail')
+        except (ValueError, AttributeError):
+            detail = None
+        card = re.match(r'^/api/tasks/([^/?]+)', path)
+        if e.code == 404 and card and card.group(1) not in ('next', 'draft', 'reorder'):
+            sys.exit(no_card(urllib.parse.unquote(card.group(1))))
+        sys.exit(f'{e.code} {method} {path}: {detail if isinstance(detail, str) else text[:300]}')
     except (urllib.error.URLError, OSError) as e:
         sys.exit(f'The Hive at {H} is not answering ({getattr(e, "reason", e)}). Nothing was changed. Is it up? curl {H}/health')
+
+
+def no_card(ref):
+    """What to say when no card has this id: an id shorter than six characters is never looked up."""
+    if len(ref) < 6:
+        return f'no card {ref}: a short id needs 6 or more characters (the first 8 that the board shows work)'
+    return f'no card starts with {ref}'
 
 
 def all_tasks(project=None):
@@ -83,7 +104,21 @@ def resolve(prefix):
     """The full id, from one request: the API takes a prefix of six or more characters and says when it is ambiguous."""
     if len(prefix) == 36:
         return prefix
-    return call('GET', f'/api/tasks/{prefix}')['id']
+    if len(prefix) < 6:
+        sys.exit(no_card(prefix))
+    return call('GET', f'/api/tasks/{urllib.parse.quote(prefix, safe="")}')['id']
+
+
+PERSONS = {'decide': "A decision is a person's: it waits in their inbox. Ask with tr-board note <id> --kind question, or give it back with tr-board release.",
+           'you': "A person step is a person's: it waits in their inbox. Say what you found with tr-board note."}
+
+
+def persons(t):
+    """The refusal for a card only a person may close (a decision, a person step), else None."""
+    m = t.get('metadata') or {}
+    if m.get('kind') == 'decide' or str(t.get('title', '')).startswith('DECIDE'):
+        return PERSONS['decide']
+    return PERSONS['you'] if m.get('kind') in ('you', 'person') else None
 
 
 WORK = os.path.expanduser(os.environ.get('TR_WORK', '~/tr-work'))
@@ -147,7 +182,7 @@ def start(tid, agent, headless=False, model=None, dry=False):
     holder, until = meta.get('claimed_by'), meta.get('lease_expires') or 0
     if t['status'] == 'in-progress' and holder and until > time.time() and not (holder == agent or str(holder).startswith(f"{agent} (")):
         sys.exit(f"{tid[:8]} is held by {holder} for {int((until - time.time()) / 60)} more minutes: it is theirs until they give it back "
-                 f"(tr release) or the lease runs out. Take the next free card with: tr next {meta.get('project') or '<board>'}")
+                 f"(tr-board release) or the lease runs out. Take the next free card with: tr-board next {meta.get('project') or '<board>'}")
     repo, base_ref = repo_and_base(meta.get('project'), meta.get('repo'))
     name = f"{tid[:8]}-{slug(t['title'])}"
     tree = tree_of(tid) or os.path.join(WORK, meta.get('project') or 'misc', name)
@@ -184,8 +219,8 @@ def start(tid, agent, headless=False, model=None, dry=False):
         with open(exclude, 'a') as f:
             f.write('\n.tr/\n')
     first = (f"You are working card {tid[:8]} of the Total Recall backlog, in this worktree on branch {branch}. Work it to its Accept line "
-             f"under the repository's own rules (AGENTS.md / CLAUDE.md), put evidence on the card with `tr note {tid[:8]} --kind evidence`, "
-             f"and close it with `tr done` or give it back with `tr release`. Never merge. The context pack follows.\n\n{pack}")
+             f"under the repository's own rules (AGENTS.md / CLAUDE.md), put evidence on the card with `tr-board note {tid[:8]} --kind evidence`, "
+             f"and hand it in for review with `tr-board done` or give it back with `tr-board release`. Never merge. The context pack follows.\n\n{pack}")
     cmd = ['claude', *(['-p'] if headless else []), *(['--model', model] if model else []), first]
     print(f"{'made' if made else 'reusing'} {tree} on {branch}; claimed for {agent}; context in .tr/context.md")
     if dry:
@@ -212,7 +247,7 @@ def clean(dry=False):
             repo = os.path.dirname(repo) if repo.endswith('/.git') else repo
             merged = git(repo, 'merge-base', '--is-ancestor', branch, 'origin/main', check=False).returncode == 0 or \
                 git(repo, 'merge-base', '--is-ancestor', branch, 'main', check=False).returncode == 0
-            if t['status'] == 'done' and merged:
+            if t['status'] in ('done', 'needs-review') and merged:   # handed in and merged: the tree has nothing left to do
                 removed.append(tree)
                 if not dry:
                     git(repo, 'worktree', 'remove', tree)
@@ -226,7 +261,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check', 'markdown'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check', 'markdown', 'close'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -290,8 +325,11 @@ def show(tid):
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help', 'help'):
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if sys.argv[1] in ('-h', '--help', 'help'):
+        print(__doc__)
+        return
     cmd, (flags, a) = sys.argv[1], opts(sys.argv[2:])
     agent = flags.get('agent', AGENT)
     if cmd == 'next':
@@ -300,9 +338,26 @@ def main():
         if not r['task']:
             sys.exit('nothing workable: everything left is blocked or waits for a decision')
         show(r['task']['id'])
+    elif cmd == 'claim':
+        if not a:
+            sys.exit(usage_for(cmd))
+        r = call('POST', f'/api/tasks/{resolve(a[0])}/claim?agent={urllib.parse.quote(agent)}')
+        waiting = r['task'].get('open_blockers') or []
+        if waiting:
+            print(f"warning: it still waits for {', '.join(w[:8] for w in waiting)}")
+        show(r['task']['id'])
     elif cmd == 'list':
         rows = sorted(all_tasks(a[0] if a else None), key=lambda t: (t['priority'], t['created_at']))
-        closed = {t['id'] for t in all_tasks() if t['status'] in ('done', 'rejected')} if flags.get('workable') else set()
+        # A blocker may sit on another board, so the closed set is every board the caller may read; a scoped token reads one.
+        closed = {t['id'] for t in (rows if a else all_tasks()) if t['status'] in ('done', 'rejected')} if flags.get('workable') else set()
+        if flags.get('workable') and a:
+            known = {t['id'] for t in rows}
+            for b in {b for t in rows for b in ((t.get('metadata') or {}).get('blocked_by') or []) if b not in known}:
+                try:   # a blocker on another board: asked for by itself (a card the caller may not read counts as open)
+                    if call('GET', f'/api/tasks/{urllib.parse.quote(b, safe="")}')['status'] in ('done', 'rejected'):
+                        closed.add(b)
+                except SystemExit:
+                    pass
         for t in rows:
             m = t.get('metadata') or {}
             if flags.get('sprint') and (m.get('sprint') or 'later') != flags['sprint']:
@@ -352,17 +407,39 @@ def main():
         print(f"attached {r['name']}: ![{' '.join(a[2:]) or name}](/attachments/{r['id']})")
     elif cmd == 'done':
         tid = resolve(a[0])
+        refusal = persons(call('GET', f'/api/tasks/{tid}'))
+        if refusal:
+            sys.exit(refusal)
         if len(a) > 1:
             call('POST', f'/api/tasks/{tid}/comments', {'author': agent, 'kind': 'evidence', 'body': ' '.join(a[1:])})
-        r = call('PATCH', f'/api/tasks/{tid}', {'status': 'done'})
+        close = bool(flags.get('close'))
+        r = call('PATCH', f'/api/tasks/{tid}', {'status': 'done' if close else 'needs-review'})
         waiting = r.get('closed_with_open_blockers') or []
-        print('done' + (f" (warning: it still waits for {', '.join(w[:8] for w in waiting)}; the timeline says so)" if waiting else ''))
+        print(('done' if close else 'in review: a person accepts it in the inbox, or it closes when its pull request merges')
+              + (f" (warning: it still waits for {', '.join(w[:8] for w in waiting)}; the timeline says so)" if waiting else ''))
     elif cmd == 'release':
         call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}')
         print('released')
     elif cmd == 'set':
         t = call('PATCH', f'/api/tasks/{resolve(a[0])}', pairs(a[1:]))
         print(line(t))
+    elif cmd in ('block', 'unblock'):
+        if len(a) < 2 or (cmd == 'unblock' and len(a) != 2):
+            sys.exit(usage_for(cmd))
+        tid = resolve(a[0])
+        have = list((call('GET', f'/api/tasks/{tid}').get('metadata') or {}).get('blocked_by') or [])
+        others = [resolve(b) for b in a[1:]]
+        if tid in others:
+            sys.exit('a card cannot wait for itself')
+        if cmd == 'block':
+            new = have + [b for b in others if b not in have]
+        else:
+            if others[0] not in have:
+                sys.exit(f'{tid[:8]} does not wait for {others[0][:8]}')
+            new = [b for b in have if b != others[0]]
+        t = call('PATCH', f'/api/tasks/{tid}', {'metadata': {'blocked_by': new}})
+        waits = (t.get('metadata') or {}).get('blocked_by') or []
+        print(f"{tid[:8]} waits for " + (', '.join(b[:8] for b in waits) if waits else 'nothing'))
     elif cmd == 'new':
         body = pairs(a[2:]); meta = body.pop('metadata', {})
         meta.setdefault('created_by', agent)
@@ -528,7 +605,10 @@ def main():
         r = call('POST', f'/api/timers/{name}?minutes={urllib.parse.quote(a[1])}&owner={urllib.parse.quote(agent)}') if len(a) > 1 else call('GET', f'/api/timers/{name}')
         print(f"{r['name']}: {r['elapsed_minutes']} min used, {r['remaining_minutes']} min left{' — EXPIRED, stop' if r['expired'] else ''}")
     else:
-        sys.exit(__doc__)
+        import difflib
+        names = sorted({ln.split()[1] for ln in __doc__.splitlines() if ln.strip().startswith('tr ') and len(ln.split()) > 1})
+        near = difflib.get_close_matches(cmd, names, n=1)
+        sys.exit(f"unknown command '{cmd}'" + (f": did you mean '{near[0]}'?" if near else '') + ' (tr-board --help lists them)')
 
 
 def compile_memory(project, flags):
@@ -557,7 +637,7 @@ def compile_memory(project, flags):
     new = cm.merge(old, section)
     if flags.get('check'):
         if new != old:
-            print(f'{path}: the decisions section is out of date; run: tr compile-memory {project}')
+            print(f'{path}: the decisions section is out of date; run: tr-board compile-memory {project}')
             sys.exit(1)
         print(f'{path}: up to date')
     elif flags.get('dry-run'):
