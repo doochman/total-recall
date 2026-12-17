@@ -14,6 +14,11 @@ All notable changes to **total-recall** are documented here.
   `task_decisions`). Records written before this change are not rewritten.
 
 ### Added
+- **Partners' suggestions where the decision is taken.** A guest's answer (on the board or from Trello) was a comment the person
+  deciding had to go and find. Now each decision in the inbox carries `suggestions` (newest per person), the board shows
+  "Suggested by …" on the option each person picked and "… suggests something else: …" below, on a desk and on a phone, and the
+  decision records `suggestions` (who suggested what) when it is taken. One form for the comment, written and read in
+  `task_decisions` (`suggestion_body`, `suggestions`).
 - **Create your own boards.** *+ New board* in the board switcher (maintainers and admins) makes an empty board with a title,
   a short name and a description; it opens with *Add your first card*, *Add links* and the agent's command. Admins choose who
   sees it. The creator or an admin edits or archives it (no delete: its cards stay). `GET/POST /boards`, `PATCH /boards/<name>`

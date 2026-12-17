@@ -108,6 +108,26 @@ def _comments(conn: sqlite3.Connection, ids: list[str]) -> dict[str, list[dict[s
     return out
 
 
+def _suggested(conn: sqlite3.Connection, ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """The suggestion comments on these decision cards, oldest first (only those, not every comment)."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        try:
+            rows = conn.execute(f"SELECT task_id, at, author, kind, body FROM task_comments WHERE task_id IN ({','.join('?' for _ in chunk)}) "
+                                "AND body LIKE 'Suggests %' ORDER BY at", chunk).fetchall()
+        except sqlite3.OperationalError:  # no comment was ever written
+            return out
+        for r in rows:
+            out.setdefault(r["task_id"], []).append(dict(r))
+    return out
+
+
+def _decision_suggestions(comments: list[dict[str, Any]], options: Any) -> list[dict[str, Any]]:
+    from .task_decisions import suggestions
+    return suggestions(comments, options)
+
+
 def _last_comments(conn: sqlite3.Connection, project: str | None) -> dict[str, list[dict[str, Any]]]:
     """The newest comment of each open card (all the inbox needs), not every comment ever written."""
     where = [f"t.status IN ({','.join('?' for _ in OPEN)})"]
@@ -174,6 +194,7 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             where += " AND json_extract(metadata_json, '$.project') = ?"
             args.append(project)
         closed_today = conn.execute(f"SELECT COUNT(*) FROM tasks WHERE {where}", args).fetchone()[0]
+        offered = _suggested(conn, [c["id"] for c in cards if _is_decide(c)])
     finally:
         conn.close()
     try:
@@ -223,6 +244,8 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             "unblocks": len(freed), "unblocks_ids": sorted(freed)[:20], "priority": c["priority"], "waited_seconds": round(waited),
             "waited": _days(waited), "options": _as_list(m.get("options")) if kind == "decide" else [], "recommended": m.get("recommended"),
             "badge": m.get("badge"), "epic": m.get("epic"), "lenses": [x for x in _as_list(m.get("lenses")) if isinstance(x, str)],
+            # What partners suggested, so whoever decides sees it next to the options (task_decisions.suggestions).
+            "suggestions": _decision_suggestions(offered.get(c["id"], []), m.get("options")) if kind == "decide" else [],
             "trust_level": levels.get(c["id"], 1),
             # Who is asking: the author of the question or the give-back, so a person knows whose it is.
             "asked_by": (last.get("author") if kind in ("question", "returned") and last.get("kind") == "question"
