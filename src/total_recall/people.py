@@ -156,31 +156,13 @@ EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-
 def normal_email(value: Any) -> str:
     """An email in one comparable form, or "" when it is not one.
 
-    Unicode is never folded into ASCII: lower-casing "\u212a" (the Kelvin sign) gives "k", so "\u212aate@acme.com" would match
-    kate@acme.com, a different mailbox. So: the local part must be ASCII; a domain with other characters must already be in NFKC form,
-    have no label mixing Latin letters with another script's (a look-alike such as a Cyrillic "a" in "acme"), and encode as IDNA; it is
-    kept as its ASCII (xn--) form. Then the whole address is lower-cased and must match ``EMAIL_RE``."""
-    import unicodedata
+    Only plain ASCII is accepted, after trimming and lower-casing. Nothing is folded or dropped: the Kelvin sign is not "k", "\u00df"
+    is not "ss", and a zero-width joiner, a soft hyphen or any other invisible character makes the address invalid rather than vanishing
+    (each of those would let two different mailboxes compare equal). An internationalised domain is accepted in its ASCII ``xn--`` form."""
     raw = (value if isinstance(value, str) else "").strip()
-    if not raw or len(raw) > 254 or raw.count("@") != 1:
+    if not raw.isascii():
         return ""
-    local, domain = raw.split("@")
-    if not local.isascii():
-        return ""
-    if not domain.isascii():
-        if unicodedata.normalize("NFKC", domain) != domain:
-            return ""
-        labels = domain.split(".")
-        for label in labels:
-            mixed = any(c.isascii() and c.isalpha() for c in label) and \
-                any(not c.isascii() and c.isalpha() and not unicodedata.name(c, "").startswith("LATIN") for c in label)
-            if mixed:                       # "\u0430cme": a Cyrillic letter among Latin ones looks like acme and is not
-                return ""
-        try:
-            domain = domain.encode("idna").decode("ascii")
-        except UnicodeError:
-            return ""
-    email = f"{local}@{domain}".lower()
+    email = raw.lower()
     return email if len(email) <= 254 and EMAIL_RE.fullmatch(email) else ""
 
 
