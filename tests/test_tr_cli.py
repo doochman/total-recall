@@ -824,3 +824,65 @@ def test_export_a_board_as_data_and_as_a_document(env, tmp_path):
     assert out.startswith(f"# {env.p}") and "### Alpha export" in out
     code, out, _ = env.run("export", env.p, "--markdown", "--out", str(tmp_path / "b.md"))
     assert code == 0 and (tmp_path / "b.md").read_text().startswith(f"# {env.p}")
+
+
+def test_routines_make_one_card_when_a_command_s_output_changes_and_none_while_it_is_open(env, tmp_path, monkeypatch):
+    fake = tmp_path / "release.txt"
+    fake.write_text("v0.48\n")
+    cfg = tmp_path / "routines.json"
+    cfg.write_text(json.dumps([{"name": "forge-release", "project": env.p, "title": "Adopt forge {output}", "body": "**Accept.** adopted {output}",
+                                "trigger": f"cat {fake}", "metadata": {"sprint": "later"}}]))
+    monkeypatch.setenv("TR_ROUTINES_FILE", str(cfg))
+    monkeypatch.setenv("TR_ROUTINES_STATE", str(tmp_path / "state" / "routines.json"))
+
+    def mine():
+        return [t for t in env.api("GET", f"/api/tasks?limit=2000&project={env.p}")["results"] if (t.get("metadata") or {}).get("routine") == "forge-release"]
+
+    code, out, _ = env.run("routines")                       # the first look only records what is there
+    assert code == 0 and "baseline" in out and mine() == []
+    code, out, _ = env.run("routines")                       # nothing changed
+    assert mine() == []
+    fake.write_text("v0.49\n")
+    code, out, _ = env.run("routines", "--dry-run")          # a dry run changes nothing, not even what was seen
+    assert "would make" in out and mine() == []
+    code, out, _ = env.run("routines")
+    cards = mine()
+    assert code == 0 and len(cards) == 1 and cards[0]["title"] == "Adopt forge v0.49" and "adopted v0.49" in cards[0]["description"]
+    assert cards[0]["metadata"]["sprint"] == "later"
+    env.run("routines")                                      # again: none while the card is open
+    fake.write_text("v0.50\n")
+    code, out, _ = env.run("routines")
+    assert len(mine()) == 1 and "still open" in out
+    env.api("PATCH", f"/api/tasks/{cards[0]['id']}", {"status": "done"})
+    fake.write_text("v0.51\n")
+    env.run("routines")
+    assert len(mine()) == 2
+
+
+def test_a_routine_schedule_is_due_once_per_period_and_a_failing_trigger_is_not_a_change():
+    import datetime as dt
+    sys.path.insert(0, str(Path(TR).parent.parent / "src"))
+    from total_recall import routines as rt
+    d = dt.date
+    assert rt.period_key("daily", d(2026, 12, 16)) == "2026-12-16"
+    assert rt.period_key("weekly:mon", d(2026, 12, 16)) == "2026-12-14"   # a Wednesday: Monday's occurrence
+    assert rt.period_key("monthly:15", d(2026, 12, 16)) == "2026-12-15"
+    assert rt.period_key("monthly:20", d(2026, 12, 16)) == "2026-11-20"
+    assert rt.period_key("monthly:31", d(2026, 12, 1)) == "2026-11-30"
+    assert rt.period_key("hourly", d(2026, 12, 16)) is None
+    made = []
+
+    def call(method, path, body=None):
+        if method == "GET":
+            return {"results": []}
+        made.append(body)
+        return {"id": "a" * 36}
+
+    state = {}
+    r = [{"name": "dep", "project": "p", "title": "weekly check {date}", "schedule": "weekly:mon", "trigger": "x"}]
+    assert rt.run(r, state, call, d(2026, 12, 16), trigger=lambda c: None)[0].startswith("dep: the trigger failed")
+    assert len(made) == 1 and made[0]["title"] == "weekly check 2026-12-16"      # the schedule still made its card
+    rt.run(r, state, call, d(2026, 12, 17), trigger=lambda c: None)               # same week: not again
+    assert len(made) == 1
+    rt.run(r, state, call, d(2026, 12, 21), trigger=lambda c: None)               # the next Monday
+    assert len(made) == 2
