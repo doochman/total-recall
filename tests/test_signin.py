@@ -433,7 +433,7 @@ def test_sign_in_emails_are_rate_limited_per_address_and_per_caller(board, outbo
     codes = [c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN).status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429] and len(outbox) == 3
     codes = [c.post("/auth/email", data={"email": f"x{i}@acme.com"}, headers=ORIGIN).status_code for i in range(8)]
-    assert codes[-1] == 429 and codes.count(200) == signin.LIMITS["ip"][0] - 4
+    assert codes[-1] == 429 and codes.count(200) == signin.LIMITS["ip"][0] - 3          # a refused try is not counted
 
 
 def test_behind_a_trusted_proxy_the_limit_is_per_forwarded_caller(board, outbox):

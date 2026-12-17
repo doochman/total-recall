@@ -326,21 +326,25 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
         if not email:
             return signin_page(cfg, form.get("next", "/board"), "<p class=bad>That is not an email address.</p>", 422)
         ip = caller(scope, headers)
-        if not signin.allowed(db_path, "ip", ip) or not signin.allowed(db_path, "email", email):
-            return page("Slow down", "<h1>Too many sign-in emails</h1><p>Wait a few minutes, then ask again.</p>", 429, headers={"Retry-After": "900"})
-        nxt = form.get("next", "/board")
-        # Only the confirmation page's form (with its CSRF value) makes this a link-only person's confirmation, and then the link goes
-        # only to the email an admin set for them (signin.send_link).
-        c = signin.claim_from_link(db_path, link_token, form.get("claim")) if form.get("claim") else None
         # This browser's nonce: the link works only where it was asked for. Kept across requests, so every link asked from here works here.
         nonce = _cookie(headers, ELINK) or ""
         if not (nonce.isascii() and 20 <= len(nonce) <= 64):
             nonce = secrets.token_urlsafe(24)
+        elink = f"{ELINK}={nonce}; Path=/auth/email; HttpOnly; SameSite=Lax; Max-Age={signin.EMAIL_LINK_SECONDS}{_secure(scope, headers)}"
+        wait = signin.limit(db_path, [("pair", f"{email}|{ip}|{nonce}"), ("ip", ip), ("email", email)])
+        if wait:
+            minutes = max(1, -(-wait // 60))
+            other = methods_html({**cfg, "smtp": None}, form.get("next", "/board"))
+            return page("Slow down", f"<h1>Too many sign-in emails</h1><p>Try again in {minutes} minute{'s' if minutes != 1 else ''}."
+                        f"{' Or sign in another way:' if other else ''}</p>{other}", 429, headers={"Retry-After": str(wait)}, cookies=[elink])
+        nxt = form.get("next", "/board")
+        # Only the confirmation page's form (with its CSRF value) makes this a link-only person's confirmation, and then the link goes
+        # only to the email an admin set for them (signin.send_link).
+        c = signin.claim_from_link(db_path, link_token, form.get("claim")) if form.get("claim") else None
 
         def send() -> None:
             signin.send_link(db_path, email, nxt, c, browser=nonce)
         signin.background(send)
-        elink = f"{ELINK}={nonce}; Path=/auth/email; HttpOnly; SameSite=Lax; Max-Age={signin.EMAIL_LINK_SECONDS}{_secure(scope, headers)}"
         return page("Check your email", f"<h1>Check your email</h1><p>If <b>{_esc(email)}</b> can sign in to this board, a sign-in link is on "
                     "its way. It works once, for 15 minutes.</p><p class=small>Nothing arrived? Check the address and your spam folder, or ask the "
                     "person who runs this board.</p><p class=small>Open the link in this browser.</p><p><a class=btn href='/signin'>Back</a></p>",

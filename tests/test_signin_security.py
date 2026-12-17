@@ -186,3 +186,31 @@ def test_every_link_asked_from_one_browser_works_there(board, outbox):
     c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)
     first = ts._link(outbox[0])
     assert c.post("/auth/email/verify", data={"t": first}, headers=ORIGIN).status_code == 303
+
+
+# ── L4: nobody can lock a person out of signing in ───────────────────────────────────────────────────────────────────
+def test_another_requester_cannot_lock_a_person_out(board, outbox):
+    from starlette.testclient import TestClient
+    c, _ = board
+    for _ in range(4):
+        c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)       # someone else asks for Maya's address
+    maya = TestClient(c.app, follow_redirects=False)                                  # Maya, in her own browser
+    assert maya.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN).status_code == 200
+
+
+def test_the_wait_is_honest_and_the_providers_stay_open(board, outbox):
+    c, path = board
+    for _ in range(3):
+        c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)
+    r = c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)
+    assert r.status_code == 429 and 0 < int(r.headers["retry-after"]) <= 900
+    assert "Try again in 15 minutes" in r.text and "Continue with Google" in r.text
+    assert c.get("/auth/google/start").status_code == 303                           # the providers are never limited
+
+
+def test_the_limit_counts_down_from_the_oldest_try(tmp_path):
+    db = str(tmp_path / "l.db")
+    for t in (0, 100, 200):
+        assert signin.limit(db, [("pair", "k")], now=1000 + t) == 0
+    assert signin.limit(db, [("pair", "k")], now=1300) == 600                       # 1000 + 900 - 1300
+    assert signin.limit(db, [("pair", "k")], now=1901) == 0

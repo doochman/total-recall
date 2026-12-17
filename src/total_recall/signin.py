@@ -51,7 +51,9 @@ STATE_SECONDS = 600          # a provider round trip must finish within ten minu
 EMAIL_LINK_SECONDS = 900     # an emailed sign-in link works for fifteen minutes, once
 INVITE_SECONDS = 24 * 3600   # the sign-in link inside an invitation works for a day, once
 SEEN_EVERY = 300             # a session's "last seen" is written at most this often
-LIMITS = {"email": (3, 900), "ip": (10, 900)}   # sign-in emails: per address and per caller address, (count, seconds)
+# Sign-in emails, (count, seconds): per address from one requester (a browser at an address), per caller address, and a higher cap
+# per address from everyone. One requester cannot lock a person out; the cap needs many callers, and Google or GitHub are never limited.
+LIMITS = {"pair": (3, 900), "ip": (10, 900), "email": (10, 3600)}
 
 PROVIDERS: dict[str, dict[str, Any]] = {
     "google": {"label": "Google", "authorize": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token",
@@ -183,20 +185,28 @@ def _take(db_path: str, kind: str, key: str, peek: bool = False) -> dict[str, An
     return data if isinstance(data, dict) else None
 
 
-def allowed(db_path: str, kind: str, key: str, now: float | None = None) -> bool:
-    """Count one try of ``kind`` (email, ip) for ``key``; False once its limit in its window is reached. The key is kept hashed."""
-    limit, window = LIMITS[kind]
+def limit(db_path: str, keys: list[tuple[str, str]], now: float | None = None) -> int:
+    """Count one try against every (kind, key) in ``keys``. Returns 0 when it is allowed (and counted), or the seconds until it would
+    be: when the oldest of the counted tries leaves its window. A refused try is not counted, so waiting is always enough. Keys are
+    kept hashed."""
     now = time.time() if now is None else now
     conn = _db(db_path)
     try:
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute("DELETE FROM board_signin_tries WHERE at < ?", (now - 86400,))
-        n = conn.execute("SELECT COUNT(*) FROM board_signin_tries WHERE kind = ? AND key = ? AND at > ?", (kind, _hash(key), now - window)).fetchone()[0]
-        if n >= limit:
-            return False
-        conn.execute("INSERT INTO board_signin_tries VALUES (?,?,?)", (kind, _hash(key), now))
-        return True
+        wait = 0.0
+        for kind, key in keys:
+            n, window = LIMITS[kind]
+            ats = [r[0] for r in conn.execute("SELECT at FROM board_signin_tries WHERE kind = ? AND key = ? AND at > ? ORDER BY at",
+                                              (kind, _hash(key), now - window))]
+            if len(ats) >= n:
+                wait = max(wait, ats[len(ats) - n] + window - now)
+        if not wait:
+            conn.executemany("INSERT INTO board_signin_tries VALUES (?,?,?)", [(kind, _hash(key), now) for kind, key in keys])
+        conn.execute("COMMIT")
     finally:
         conn.close()
+    return int(-(-wait // 1)) if wait else 0
 
 
 # ── sessions ───────────────────────────────────────────────────────────────────────────────────────────────────────────
