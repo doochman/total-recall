@@ -22,7 +22,8 @@ from typing import Any
 WORD = re.compile(r"[a-z0-9_]{3,}")
 STOP = set("the and for with that this from into are was were has have not but you your can will all any per via one use when what".split())
 ACCEPT = re.compile(r"\*\*accept\.?\*\*\s*(.+)", re.I)
-HEX8 = re.compile(r"\b[0-9a-f]{8}\b")
+HANDIN = "Hand-in note."   # task_handoff.MARK
+HEX8 =re.compile(r"\b[0-9a-f]{8}\b")
 
 
 def _words(t: str) -> list[str]:
@@ -94,7 +95,10 @@ def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | No
         handed = []
         for b in blockers:
             notes = [n for n in _notes(conn, b["id"]) if n["kind"] in ("handover", "evidence")]
-            if notes:
+            hand_in = [n for n in notes if n["body"].startswith(HANDIN)]
+            if hand_in:   # the hand-in note written at close (task_handoff.py) says more than the last evidence line
+                handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']}\n  " + hand_in[-1]["body"].strip()[:2400]))
+            elif notes:
                 handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']}\n  " + notes[-1]["body"].strip()[:1200]))
             elif b not in decisions:
                 handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']} (nothing handed in yet)"))
@@ -105,7 +109,20 @@ def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | No
                 and c["meta"].get("project") == project and c["id"] != task_id]
         sections.append(("The epic's map", [(m["id"][:8], f"- {m['id'][:8]} {m['title']}\n  " + m["description"].strip()[:600]) for m in maps[:1]]))
 
-        seen = {task_id} | {b["id"] for b in blockers} | {d["id"] for d in decisions} | {m["id"] for m in maps[:1]}
+        # What the done cards of the same epic handed in (the newest few), apart from the blockers' hand-ins above.
+        epic_hand, shown_hand = [], set()
+        if epic:
+            for c in sorted((c for c in cards.values() if c["status"] == "done" and c["id"] != task_id and c["meta"].get("epic") == epic
+                             and c["meta"].get("project") == project and c not in blockers), key=lambda c: -c["updated"]):
+                hi = [n for n in _notes(conn, c["id"]) if n["body"].startswith(HANDIN)]
+                if hi:
+                    shown_hand.add(c["id"])
+                    epic_hand.append((c["id"][:8], f"- {c['id'][:8]} {c['title']}\n  " + hi[-1]["body"].strip()[:1200]))
+                if len(epic_hand) == 5:
+                    break
+        sections.append(("Hand-in notes from the same epic", epic_hand))
+
+        seen = {task_id} | {b["id"] for b in blockers} | {d["id"] for d in decisions} | {m["id"] for m in maps[:1]} | shown_hand
         pool = [c for c in cards.values() if c["id"] not in seen and c["meta"].get("project") == project and c["status"] != "rejected"
                 and c["created"] <= card["updated"]]
         query = _words(card["title"] + " " + _accept(card))

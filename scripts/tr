@@ -14,6 +14,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr done <id> [evidence text] [--close]  hand it in for review (needs-review; writes the evidence first when given): a person
                                             accepts it in the inbox, or it closes when its pull request merges. --close closes it
                                             outright (for the operator). A decision or a person step is refused: it is a person's
+        [--summary "..." --files "a|b" --checks "x|y"]   also leave a hand-in note in memory for the next session
     tr release <id> <reason> [--agent NAME] give a claimed card back with the reason
     tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
     tr block <id> <blocker-id...>           this card waits for those cards (it is not offered by next until they close)
@@ -436,6 +437,13 @@ def main():
         waiting = r.get('closed_with_open_blockers') or []
         print(('done' if close else 'in review: a person accepts it in the inbox, or it closes when its pull request merges')
               + (f" (warning: it still waits for {', '.join(w[:8] for w in waiting)}; the timeline says so)" if waiting else ''))
+        if isinstance(flags.get('summary'), str):   # the hand-in note: one memory, tagged card/epic/project, and a handover on the timeline
+            split = lambda v: [x.strip() for x in v.split('|') if x.strip()] if isinstance(v, str) else []
+            h = call('POST', f'/api/tasks/{tid}/handoff', {'summary': flags['summary'], 'files': split(flags.get('files')),
+                                                          'checks': split(flags.get('checks')), 'by': agent})
+            print(f"hand-in note stored as memory {h['memory'][:8]} ({' '.join(h['tags'])})")
+        else:
+            print('no hand-in note (give --summary "..." [--files "a|b"] [--checks "x|y"] to leave one)')
     elif cmd == 'release':
         call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}')
         print('released')

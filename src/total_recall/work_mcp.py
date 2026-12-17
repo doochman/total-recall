@@ -81,6 +81,9 @@ TOOLS: list[dict[str, Any]] = [
                        "decision or a person step is refused: agents never decide. " + RULES,
         "inputSchema": {"type": "object", "required": ["card"], "properties": {
             "card": _CARD, "evidence": {**_STR, "description": "Evidence to post first: what passed, what is not proven."},
+            "summary": {**_STR, "description": "Hand-in note for the next session: what you did and learned. Stored as one memory linked to the card."},
+            "files": {"type": "array", "items": {"type": "string"}, "description": "Files changed (with the hand-in note)."},
+            "checks": {"type": "array", "items": {"type": "string"}, "description": "Checks run and their result (with the hand-in note)."},
             "agent": _AGENT}},
     },
     {
@@ -219,6 +222,12 @@ def call_tool(name: str, args: dict) -> Any:
                                           "request merges."}
         if out["closed_with_open_blockers"]:
             out["warning"] = "Handed in while cards that block it are still open: say so on the card."
+        if str(args.get("summary") or "").strip():
+            h = http("POST", f"/api/tasks/{card}/handoff", {"summary": args["summary"], "files": args.get("files"), "checks": args.get("checks"),
+                                                           "by": _agent(args)})
+            out["hand_in"] = h
+        else:
+            out["hand_in"] = "no hand-in note (give summary, files and checks to leave one for the next session)"
         return out
     if name == "attach":
         card = _card(args)
