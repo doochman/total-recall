@@ -17,6 +17,7 @@ Every POST passes the board's same-origin check first (BoardAccess).
 from __future__ import annotations
 
 import html
+import secrets
 from typing import Any, Mapping
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -24,7 +25,7 @@ from starlette.responses import HTMLResponse, Response
 
 from total_recall import people, signin
 
-SID, STATE = "tr_sid", "tr_oauth"
+SID, STATE, ELINK = "tr_sid", "tr_oauth", "tr_elink"
 
 
 def sid_name() -> str:
@@ -156,6 +157,13 @@ def pending_page(email: str, require: bool) -> Response:
     later = "" if require else " Until then, your personal link keeps working."
     return page("Waiting for approval", f"<h1>Almost there</h1><p>You confirmed <b>{_esc(email)}</b>. The board's owner approves the change on "
                 f"the People page; after that, sign in with that address.{later}</p><p><a class=btn href='/board'>Open the board</a></p>")
+
+
+def other_browser_page(cfg: Mapping[str, Any], email: str) -> Response:
+    """The link was asked for in another browser: say so, and offer a fresh one here. (Someone else's link never signs you in.)"""
+    return page("Open it where you asked", "<h1>Open this link in the browser you asked from</h1><p>For your safety, a sign-in link "
+                "works only in the browser that asked for it. Open it there, or ask for a new link here.</p>" + methods_html(cfg, "/board", email),
+                403)
 
 
 def error_page(msg: str, status: int = 400) -> Response:
@@ -324,24 +332,35 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
         # Only the confirmation page's form (with its CSRF value) makes this a link-only person's confirmation, and then the link goes
         # only to the email an admin set for them (signin.send_link).
         c = signin.claim_from_link(db_path, link_token, form.get("claim")) if form.get("claim") else None
+        # This browser's nonce: the link works only where it was asked for. Kept across requests, so every link asked from here works here.
+        nonce = _cookie(headers, ELINK) or ""
+        if not (nonce.isascii() and 20 <= len(nonce) <= 64):
+            nonce = secrets.token_urlsafe(24)
 
         def send() -> None:
-            signin.send_link(db_path, email, nxt, c)
+            signin.send_link(db_path, email, nxt, c, browser=nonce)
         signin.background(send)
+        elink = f"{ELINK}={nonce}; Path=/auth/email; HttpOnly; SameSite=Lax; Max-Age={signin.EMAIL_LINK_SECONDS}{_secure(scope, headers)}"
         return page("Check your email", f"<h1>Check your email</h1><p>If <b>{_esc(email)}</b> can sign in to this board, a sign-in link is on "
                     "its way. It works once, for 15 minutes.</p><p class=small>Nothing arrived? Check the address and your spam folder, or ask the "
-                    "person who runs this board.</p><p><a class=btn href='/signin'>Back</a></p>")
+                    "person who runs this board.</p><p class=small>Open the link in this browser.</p><p><a class=btn href='/signin'>Back</a></p>",
+                    cookies=[elink])
 
     if path == "/auth/email/verify" and method in ("GET", "HEAD"):
         kept = signin.peek_email_link(db_path, q.get("t", ""))
         if not kept:
             return error_page("This sign-in link has expired or was already used. Ask for a new one.", 410)
+        if not signin.browser_matches(kept, _cookie(headers, ELINK)):
+            return other_browser_page(cfg, kept["email"])
         return page("Sign in", f"<h1>Sign in to Total Recall</h1><p>as <b>{_esc(kept['email'])}</b></p><form method=post action=/auth/email/verify>"
                     f"<input type=hidden name=t value='{_esc(q.get('t', ''))}'><button class='btn btn--primary'>Sign in</button></form>"
                     "<p class=small>Not you? Close this page: nothing happens until the button is pressed.</p>")
     if path == "/auth/email/verify" and method == "POST":
         form = await _form(receive)
-        kept = signin.use_email_link(db_path, form.get("t", ""))
+        seen = signin.peek_email_link(db_path, form.get("t", ""))
+        if seen and not signin.browser_matches(seen, _cookie(headers, ELINK)):
+            return other_browser_page(cfg, seen["email"])          # not used up: the person can still open it where they asked
+        kept = signin.use_email_link(db_path, form.get("t", "")) if seen else None
         if not kept:
             return error_page("This sign-in link has expired or was already used. Ask for a new one.", 410)
         try:

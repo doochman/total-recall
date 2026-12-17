@@ -163,3 +163,26 @@ def test_a_link_holder_cannot_send_sign_in_mail_to_any_address(board, outbox):
     for data in ({"email": "stranger@victim.example"}, {"email": "stranger@victim.example", "claim": signin.claim_csrf(tok)}):
         c.post("/auth/email", data=data, headers=ORIGIN)
     assert not outbox
+
+
+# ── L2: an emailed link signs in only the browser that asked for it ───────────────────────────────────────────────────
+def test_an_email_link_opened_in_another_browser_signs_nobody_in(board, outbox):
+    from starlette.testclient import TestClient
+    c, _ = board
+    c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)
+    t = ts._link(outbox[-1])
+    victim = TestClient(c.app, follow_redirects=False)
+    g = victim.get(f"/auth/email/verify?t={t}")
+    assert g.status_code == 403 and "browser you asked from" in g.text and "Email me a sign-in link" in g.text
+    r = victim.post("/auth/email/verify", data={"t": t}, headers=ORIGIN)
+    assert r.status_code == 403 and not sid_of(r)
+    r = c.post("/auth/email/verify", data={"t": t}, headers=ORIGIN)        # still usable where it was asked for
+    assert r.status_code == 303 and sid_of(r)
+
+
+def test_every_link_asked_from_one_browser_works_there(board, outbox):
+    c, _ = board
+    c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)
+    c.post("/auth/email", data={"email": "maya@acme.com"}, headers=ORIGIN)
+    first = ts._link(outbox[0])
+    assert c.post("/auth/email/verify", data={"t": first}, headers=ORIGIN).status_code == 303

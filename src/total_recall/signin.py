@@ -635,10 +635,11 @@ def email_link_text(cfg: Mapping[str, Any], link: str, minutes: int, name: str |
 
 
 def send_link(db_path: str, email: str, next_path: str = "/board", claim_of: Mapping[str, str] | None = None,
-              env: Mapping[str, str] | None = None) -> bool:
+              env: Mapping[str, str] | None = None, browser: str | None = None) -> bool:
     """Email a one-time sign-in link to ``email`` if it is on the board, or if it is the email an admin set for the link-only person
     confirming (``claim_of``). Never to any other address. Returns whether one was sent. Called after the answer is sent
-    (``background``), so the caller learns nothing from the timing."""
+    (``background``), so the caller learns nothing from the timing. ``browser`` is the nonce in the asking browser's cookie: the link
+    works only in that browser (``browser_matches``), so a link someone else asked for cannot sign this browser in."""
     cfg = config(env)
     email = people.normal_email(email)
     if not (cfg["smtp"] and email):
@@ -651,7 +652,8 @@ def send_link(db_path: str, email: str, next_path: str = "/board", claim_of: Map
             confirming = None
     if not (confirming or known(db_path, email, env)):
         return False
-    token = _put(db_path, "email", {"email": email, "next": safe_next(next_path), "claim": confirming}, EMAIL_LINK_SECONDS)
+    token = _put(db_path, "email", {"email": email, "next": safe_next(next_path), "claim": confirming,
+                                    "browser": _hash(browser) if browser else None}, EMAIL_LINK_SECONDS)
     link = f"{cfg['public']}/auth/email/verify?t={token}"
     try:
         mailer(cfg["smtp"], email, "Your sign-in link for Total Recall", email_link_text(cfg, link, EMAIL_LINK_SECONDS // 60))
@@ -687,6 +689,14 @@ def invite_text(cfg: Mapping[str, Any], name: str, email: str) -> str:
     """What an admin sends someone invited by email when the board sends no mail itself."""
     return (f"Hi {name or 'there'}, you are invited to our Total Recall board. Open {cfg['public'] or 'the board'} and sign in as {email} "
             f"with {invite_methods(cfg)}.")
+
+
+def browser_matches(kept: Mapping[str, Any], nonce: str | None) -> bool:
+    """Is this the browser that asked for the link? An invitation, which no browser asked for, has no nonce and opens anywhere."""
+    want = kept.get("browser")
+    if not want:
+        return True
+    return bool(nonce) and (nonce or "").isascii() and hmac.compare_digest(_hash(nonce or "").encode(), str(want).encode())
 
 
 def peek_email_link(db_path: str, token: str) -> dict[str, Any] | None:
