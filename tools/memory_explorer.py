@@ -613,11 +613,14 @@ async def route_settings(request: Request) -> JSONResponse:
 
 
 async def route_board_links(request: Request) -> JSONResponse:
-    """PUT /settings/links/{project} {links: [{kind, label, url, note?}]} — the host sets a board's links."""
+    """PUT /settings/links/{project} {links: [{kind, label, url, note?}]} — an admin, or the board's creator, sets its links."""
     from total_recall import board_settings as _bs
+    from total_recall import boards as _boards
     project = request.path_params["project"]
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", project):
         return JSONResponse({"error": "That is not a board name."}, status_code=422)
+    if not _boards.may_set_links(_db_path_global, _person(request), project):
+        return JSONResponse({"error": "Only the person who created this board, or an admin, sets its links."}, status_code=403)
     try:
         data = await request.json()
         links = _bs.clean_links((data or {}).get("links"))
@@ -669,6 +672,38 @@ async def route_board_change(request: Request) -> JSONResponse:
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
     return JSONResponse({"board": board})
+
+
+async def route_board_access(request: Request) -> JSONResponse:
+    """GET /boards/{name}/access — who sees this board and why (everyone who sees it may ask; logins only for its managers).
+    PATCH {add?: [login], remove?: [login]} or PUT {people: [login]} — its creator or an admin shares it with people already on
+    the People page. Inviting someone new stays on the People page (admins)."""
+    from total_recall import boards as _boards
+    name, person = request.path_params["name"], _person(request)
+    try:
+        if request.method == "GET":
+            return JSONResponse(_boards.access(_db_path_global, person, name))
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("send {add?: [login], remove?: [login]} or {people: [login]}")
+        if request.method == "PUT":
+            if "people" not in data:
+                raise ValueError("send {people: [login, ...]}: the people this board is shared with")
+            return JSONResponse(_boards.set_access(_db_path_global, person, name, exactly=data.get("people") or []))
+        return JSONResponse(_boards.set_access(_db_path_global, person, name, add=data.get("add"), remove=data.get("remove")))
+    except KeyError:
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    except _boards.Refused as exc:
+        return JSONResponse({"error": str(exc)}, status_code=403)
+    except (_boards.Conflict, _people.LastAdmin) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=409)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+
+
+async def route_roles(request: Request) -> JSONResponse:
+    """GET /roles — each role's name and one plain line of what it can do, and what "every board" means. The UI uses these words."""
+    return JSONResponse({"roles": _people.role_info(), "scopes": _people.SCOPES})
 
 
 async def route_ai_test(request: Request) -> JSONResponse:
@@ -808,10 +843,17 @@ async def route_people(request: Request) -> JSONResponse:
     """GET /people — everyone on the board (admins only). POST /people {name, role, projects, login?} — add someone; the answer
     carries their personal link once (only a hash of it is kept)."""
     if request.method == "GET":
-        return JSONResponse({"people": _people.list_people(_db_path_global), "roles": list(_people.ROLES)})
+        return JSONResponse({"people": _people.list_people(_db_path_global), "roles": list(_people.ROLES), "role_info": _people.role_info()})
     try:
         data = await request.json()
-        person, token = _people.add_person(_db_path_global, data.get("name", ""), data.get("role", _people.VIEWER), data.get("projects"),
+        if not isinstance(data, dict):
+            raise ValueError("send {name, role, projects or scope, login?}")
+        projects = "*" if data.get("scope") == "all" else data.get("projects")
+        if "projects" not in data and data.get("scope") != "all":
+            # A missing field used to mean every board: an invite that forgets it must not open every board by accident.
+            # (An explicit null still means every board, as the API has always said.)
+            raise ValueError("Say which boards this person sees: projects [names], or scope \"all\" for every board.")
+        person, token = _people.add_person(_db_path_global, data.get("name", ""), data.get("role", _people.VIEWER), projects,
                                            data.get("login"), _actor(request, None))
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
@@ -830,9 +872,12 @@ async def route_person(request: Request) -> JSONResponse:
             who = _people.by_login(_db_path_global, login) or {}
             return JSONResponse({"link": link, "invite": invite_message(who.get("name", ""), link)})
         data = await request.json()
-        return JSONResponse({"person": _people.update_person(_db_path_global, login, data.get("role"), data.get("projects", "keep"), data.get("name"))})
+        projects = "*" if data.get("scope") == "all" else data.get("projects", "keep")
+        return JSONResponse({"person": _people.update_person(_db_path_global, login, data.get("role"), projects, data.get("name"))})
     except KeyError:
         return JSONResponse({"error": "No such person"}, status_code=404)
+    except _people.LastAdmin as exc:
+        return JSONResponse({"error": str(exc)}, status_code=409)
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
 
@@ -1927,6 +1972,11 @@ class BoardAccess:
         person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""),
                                                   client=(scope.get("client") or ("",))[0])
         if person["role"] == _people.ADMIN:
+            if person.get("projects") is not None:
+                # An admin given some boards gets the same card check as everyone (lists already hide the rest; the Hive agrees).
+                about_a_card, project = self._project_of(path)
+                if about_a_card and not _people.sees(person, project):
+                    return await JSONResponse({"error": "Not found"}, status_code=404)(scope, receive, send)
             return await self.app(scope, receive, send)
         if path in ("/", "/memory") and method == "GET":   # the memory explorer is the host's: everyone else goes to the board
             return await Response("", status_code=303, headers={"Location": "/board"})(scope, receive, send)
@@ -2051,6 +2101,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/settings/links/{project}", route_board_links, methods=["PUT"]),
             Route("/boards",          route_boards, methods=["GET", "POST"]),
             Route("/boards/{name}",   route_board_change, methods=["PATCH"]),
+            Route("/boards/{name}/access", route_board_access, methods=["GET", "PATCH", "PUT"]),
+            Route("/roles",           route_roles),
             Route("/loop",            route_loop),
             Route("/loop/{action}",   route_loop, methods=["POST"]),
             Route("/backups",         route_backups, methods=["GET", "POST"]),
