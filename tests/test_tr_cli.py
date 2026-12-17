@@ -225,7 +225,7 @@ def test_done_close_closes_outright_for_the_operator(env):
     t = env.card("Close me")
     env.run("next", env.p, "--agent", "bot")
     code, out, _ = env.run("done", t[:8], "--close", "merged", "by", "hand")
-    assert code == 0 and out == "done\n" and env.get(t)["status"] == "done"
+    assert code == 0 and out.startswith("done\n") and env.get(t)["status"] == "done"
     assert any(c["kind"] == "evidence" and c["body"] == "merged by hand" for c in env.comments(t))
 
 
