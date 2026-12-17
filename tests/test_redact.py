@@ -39,10 +39,12 @@ class TestShapes:
         'db_password: "Xk29!fPq7zLm"',
         '{"api_key": "Zq8mWn3vT5yL2k"}',
         "export HIVE_SECRET=9f1c2b7e4d0a6c3b",
+        "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
     ])
     def test_a_value_named_as_a_secret_goes_and_its_name_stays(self, line):
         text, found = redact(line)
         assert "Xk29!fPq7zLm" not in text and "Zq8mWn3vT5yL2k" not in text and "9f1c2b7e4d0a6c3b" not in text
+        assert "K7MDENG" not in text
         assert "[redacted: password or token]" in text
         assert found == ["password or token"]
 
