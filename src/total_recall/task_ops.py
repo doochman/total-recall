@@ -61,6 +61,10 @@ def clean_metadata(conn: sqlite3.Connection, meta: dict[str, Any]) -> dict[str, 
     if "prs" in meta and meta["prs"] is not None:
         from .task_prs import clean as _clean_prs
         meta["prs"] = _clean_prs(meta["prs"])
+    if "for" in meta and meta["for"] is not None:   # who a card is addressed to: always a list of names or logins
+        f = meta["for"]
+        f = [f] if isinstance(f, str) else f if isinstance(f, list) else []
+        meta["for"] = list(dict.fromkeys(str(x).strip() for x in f if str(x).strip()))
     v = meta.get("vision")
     if isinstance(v, (str, dict)):
         v = [v]

@@ -78,7 +78,8 @@ publish the Explorer or the Hive on the public internet.
 1. Install Tailscale (https://tailscale.com/download) and sign in with the email the invitation was sent to.
 2. Open the invitation link and accept the shared machine.
 3. Open the board address you were given, for example `https://<machine>.<tailnet>.ts.net:8443/board`.
-   The top of the page shows your name and "guest: read, comment, suggest".
+   The top of the page shows your name and "guest: read, comment, suggest". When anything is addressed to you (a card's `for`,
+   or `@yourname` in its title or in an agent's question), the inbox offers **For you**: just those items.
 4. Click a card to read it. Write in **Add to the timeline** to comment; paste or drop a screenshot to attach it.
    On a decision card, pick an option and press **Decide**: your pick is recorded as a suggestion for the owner.
 
