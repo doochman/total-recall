@@ -34,6 +34,8 @@ def check_options(options: Any, recommended: Any) -> None:
 def decide(db_path: str, task_id: str, choice: str, text: str = "", by: str = "the host") -> dict[str, Any]:
     """Record the answer. ``choice`` is an option's key, or ``other`` with ``text`` saying what instead."""
     choice, text = str(choice or "").strip(), str(text or "").strip()
+    from .redact import redact_text
+    text = redact_text(text) or ""
     conn = sqlite3.connect(db_path, timeout=5)
     try:
         row = conn.execute("SELECT metadata_json, title FROM tasks WHERE id = ?", (task_id,)).fetchone()
