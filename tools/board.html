@@ -636,7 +636,8 @@ const REMOTE = /\.ts\.net$/.test(location.hostname);
 const VISION_BASE = (localStorage.getItem('tr-vision-base') || '').replace(/\/$/, '');   // where your vision or design pages live, if anywhere
 // Away from the desk (the page was opened at the private network's address) a link to this machine's localhost cannot be reached:
 // each local port has a served port on the same host (tailscale serve). Override one with localStorage tr-port-<local port>.
-const SERVED = Object.assign({ 7331: 8443 }, jsonSetting('tr-served', {}));   // the board's own port; add yours as {"3000": 8444}
+// The board's own port, then the host's map from the server (TR_BOARD_SERVED, read with /settings), then this browser's own tr-served.
+let SERVED = Object.assign({ 7331: 8443 }, jsonSetting('tr-served', {}));
 const servedPort = (local) => localStorage.getItem('tr-port-' + local) || SERVED[local];
 const away = (u) => String(u).replace(/\bhttps?:\/\/(?:localhost|127\.0\.0\.1):(\d+)(?=[\/?#]|$|[^\d])/g, (m, port) => (REMOTE && servedPort(port) ? `https://${location.hostname}:${servedPort(port)}` : m));
 const vurl = (u) => away(String(u));
@@ -1943,7 +1944,8 @@ async function whoami() {
   document.body.classList.toggle('guest', !can('edit'));
   for (const c of ['comment', 'suggest', 'decide', 'edit', 'delete', 'prompt', 'people']) document.body.classList.toggle('cannot-' + c, !can(c));
   $('prompt').hidden = !can('prompt');
-  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; } catch { EPICS = {}; BLINKS = {}; }
+  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS;
+    if (st.served && typeof st.served === 'object') SERVED = Object.assign({ 7331: 8443 }, st.served, jsonSetting('tr-served', {})); } catch { EPICS = {}; BLINKS = {}; }
   const nm = S.me.name || 'You';
   document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   document.querySelector('.me__name').textContent = nm;

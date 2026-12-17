@@ -26,6 +26,12 @@ All notable changes to **total-recall** are documented here.
   (n)* once anything is addressed by name, a *for you* tag on those rows, and remembers the choice. A person is known by their
   login, its part before the @, their name, the name without spaces and the first name (`task_inbox.addressed`, `aliases`,
   `for_person`). No new kind of inbox item: it only says whose each one is.
+- **Links that work for everyone.** Cards written on the host's desk link to `http://localhost:<port>`, which a partner on
+  another machine cannot open. The board already rewrote these
+  for a viewer away from the desk, but only for ports that viewer had typed into their own browser. The host now sets the map
+  once, `TR_BOARD_SERVED` (local port to served port) with `TR_BOARD_PUBLIC_URL`: `GET /settings` returns it as `served`, every
+  board uses it (a browser's own `tr-served` still wins), and context packs rewrite those links for a partner's agent. Nothing
+  stored changes (`src/total_recall/served.py`).
 - **Create your own boards.** *+ New board* in the board switcher (maintainers and admins) makes an empty board with a title,
   a short name and a description; it opens with *Add your first card*, *Add links* and the agent's command. Admins choose who
   sees it. The creator or an admin edits or archives it (no delete: its cards stay). `GET/POST /boards`, `PATCH /boards/<name>`

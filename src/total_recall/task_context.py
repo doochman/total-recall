@@ -176,5 +176,6 @@ def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | No
     k = min(12, len(left))
     while k > 0 and len(body) + 2 + len(tail_for(k)) > budget:
         k -= 1
-    text = body + "\n\n" + tail_for(k)
+    from .served import rewrite
+    text = rewrite(body + "\n\n" + tail_for(k))   # the host's localhost links, as a partner's agent can reach them
     return {"task_id": task_id, "budget": budget, "chars": len(text), "left_out": left, "text": text}

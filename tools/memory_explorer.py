@@ -602,7 +602,10 @@ async def route_settings(request: Request) -> JSONResponse:
     if request.method == "GET":
         person = _person(request)
         links = {p: v for p, v in _bs.all_board_links(_db_path_global).items() if _people.sees(person, p)}
-        return JSONResponse({"epics": _bs.get(_db_path_global, "epics", {}), "links": links, "link_kinds": _bs.LINK_KINDS})
+        from total_recall import served as _served
+        # served: the host's local port -> served port, so every viewer's board rewrites the host's localhost links the same way
+        return JSONResponse({"epics": _bs.get(_db_path_global, "epics", {}), "links": links, "link_kinds": _bs.LINK_KINDS,
+                             "served": _served.ports()})
     try:
         data = await request.json()
         epics = _bs.clean_epics((data or {}).get("epics"))
