@@ -19,6 +19,13 @@ All notable changes to **total-recall** are documented here.
   "Suggested by …" on the option each person picked and "… suggests something else: …" below, on a desk and on a phone, and the
   decision records `suggestions` (who suggested what) when it is taken. One form for the comment, written and read in
   `task_decisions` (`suggestion_body`, `suggestions`).
+- **For you.** On a squad board the inbox was everyone's: a guest saw everything that waits on the host and could not tell which of them
+  were theirs. An item is now addressed to a person by `metadata.for` (names or logins), by `@name` in its title, or by `@name` in
+  the question that brought it to the inbox (an agent asking "@jeff which customer?"). Each inbox item carries `for` and, for the
+  caller, `for_me`; the answer counts `for_me`, and `GET /inbox?for=me` keeps only those. The board shows *Everything · For you
+  (n)* once anything is addressed by name, a *for you* tag on those rows, and remembers the choice. A person is known by their
+  login, its part before the @, their name, the name without spaces and the first name (`task_inbox.addressed`, `aliases`,
+  `for_person`). No new kind of inbox item: it only says whose each one is.
 - **Create your own boards.** *+ New board* in the board switcher (maintainers and admins) makes an empty board with a title,
   a short name and a description; it opens with *Add your first card*, *Add links* and the agent's command. Admins choose who
   sees it. The creator or an admin edits or archives it (no delete: its cards stay). `GET/POST /boards`, `PATCH /boards/<name>`

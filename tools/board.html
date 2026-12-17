@@ -513,6 +513,10 @@
   .opt:hover { border-color: var(--ink-3); }
   .opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
   .opt input { margin: .25rem 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .forme { display: inline-flex; gap: .2rem; background: var(--sunken); border-radius: 999px; padding: .2rem; margin-bottom: .7rem; }
+  .forme button { border: 0; background: none; border-radius: 999px; padding: .3rem .9rem; font-weight: 700; color: var(--ink-2); }
+  .forme button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); } .forme span { color: var(--accent); }
+  .ix .m .fm { color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 0 .5rem; font-size: .8rem; }
   .opt b { font-weight: 700; } .opt em { font-style: normal; font-size: .78rem; font-weight: 800; color: var(--good); background: var(--good-soft); border-radius: 999px; padding: .05rem .5rem; margin-left: .3rem; white-space: nowrap; }
   .opt small { display: block; color: var(--ink-2); font-size: .9rem; margin-top: .15rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   /* partners' suggestions on a decision, shown to whoever decides: names on the option they picked, "something else" in words below */
@@ -647,7 +651,7 @@ const COLS = [
 // A link may name its board (/board?project=tower-products): it opens on that board and remembers it.
 const URL_BOARD = (/^[A-Za-z0-9._-]{1,80}$/.exec(new URLSearchParams(location.search).get('project') || '') || [])[0] || '';
 if (URL_BOARD) localStorage.setItem('tr-project', URL_BOARD);
-const S = { mode: localStorage.getItem('tr-mode') || 'inbox', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false };
+const S = { mode: localStorage.getItem('tr-mode') || 'inbox', forMe: localStorage.getItem('tr-forme') === '1', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meta = (t) => t.metadata || {};
@@ -1151,7 +1155,9 @@ const LENS_NAME = { fork: 'Fork', ux: 'UX', security: 'Security', data: 'Data', 
 const LENS_ASK = { fork: 'Fork in the road: is there a cheaper or reversible path?', ux: 'User experience: what does a person see, do and feel?',
   security: 'Security: who can reach this, what fails open?', data: 'Data: what is stored, migrated or lost; is it reversible?', cost: 'Cost: tokens, minutes and money per run' };
 const inProject = (x) => S.project === 'all' || x.project === S.project;
-const inboxItems = () => (S.inbox ? S.inbox.items.filter((i) => inProject(i) && (!S.q.trim() || i.title.toLowerCase().includes(S.q.trim().toLowerCase()))) : []);
+const inboxAll = () => (S.inbox ? S.inbox.items.filter((i) => inProject(i) && (!S.q.trim() || i.title.toLowerCase().includes(S.q.trim().toLowerCase()))) : []);
+// "For you": only what is addressed to this person (metadata.for, or @their name in the title or the question; task_inbox.addressed).
+const inboxItems = () => inboxAll().filter((i) => !S.forMe || i.for_me);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 function modeSeg() {
   const n = inboxItems().length;
@@ -1198,7 +1204,7 @@ function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0;
 /* Trash, on every card: one press, then Undo for a few seconds; a trashed card is restored from its drawer. */
 function ixRow(i, n) {
   const opts = (i.options || []).filter((o) => o && o.key);
-  const meta1 = `<div class="m">${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}${i.asked_by ? `<span>asked by ${esc(i.asked_by)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
+  const meta1 = `<div class="m">${i.for_me && !S.forMe ? '<b class="fm">for you</b>' : ''}${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}${i.asked_by ? `<span>asked by ${esc(i.asked_by)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
   const head = `<button type="button" class="t" data-open="${esc(i.id)}">${esc(i.title.replace(/^\s*decide\s*:\s*/i, '').replace(/^./, (c) => c.toUpperCase()))}</button>${meta1}`;
   if (i.kind === 'decide' && opts.length) {
     const shown = opts.slice(0, 5); const picked = i.recommended && shown.some((o) => o.key === i.recommended) ? i.recommended : shown[0].key;
@@ -1330,10 +1336,14 @@ function inboxHtml() {
   const other = items.filter((i) => !decide.includes(i) && !review.includes(i));
   let n = 0;
   const rows = (list) => list.map((i) => ixRow(i, n++)).join('');
+  const mine = inboxAll().filter((i) => i.for_me).length;
+  const whom = S.forMe ? 'you by name' : can('decide') ? 'you' : 'the host';
   const hero = items.length
-    ? `<p class="ix-line"><b>${items.length}</b> ${items.length === 1 ? 'thing needs' : 'things need'} ${can('decide') ? 'you' : 'the host'}${decide.length ? `: <b>${decide.length}</b> ${decide.length === 1 ? 'decision' : 'decisions'}` : ''}${review.length ? `, <b>${review.length}</b> to review` : ''}.</p>`
-    : `<p class="ix-line is-clear">Nothing needs ${can('decide') ? 'you' : 'the host'}. New decisions and finished work land here first.</p>`;
-  return `<div>${hero}
+    ? `<p class="ix-line"><b>${items.length}</b> ${items.length === 1 ? 'thing needs' : 'things need'} ${whom}${decide.length ? `: <b>${decide.length}</b> ${decide.length === 1 ? 'decision' : 'decisions'}` : ''}${review.length ? `, <b>${review.length}</b> to review` : ''}.</p>`
+    : `<p class="ix-line is-clear">${S.forMe ? 'Nothing is addressed to you by name. Everything else is under <b>Everything</b>.' : `Nothing needs ${whom}. New decisions and finished work land here first.`}</p>`;
+  // Shown once anything is addressed to someone by name, or while "For you" is on (so it can be turned off).
+  const seg = mine || S.forMe ? `<div class="forme" role="group" aria-label="Whose items"><button type="button" data-forme="0" aria-pressed="${!S.forMe}">Everything</button><button type="button" data-forme="1" aria-pressed="${S.forMe}">For you <span>${mine}</span></button></div>` : '';
+  return `<div>${seg}${hero}
     ${decide.length ? `<section class="ix-group"><h2>Decide <span>${decide.length}</span></h2>${rows(decide)}</section>` : ''}
     ${review.length ? `<section class="ix-group"><h2>Review and merge <span>${review.length}</span></h2>${rows(review)}</section>` : ''}
     ${other.length ? `<details class="ix-group ix-more"${S.moreOpen ? ' open' : ''}><summary><h2>Also waiting on ${can('decide') ? 'you' : 'the host'} <span>${other.length}</span></h2><small>questions, cards given back, steps only you can do</small></summary>${rows(other)}</details>` : ''}
@@ -1708,6 +1718,7 @@ document.addEventListener('click', async (e) => {
   const nn = el.closest('[data-notnow]'); if (nn) { await api('PATCH', `/tasks/${nn.dataset.notnow}`, { metadata: { shelf: 'later', shelved_at: Date.now() / 1000 } }); toast('On the later shelf. Bring it back from the shelf view.'); return load(); }
   const ln = el.closest('[data-lens]'); if (ln && S.open) { const t = S.tasks.find((x) => x.id === S.open); const cur = asList(meta(t).lenses); const k = ln.dataset.lens; const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; await patchMeta(t.id, { lenses: next.length ? next : null }); return openDrawer(t.id); }
   if (el.closest('[data-asknotify]')) return askNotify();
+  const fm = el.closest('[data-forme]'); if (fm) { S.forMe = fm.dataset.forme === '1'; localStorage.setItem('tr-forme', S.forMe ? '1' : '0'); S.sel = 0; return render(); }
   const sr = el.closest('[data-shelfrun]');
   if (sr) {
     if (sr.dataset.shelfrun === 'go') { const r = await api('POST', '/shelf', { days: 30, apply: true }); toast(`Moved ${r.count} to the later shelf`); return load(); }
