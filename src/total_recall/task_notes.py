@@ -33,6 +33,8 @@ def add(db_path: str, task_id: str, body: str, author: str = "api", kind: str = 
         raise CommentError(f"a comment is at most {MAX_BODY} characters; attach a file for more")
     if kind not in KINDS:
         raise CommentError(f"kind must be one of {', '.join(KINDS)}")
+    from .redact import redact
+    body, found = redact(body)
     conn = _conn(db_path)
     try:
         if conn.execute("SELECT 1 FROM tasks WHERE id = ?", (task_id,)).fetchone() is None:
@@ -42,8 +44,14 @@ def add(db_path: str, task_id: str, body: str, author: str = "api", kind: str = 
         if kind != "event":   # an event comment repeats, for people, what the ledger already holds
             from . import task_events
             task_events.record(conn, "comment", task_id, row[3], {"kind": kind, "comment": row[0]}, at=row[2])
+        if found:   # the ledger says a secret was taken out, and what kind, never the value
+            from . import task_events
+            task_events.record(conn, "redacted", task_id, row[3], {"fields": ["comment"], "kinds": found, "comment": row[0]}, at=row[2])
         conn.commit()
-        return dict(zip(("id", "task_id", "at", "author", "kind", "body"), row))
+        out: dict[str, Any] = dict(zip(("id", "task_id", "at", "author", "kind", "body"), row))
+        if found:
+            out["redacted"] = found
+        return out
     finally:
         conn.close()
 
