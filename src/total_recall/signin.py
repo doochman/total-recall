@@ -118,6 +118,8 @@ def config(env: Mapping[str, str] | None = None) -> dict[str, Any]:
 def safe_next(value: Any) -> str:
     """Where to go after signing in: a path on this board only. Anything that could leave it (``//x``, ``\\x``, a scheme) is /board."""
     v = value if isinstance(value, str) else ""
+    if not v.isascii():          # it goes into a Location header: anything else could not be sent (and is never a board path)
+        return "/board"
     if not v.startswith("/") or v.startswith("//") or "\\" in v or any(ord(c) < 32 or c == "\x7f" for c in v) or len(v) > 300:
         return "/board"
     parts = urlsplit(v)
@@ -416,7 +418,8 @@ def complete(db_path: str, provider: str, state: str, cookie_state: str | None, 
     app = cfg.get(provider)
     if provider not in PROVIDERS or not app:
         raise SignInError("That way of signing in is not set up on this board.")
-    if not state or not cookie_state or not hmac.compare_digest(state, cookie_state):
+    if not state or not cookie_state or not state.isascii() or not cookie_state.isascii() or \
+            not hmac.compare_digest(state.encode(), cookie_state.encode()):
         raise SignInError("This sign-in did not start in this browser, or took too long. Start again.")
     kept = _take(db_path, "oauth", state)
     if not kept or kept.get("provider") != provider:
@@ -463,7 +466,7 @@ def _google_email(tokens: Mapping[str, Any], client_id: str, nonce: str) -> tupl
         raise SignInError("Google's answer was not for this board. Start again.")
     if not isinstance(c.get("exp"), (int, float)) or c["exp"] < time.time() - 60:
         raise SignInError("Google's answer has expired. Start again.")
-    if not secrets.compare_digest(str(c.get("nonce") or ""), nonce):
+    if not secrets.compare_digest(str(c.get("nonce") or "").encode(), nonce.encode()):
         raise SignInError("Google's answer did not match this sign-in. Start again.")
     if c.get("email_verified") not in (True, "true"):
         raise SignInError("Google has not verified this account's email address, so it cannot be used to sign in.")
