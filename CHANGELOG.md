@@ -7,7 +7,7 @@ All notable changes to **total-recall** are documented here.
 ## Unreleased
 
 ### Added
-- **For you.** On a squad board the inbox was everyone's: a guest saw "16 things need the host" and could not tell which of them
+- **For you.** On a squad board the inbox was everyone's: a guest saw everything that waits on the host and could not tell which of them
   were theirs. An item is now addressed to a person by `metadata.for` (names or logins), by `@name` in its title, or by `@name` in
   the question that brought it to the inbox (an agent asking "@jeff which customer?"). Each inbox item carries `for` and, for the
   caller, `for_me`; the answer counts `for_me`, and `GET /inbox?for=me` keeps only those. The board shows *Everything · For you
