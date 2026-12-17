@@ -7,6 +7,13 @@ All notable changes to **total-recall** are documented here.
 ## Unreleased
 
 ### Security
+- **People sign in with a verified email, not a forwardable link** (off until configured). "Continue with Google", "Continue with
+  GitHub" and an emailed one-time link (`src/total_recall/signin.py`, `signin_web.py`): authorization code flow with state bound to
+  a cookie and kept server-side, PKCE S256, a nonce for Google, exact redirect URIs from `TR_PUBLIC_URL`; Google's `email_verified`
+  and GitHub's verified emails only; server-side sessions (hashed, 14 days, sign out and sign out everywhere; removing a person or
+  changing a role applies at once); an unknown verified email is nobody. Link-only people are asked to confirm their email once and
+  keep their role, boards and history; `TR_AUTH_REQUIRE_VERIFIED=1` then refuses link cookies (agents' Bearer tokens still work). A
+  write that rides on a cookie must now prove it came from the board (Origin, Sec-Fetch-Site or Referer). See docs/HOSTING.md.
 - **Secrets never enter the record.** A key, token, private key or password pasted into a card's title or description, a comment
   (including an agent's evidence that echoes tool output) or a decision's words is replaced by `[redacted: <kind>]` before it is
   saved, so it never reaches the revision history, an export, a webhook or a compiled AGENTS.md. The ledger gets a `redacted`

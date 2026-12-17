@@ -103,10 +103,98 @@ after the first night.
 
 Elsewhere, set `TR_BACKUP_COPY_TO` yourself: `gs://...` uses gcloud, `s3://...` the aws CLI, anything else rclone (`b2:bucket/tr`).
 
+## Sign-in with verified email
+
+People on the board can be known by an email address that Google, GitHub or the board itself has verified, instead of by a
+personal link (a link can be forwarded; a verified email cannot). Nothing changes until you set it up: with none of the settings
+below, the board works exactly as before.
+
+What people see: a sign-in page with **Continue with Google**, **Continue with GitHub** and **Email me a sign-in link**, each shown
+only when it is configured. A verified email that is a login on the People page is that person, with that role and those boards;
+an email in `TR_BOARD_OWNERS` is an admin; any other verified email is told "You don't have access yet; ask <admin>" and gets
+nothing. Tailscale logins keep working as they do now. Agents and scripts keep using personal tokens (Bearer), which the People page
+now calls **agent tokens** for people who sign in with their email.
+
+### 1. The board's public address
+
+```bash
+TR_PUBLIC_URL=https://total-recall.<your-tailnet>.ts.net    # or your own https address; TR_BOARD_PUBLIC_URL is used if this is unset
+```
+
+Redirect addresses are built from it, never from the request. It must be `https://` (only `http://localhost` is accepted, for a
+local trial). Without it no provider is offered.
+
+### 2. Google
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), pick or create a project, then **APIs & Services › OAuth
+   consent screen**: choose **External** (or **Internal** for a Google Workspace organisation), give the app a name and a support
+   email, and add the scopes `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. While it is in **Testing**, add
+   your people as test users, or publish it (these scopes need no review).
+2. **APIs & Services › Credentials › Create credentials › OAuth client ID**, application type **Web application**.
+3. Under **Authorized redirect URIs** add exactly `<TR_PUBLIC_URL>/auth/google/callback`, for example
+   `https://total-recall.example.ts.net/auth/google/callback`. Leave **Authorized JavaScript origins** empty.
+4. Copy the client ID and secret into the server's `.env`:
+
+```bash
+TR_AUTH_GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
+TR_AUTH_GOOGLE_CLIENT_SECRET_FILE=/opt/total-recall/secrets/google-client-secret   # or TR_AUTH_GOOGLE_CLIENT_SECRET=...
+```
+
+### 3. GitHub
+
+1. **GitHub › Settings › Developer settings › OAuth Apps › New OAuth App** (or the same under your organisation's settings).
+2. **Homepage URL**: `<TR_PUBLIC_URL>`. **Authorization callback URL**: exactly `<TR_PUBLIC_URL>/auth/github/callback`. Leave
+   **Enable Device Flow** off.
+3. **Generate a new client secret**, then:
+
+```bash
+TR_AUTH_GITHUB_CLIENT_ID=Ov23li...
+TR_AUTH_GITHUB_CLIENT_SECRET_FILE=/opt/total-recall/secrets/github-client-secret
+```
+
+The board asks GitHub only for `user:email` and uses only an address GitHub marks **verified**: the primary when it is on the
+board, otherwise the one verified address that is (with several, the person picks).
+
+### 4. The emailed link (optional fallback)
+
+```bash
+TR_SMTP_HOST=smtp.example.com
+TR_SMTP_PORT=587                      # STARTTLS is required; 465 means TLS from the start; a relay on localhost may skip TLS
+TR_SMTP_USER=board@example.com
+TR_SMTP_PASSWORD_FILE=/opt/total-recall/secrets/smtp-password
+TR_SMTP_FROM="Total Recall <board@example.com>"
+```
+
+Examples: Google Workspace `smtp.gmail.com:587` with an app password; Amazon SES `email-smtp.<region>.amazonaws.com:587` with SMTP
+credentials; Postmark `smtp.postmarkapp.com:587` with the server token as user and password; Mailgun `smtp.mailgun.org:587`.
+
+The link works once, for 15 minutes, and only for an address on the People page (or in `TR_BOARD_OWNERS`). The answer to "email me
+a link" is the same whether or not the address is known, and requests are limited per address and per caller. Opening the link
+shows a page with a **Sign in** button, so a mail scanner that fetches it uses nothing up. With mail set up, inviting someone by
+email sends them a sign-in link that works once, for 24 hours.
+
+Every secret can be given as `<NAME>_FILE` (a file holding it, mode 600) instead of `<NAME>`, so it need not sit in the environment.
+
+### 5. Moving people who have a personal link
+
+1. On the People page, people still known by a link show **link only: ask them to confirm their email**. Optionally open **Edit**
+   and set the **Email** they should confirm.
+2. The next time they open their link, the board asks them to **confirm it's you** with the methods above. When the verified email
+   matches (or, with none set, any verified email), their row moves to that email: the same name, role, boards, boards they created
+   and history, and their old link stops. The People page then shows **✓ verified email**.
+3. Until they confirm, old links keep working. When everyone has moved, set `TR_AUTH_REQUIRE_VERIFIED=1`: a personal link's cookie
+   then signs no one in (agents' Bearer tokens are unaffected).
+
+### Sessions
+
+A sign-in makes a server-side session (only a hash of its id is stored) with a cookie that is `HttpOnly`, `SameSite=Lax` and
+`Secure` on https. It lasts 14 days (`TR_SESSION_DAYS`). **Settings › You** shows the email and how it was verified, with **Sign out**
+and **Sign out everywhere**. Removing a person or changing their role takes effect on their next request.
+
 ## Company sign-in instead of Tailscale
 
-When people should sign in with the company's accounts (Google Workspace, Microsoft, GitHub, Okta), put a sign-in proxy in
-front of the board instead of Tailscale: [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), Cloudflare Access or Google
+For Google and GitHub accounts the board can do this itself ([above](#sign-in-with-verified-email)). For other company accounts
+(Microsoft, Okta), or to keep the board's port closed to everyone not signed in, put a sign-in proxy in front of the board instead: [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), Cloudflare Access or Google
 Cloud IAP. The proxy signs people in and names them in a header; the board looks that login up on its People page, exactly as it
 does with a tailnet login.
 

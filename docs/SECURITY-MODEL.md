@@ -50,7 +50,10 @@ help can bind to every interface: only do that behind a firewall or a proxy, and
 
 | Credential | Who holds it | Where it lives | What it may do |
 |---|---|---|---|
-| **Personal link token** | one invited person | the person's browser (an `HttpOnly`, `SameSite=Lax` cookie set by `/join`), and on their machine in `~/.config/total-recall/squads/<squad>.token`, mode 600, written by `total-recall join` (`squad.py`) | Exactly that person's **role** on exactly their **boards**. See below. |
+| **Verified-email session** (off until configured) | a person who signed in with Google, GitHub or an emailed link | a random id in an `HttpOnly`, `SameSite=Lax` (`Secure` on https) cookie, 14 days; the server keeps only its SHA-256 hash (`board_sessions`, `signin.py`) | Exactly the role and boards of the People row whose login is that email; an owner's email is admin; any other verified email is **nobody**. Never a Bearer credential: the Hive does not accept it. |
+| **Emailed sign-in link** | whoever reads that mailbox | the email; the server keeps only a hash (`board_signin_pending`) | One sign-in as that address, within 15 minutes (24 hours for an invitation), used up by a POST, not by opening it |
+| **OAuth client secrets, SMTP password** | the host | the server's environment, or a file named by `<NAME>_FILE` | Exchanging a sign-in code with Google or GitHub; sending sign-in emails. Never logged, never sent to a browser |
+| **Personal link token** (an **agent token** once people sign in with email) | one invited person | the person's browser (an `HttpOnly`, `SameSite=Lax` cookie set by `/join`), and on their machine in `~/.config/total-recall/squads/<squad>.token`, mode 600, written by `total-recall join` (`squad.py`) | Exactly that person's **role** on exactly their **boards**. See below. |
 | **The same token, used by their agent** | the person's own Claude Code or other agent | read from the squad file by the work MCP or `tr-board`; never on a command line, never in a repository | The same as the person: their agent cannot do more than they can. Everything it writes is signed `<agent> (<name>)`. |
 | **`HIVE_SECRET`** | the host (operator) | the server's environment (`deploy/gcp/.env`, made on the VM by `start-on-vm.sh`) | Full read-write access to the Hive, every board. For the host's own tools: the loop service, the night shift, bridges. |
 | **`HIVE_READ_TOKEN`** (optional) | the host | the server's environment | Read-only Hive routes. |
@@ -82,7 +85,43 @@ On the Hive, `PersonScope` (`src/total_recall/hive_scope.py`) applies to any req
 - a claim over someone else's live lease answers **409**.
 
 On the board, `BoardAccess` (`tools/memory_explorer.py`) does the same for people: role checks per route, 404 for a card on
-another board, and a same-origin check on every write so a page on another site cannot post to the board in your name.
+another board, and a same-origin check on every write so a page on another site cannot post to the board in your name. A write
+that carries a cookie (a session or a link) must show where it came from: an `Origin` naming the board (or `TR_PUBLIC_URL`), or with
+no `Origin`, `Sec-Fetch-Site: same-origin` or a same-board `Referer`; a request with none of them passes only without cookies (a
+script, an agent with its Bearer token).
+
+### Sign-in with a verified email (`signin.py`, `signin_web.py`)
+
+Off until `TR_PUBLIC_URL` and a provider (Google, GitHub) or SMTP are configured ([HOSTING.md](HOSTING.md#sign-in-with-verified-email)).
+Decisions, each tested in `tests/test_signin.py`:
+
+- **Who.** A session names an email that a provider verified, or that received the emailed link. That email is a People row's login
+  (case-insensitive: emails are trimmed and lower-cased), an owner, or nobody. Nobody is never a guest and never joins by itself.
+  An email from the browser is never believed. Tailscale logins and a trusted sign-in proxy keep working as before.
+- **The round trip.** Authorization code flow. `state` is random, kept server-side (hashed, ten minutes, single use) and bound to an
+  `HttpOnly` cookie scoped to `/auth/`; the callback must present both, so a forged, missing, mismatched or replayed callback is
+  refused before any code is exchanged. PKCE (S256) for Google and GitHub, and a `nonce` for Google. The redirect URI comes from
+  `TR_PUBLIC_URL` only, never the `Host` header, and is the same in the request and the exchange. `next` is a path on the board
+  only (`//`, `\`, a scheme, control characters and `/auth/` become `/board`).
+- **Google.** The ID token is read from the token endpoint's answer, received over TLS in direct exchange for the code with the client
+  secret; per OpenID Connect Core 3.1.3.7 its issuer, audience (`aud`, `azp`), expiry and nonce are checked instead of its signature,
+  which keeps a JWT library out of the dependencies. `email_verified` must be true. An `iss` on the callback must be Google's.
+- **GitHub.** Only addresses `/user/emails` marks verified are used: the primary when it is on the board, else the one verified
+  address that is, else the person picks among those on the board (the choice is kept server-side and checked against the list).
+- **The emailed link.** 32 random bytes, stored as a hash, bound to the address, single use (deleted in the same transaction that
+  reads it), 15 minutes. Opening it shows a page with a POST button, so a mail scanner that prefetches it uses nothing. "Email me a
+  link" answers the same page, in the same time (the email goes out after the answer), whether or not the address is known; it is
+  limited to 3 per address and 10 per caller address per 15 minutes (counts keyed by a hash).
+- **Sessions.** 32 random bytes in the cookie, a hash in `board_sessions`, 14 days (`TR_SESSION_DAYS`), "last seen" noted at most
+  every five minutes. Each request reads the person's row, so a role change applies at once; removing a person deletes their
+  sessions. Sign out ends this session; sign out everywhere ends all of the person's.
+- **Moving link-only people.** A person known by `link:<hex>` who opens their link is asked to confirm an email; the link's cookie is
+  the proof it is them. If an admin set an email, only that address moves them. The row's login becomes the email, the link token
+  is cleared, and every place that keeps a login follows in one transaction (boards they created, inbox time, sessions); comments
+  and decisions keep names, so history still shows theirs; `board_people_moves` records old to new, and `people.by_login` follows
+  it (a bridge configured with the old login keeps working). An email already on the board is simply that person: nothing moves.
+- **`TR_AUTH_REQUIRE_VERIFIED=1`** refuses a personal link's cookie for people; Bearer tokens (agents, scripts) are unaffected.
+- **Never logged:** codes, tokens, session ids, link tokens, client secrets, the SMTP password; failures log only an exception's type.
 
 Removing a person, or making them a new link, changes the stored hash: their old token, and therefore their agent, stops at once.
 
@@ -140,6 +179,9 @@ last use of each link is noted (at most every five minutes) and shown in Team & 
 | A teammate's agent reaches other boards or the memory library | `PersonScope`: role and boards on every Hive route; memory, night shift and bulk routes for admins only | built |
 | Two agents on one card; a card taken from someone | Exclusive leases; a claim over a live lease is refused (409) by the Hive and by `tr-board` | built |
 | A cross-site page posts to the board as the host or a person | Same-origin check on every board write; the Hive's CORS admits only `localhost` unless `HIVE_CORS_ORIGINS` names others | built |
+| A forwarded or leaked personal link used by someone else in a browser | Sign-in with a verified email; link-only people move over on their next visit; `TR_AUTH_REQUIRE_VERIFIED=1` then refuses link cookies (`signin.py`) | built, off until configured |
+| A forged or replayed sign-in, an open redirect after sign-in, a cross-site sign-in or sign-out | `state` cookie + server-side single use, PKCE, Google nonce, exact redirect URI, `next` limited to board paths, same-origin check on every POST | built (tests/test_signin.py) |
+| Finding out who is on the board through "email me a link" | The same answer and timing for every address; per-address and per-caller limits | built |
 | A leaked personal token | Stored hashed; `join` refuses to write it inside a git repository and writes it mode 600; `doctor` flags it in a clone's `.mcp.json` or `.claude/settings.json`; a new link revokes the old one | built (expiry 90 days in server mode, "last used" shown) · automatic rotation: not yet |
 | An agent runs an arbitrary command from a card | A card's check (`accept_cmd`) runs only after a person on that machine trusted its exact text (`tr trust`); one changed character asks again (`tools/backlog_runner.py`) | built |
 | A card makes the host's desk run Claude | The loop service runs only prompt cards signed with the prompt key, which only the board holds and signs for admins (`prompt_sign.py`) | built |
@@ -183,7 +225,8 @@ Be clear about these before you put sensitive work on a board.
 - **A person's agent can still do anything a maintainer may do except decide.** It can edit cards, claim, comment and close on
   that person's boards. That is the point of an agent; the controls are the board scoping, the leases, the signed ledger, and that a
   person merges.
-- **A leaked link works until it expires or is replaced.** Links last 90 days in server mode and do not expire on a desk unless
+- **A leaked link works until it expires or is replaced**, unless people sign in with a verified email and
+  `TR_AUTH_REQUIRE_VERIFIED=1` is set (then only as an agent's Bearer token). Links last 90 days in server mode and do not expire on a desk unless
   `TR_LINK_DAYS` is set; there is no automatic rotation. The link travels in a URL (`/join?t=...`), so it can sit in chat and
   browser histories. The board's cookie holds the token itself, with a one-year cookie lifetime (the link's expiry still applies).
 - **The SQLite file is readable by whoever has the disk.** Link tokens are hashed, but cards, decisions, evidence and names are not
@@ -197,6 +240,10 @@ Be clear about these before you put sensitive work on a board.
   roadmap for the organisation stage.
 - **Desk mode trusts the desk.** On a desk with sharing off, every caller is the owner. That is safe only because the board and Hive
   listen on `127.0.0.1`; do not publish a desk board on a network without server mode, people, or a proxy that names callers.
+- **A mailbox is the key for the emailed link.** Whoever reads a person's email can sign in as them for 15 minutes per link.
+  Google and GitHub sign-ins inherit those accounts' own protections (2-step verification); the emailed link has none beyond the mailbox.
+- **Rate limits trust the proxy's forwarded address.** Behind a proxy in `TR_TRUSTED_PROXIES` (by default this machine, as with
+  `tailscale serve`) the caller is the last `X-Forwarded-For` hop; reached any other way, the connection's own address.
 - **Out of scope**: a compromised machine (yours, the server, or a teammate's), a compromised tailnet or identity provider, and the
   security of the agents and models themselves.
 
