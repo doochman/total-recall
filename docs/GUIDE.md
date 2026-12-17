@@ -160,6 +160,24 @@ part of Total Recall, so a board can point at a design site, a wiki or a deploye
 sees them under its name and in every card; agents get them at the top of the context pack, from `tr links <project>` and
 from `GET /api/projects/<project>/links`. A link to `/board?project=<name>` opens the board on that project.
 
+**Boards: create your own.** A board is a backlog for one product or stream of work. Open the board switcher and press
+**+ New board**: give it a title, and a short name is made from it (`Mobile app` becomes `mobile-app`; lower-case letters,
+digits and hyphens, and it cannot change later, because cards, links and agents use it). Add a line about what it is for if
+you like. The new board opens straight away, empty, with *Add your first card*, *Add links* and the command an agent uses to
+add cards to it. Its title and description show at the top of the board.
+
+- **Who may create one:** maintainers and admins (on your own desk, you). A maintainer who sees only some boards sees the new
+  one too, automatically. Viewers and guests do not get the button, and the server refuses them anyway.
+- **Who sees it:** an admin chooses when creating it: *just me*, *everyone on the People page*, or *these people*. Admins see
+  every board. Anyone else can be given it later in **Settings › Team & access**.
+- **Changing it:** the person who created it, or an admin, can edit its title and description, or **archive** it. There is no
+  delete: an archived board leaves the switcher (*Show archived* brings it back) and its cards stay where they are.
+- **From a shell or an agent:** `tr boards` lists them with their cards, `tr board new <name> --title "..." --description
+  "..."` creates one, `tr board archive <name>` and `tr board unarchive <name>`. Over HTTP: `GET/POST /api/boards`,
+  `PATCH /api/boards/<name>`, with the same rules for a person's token.
+
+A board that only exists because its cards name it (any `project`) works as before and is listed with the rest.
+
 The four roles:
 
 | | Viewer | Guest | Maintainer | Admin |
@@ -168,6 +186,7 @@ The four roles:
 | Comment, attach files | | ✓ | ✓ | ✓ |
 | Answer a decision | | a suggestion | ✓ | ✓ |
 | Add, edit and move cards; ask a model to draft or groom | | | ✓ | ✓ |
+| Create a board; edit or archive their own | | | ✓ | ✓ (any board) |
 | Delete cards, invite people, run the loop and prompts, back up | | | | ✓ |
 
 **Navigating.** The header has one row: *Inbox* or *Board*, the **board switcher** (each board with its open cards and

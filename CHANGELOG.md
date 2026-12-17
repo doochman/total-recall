@@ -4,6 +4,15 @@ All notable changes to **total-recall** are documented here.
 
 ---
 
+## Unreleased
+
+### Added
+- **Create your own boards.** *+ New board* in the board switcher (maintainers and admins) makes an empty board with a title,
+  a short name and a description; it opens with *Add your first card*, *Add links* and the agent's command. Admins choose who
+  sees it. The creator or an admin edits or archives it (no delete: its cards stay). `GET/POST /boards`, `PATCH /boards/<name>`
+  on the board and `/api/boards` on the Hive; `tr boards`, `tr board new|archive|unarchive`. Every *Project* select now lists
+  empty boards too.
+
 ## 0.5.2 — security fixes from the first full code scan _(2026-12-15)_
 
 ### Security

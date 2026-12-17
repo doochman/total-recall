@@ -110,6 +110,8 @@ what you decided and why. Four ideas make it work:
 One board for all your projects, built so a person and an agent read the same thing:
 
 - **Waiting on you** comes first: decisions only a person takes, each a *fork in the road* with its options.
+- **Boards of your own.** Anyone who may edit cards starts a board from the switcher (*+ New board*) or with `tr board new`.
+  It starts empty, says what it is for, and is archived, never deleted.
 - **Each card says which model may take it**: *local* for small, checkable edits, *capable* for clear work, and *frontier*
   for design and judgement. Agents only claim what their model is strong enough for.
 - **Pull requests live on the card**, with their CI state (*green*, *red*, *review*), kept in step with GitHub.
