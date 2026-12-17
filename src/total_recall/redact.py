@@ -35,13 +35,22 @@ _URL_PASSWORD = re.compile(r"(?P<head>[a-z][a-z0-9+.\-]*://[^/\s:@]+:)(?P<value>
 
 # NAME = value, NAME: value, "name": "value", where the name ENDS in a word that says it holds a secret (DB_PASSWORD, api_key,
 # HIVE_SECRET; not TOKEN_URL, tokenizer, secretName or PRIVATE_KEY_PATH) and the value looks like one: at least eight characters,
-# letters and digits both, no slash or bracket (so not a URL, a path or a call), and not a placeholder.
+# letters and digits both, no bracket, a slash only in a long base64-like value (so not a URL, a path or a call), and not a placeholder.
 _ASSIGNED = re.compile(
     r"(?P<head>\b[\w.\-]*?(?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key)\b[\"']?\s*[:=]\s*[\"']?)"
     r"(?P<value>(?![$<{*\[%~])[^\s\"'`,;)]{8,})",
     re.I,
 )
-_LOOKS_SECRET = re.compile(r"^(?=.*[0-9])(?=.*[A-Za-z])[^/\\()]+$")
+_LOOKS_SECRET = re.compile(r"^(?=.*[0-9])(?=.*[A-Za-z])[^\\()]+$")
+
+
+def _secret_value(value: str) -> bool:
+    """Letters and digits, no bracket; a slash only inside a long base64-like value (an AWS secret key has them), never in a URL or a path."""
+    if not _LOOKS_SECRET.match(value):
+        return False
+    if "/" in value:
+        return len(value) >= 20 and "://" not in value and not value.startswith(("/", "~", "."))
+    return True
 _PLACEHOLDER = re.compile(r"^(?:x+|\*+|\.+|changeme|example\w*|your[\w\-]*|redacted\w*|none|null|true|false)$", re.I)
 
 
@@ -64,7 +73,7 @@ def redact(text: str) -> tuple[str, list[str]]:
 
     def assigned(m: re.Match[str]) -> str:
         value = m.group("value")
-        if value.startswith("[redacted") or _PLACEHOLDER.match(value) or not _LOOKS_SECRET.search(value):
+        if value.startswith("[redacted") or _PLACEHOLDER.match(value) or not _secret_value(value):
             return m.group(0)
         return m.group("head") + mark("password or token")
 
