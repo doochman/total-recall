@@ -81,7 +81,7 @@
   .bhead .aud { display: inline-flex; align-items: center; gap: .45rem; border: 0; background: none; padding: .15rem .1rem; color: var(--ink-3); font-size: .85rem; font-weight: 600; }
   .bhead .aud:hover { color: var(--ink); } .bhead .aud .avs { display: inline-flex; } .bhead .aud .av { width: 22px; height: 22px; font-size: .62rem; margin-left: -6px; box-shadow: 0 0 0 2px var(--bg); } .bhead .aud .av:first-child { margin-left: 0; }
   .btn--share { display: inline-flex; align-items: center; gap: .4rem; padding: .32rem .85rem; } .btn--share svg { width: 15px; height: 15px; }
-  .av { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: .74rem; font-weight: 800; color: #fff; background: var(--c, var(--accent)); letter-spacing: .02em; }
+  .av { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: .74rem; font-weight: 800; color: var(--accent-ink); background: var(--c, var(--accent)); letter-spacing: .02em; }
   /* a sheet: a centred dialog on a desk, a bottom sheet on a phone (.modal), above Settings */
   .sheet-scrim { position: fixed; inset: 0; z-index: 69; background: rgba(20,16,36,.42); }
   .modal.sheet { z-index: 70; width: min(560px, 94vw); padding: 1.2rem 1.3rem 1.1rem; }
@@ -100,7 +100,7 @@
   .addp { display: flex; gap: .5rem; flex-wrap: wrap; } .addp select { flex: 1 1 14rem; min-width: 0; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 42px; }
   .note { font-size: .88rem; color: var(--ink-2); background: var(--sunken); border-radius: 10px; padding: .55rem .75rem; margin: .7rem 0 0; }
   /* the role and board choices of a person: one card per role, each saying what it can do */
-  .choice { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; } .choice legend { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 1rem 0 .4rem; padding: 0; }
+  .choice { border: 0; padding: 0; margin: .9rem 0 0; display: grid; gap: .4rem; } .choice legend { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .4rem; padding: 0; }
   .choice > label { display: flex; gap: .65rem; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 12px; padding: .6rem .75rem; cursor: pointer; min-height: 44px; }
   .choice > label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .choice > label input { margin: .25rem 0 0; width: 1.05rem; height: 1.05rem; accent-color: var(--accent); flex: none; }
@@ -232,19 +232,6 @@
   .epdot { width: 12px; height: 12px; border-radius: 50%; background: var(--ep-none); flex: none; }
   .epcode { width: 3.6rem; text-transform: uppercase; font-weight: 800; } .epname { flex: 1; min-width: 0; }
   .eprow input { padding: .4rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
-  /* who can open which board: a grid, a row per person */
-  .acc-wrap { overflow-x: auto; margin: .4rem -.2rem 0; }
-  .acc { border-collapse: collapse; width: 100%; font-size: .9rem; }
-  .acc th, .acc td { padding: .5rem .55rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
-  .acc thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); line-height: 1.2; }
-  .acc thead th.c span { display: inline-block; max-width: 7.5rem; }
-  .acc tbody th { min-width: 9.5rem; }
-  .acc .c { text-align: center; } .acc input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
-  .acc tbody th small { display: block; color: var(--ink-3); font-weight: 400; font-size: .78rem; }
-  .acc select { padding: .3rem .4rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
-  .acc .acts__in { display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; } .acc .acts .btn { padding: .3rem .7rem; font-size: .8rem; white-space: nowrap; }
-  .acc .acts .linkish { font-size: .8rem; color: var(--ink-3); }
-  .acc__host td, .acc__host th { color: var(--ink-3); }
   .inv { display: flex; flex-wrap: wrap; gap: .7rem; margin-bottom: .6rem; }
   .inv label, .inv__more label { display: grid; gap: .25rem; font-size: .8rem; font-weight: 700; color: var(--ink-3); flex: 1 1 160px; }
   .inv input, .inv select, .inv__more input { padding: .45rem .6rem; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-weight: 400; color: var(--ink); }
@@ -258,14 +245,6 @@
     .set__nav button { white-space: nowrap; min-height: 44px; }
     .set__nav button[aria-current="true"] { box-shadow: inset 0 -3px 0 var(--accent); }
     .set__body { padding: .8rem .8rem calc(2rem + env(safe-area-inset-bottom)); }
-    /* the grid becomes a card per person */
-    .acc thead { display: none; }
-    .acc, .acc tbody, .acc tr { display: block; } .acc tr { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .7rem; margin-bottom: .6rem; }
-    .acc th, .acc td { display: inline-flex; align-items: center; gap: .35rem; border: 0; padding: .25rem .4rem .25rem 0; }
-    .acc tbody th { display: block; }
-    .acc td.c::after { content: attr(data-label); }
-    .acc .acts { display: flex; justify-content: flex-start; padding-top: .4rem; }
-    .acc .acts__in { flex-direction: row; align-items: center; gap: 1rem; }
   }
   /* what a role may not do is hidden (the server refuses it anyway) */
   .guest #d-save, .guest [data-owner-only] { display: none !important; }
@@ -320,7 +299,7 @@
   .light.is-zoomed .light__stage img { max-width: none; max-height: none; }
   .md img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in; }
   .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: .6rem 1.1rem; border-radius: 999px; z-index: 80; font-weight: 650; }
-  .toast.bad { background: var(--bad); color: #fff; }
+  .toast.bad { background: var(--bad); color: #fff; } [data-theme="dark"] .toast.bad { color: var(--bg); }
   .card.drop-before { box-shadow: 0 -4px 0 0 var(--accent), var(--shadow); } .card.drop-after { box-shadow: 0 4px 0 0 var(--accent), var(--shadow); }
   .qa { flex: 1 1 280px; max-width: 520px; } .qa input { width: 100%; padding: .45rem .9rem; border-radius: 999px; border: 1px dashed var(--accent); background: var(--surface); }
   .qa input:focus { border-style: solid; }
