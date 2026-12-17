@@ -49,7 +49,7 @@
   .btn:hover { border-color: var(--ink-3); }
   .btn--primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .btn--quiet { border-color: transparent; background: none; color: var(--ink-2); }
-  .btn--danger { color: var(--bad); }
+  .btn--danger { color: var(--bad); } .btn--danger.btn--primary { background: var(--bad); border-color: var(--bad); color: var(--bg); }
   .btn--trash { color: var(--ink-3, var(--ink-2)); } .btn--trash:hover, .btn--trash:focus-visible { color: var(--bad); }
   .ix--choice .opts { margin-top: 6px; }
   .spacer { flex: 1; }
@@ -76,7 +76,52 @@
   .bhead { grid-column: 1 / -1; display: flex; align-items: baseline; gap: .4rem .9rem; flex-wrap: wrap; padding: .1rem .2rem .2rem; }
   .bhead h1 { margin: 0; font-size: 1.25rem; letter-spacing: -.01em; } .bhead p { margin: 0; color: var(--ink-2); flex: 1 1 18rem; min-width: 0; }
   .bhead .tag { color: var(--ink-3); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; border: 1px solid var(--line); border-radius: 999px; padding: .05rem .5rem; }
-  .bhead .acts { display: flex; gap: .8rem; font-size: .85rem; }
+  .bhead .acts { display: flex; gap: .8rem; font-size: .85rem; align-items: center; }
+  /* Who can see a board: a quiet line under its title, and a Share button that opens the sharing sheet. */
+  .bhead .aud { display: inline-flex; align-items: center; gap: .45rem; border: 0; background: none; padding: .15rem .1rem; color: var(--ink-3); font-size: .85rem; font-weight: 600; }
+  .bhead .aud:hover { color: var(--ink); } .bhead .aud .avs { display: inline-flex; } .bhead .aud .av { width: 22px; height: 22px; font-size: .62rem; margin-left: -6px; box-shadow: 0 0 0 2px var(--bg); } .bhead .aud .av:first-child { margin-left: 0; }
+  .btn--share { display: inline-flex; align-items: center; gap: .4rem; padding: .32rem .85rem; } .btn--share svg { width: 15px; height: 15px; }
+  .av { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: .74rem; font-weight: 800; color: #fff; background: var(--c, var(--accent)); letter-spacing: .02em; }
+  /* a sheet: a centred dialog on a desk, a bottom sheet on a phone (.modal), above Settings */
+  .sheet-scrim { position: fixed; inset: 0; z-index: 69; background: rgba(20,16,36,.42); }
+  .modal.sheet { z-index: 70; width: min(560px, 94vw); padding: 1.2rem 1.3rem 1.1rem; }
+  .sheet h2 { margin: 0 0 .2rem; font-size: 1.2rem; padding-right: 2.4rem; } .sheet .sheet__x { position: absolute; top: .7rem; right: .7rem; min-width: 40px; min-height: 40px; font-size: 1.4rem; border-radius: 50%; }
+  .sheet .sheet__x:hover { background: var(--sunken); }
+  .sheet .lead { margin: 0 0 .8rem; color: var(--ink-2); }
+  .sheet h3 { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 1rem 0 .4rem; }
+  .sheet .foot { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-top: 1.1rem; } .sheet .foot .spacer { flex: 1; }
+  .sheet .err { color: var(--bad); font-size: .9rem; margin: .5rem 0 0; min-height: 1.2em; }
+  .sharelist { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+  .sharelist li { display: flex; align-items: center; gap: .7rem; padding: .5rem 0; border-bottom: 1px solid var(--line); min-height: 52px; } .sharelist li:last-child { border-bottom: 0; }
+  .sharelist .who__t { flex: 1; min-width: 0; display: grid; line-height: 1.25; } .sharelist .who__t b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sharelist .who__t small { color: var(--ink-3); font-size: .84rem; }
+  .sharelist .rm { border: 1px solid transparent; background: none; color: var(--ink-3); font-weight: 650; font-size: .86rem; border-radius: 999px; padding: .35rem .7rem; min-height: 36px; }
+  .sharelist .rm:hover, .sharelist .rm:focus-visible { color: var(--bad); border-color: var(--bad-soft); background: var(--bad-soft); }
+  .addp { display: flex; gap: .5rem; flex-wrap: wrap; } .addp select { flex: 1 1 14rem; min-width: 0; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 42px; }
+  .note { font-size: .88rem; color: var(--ink-2); background: var(--sunken); border-radius: 10px; padding: .55rem .75rem; margin: .7rem 0 0; }
+  /* the role and board choices of a person: one card per role, each saying what it can do */
+  .choice { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; } .choice legend { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 1rem 0 .4rem; padding: 0; }
+  .choice > label { display: flex; gap: .65rem; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 12px; padding: .6rem .75rem; cursor: pointer; min-height: 44px; }
+  .choice > label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .choice > label input { margin: .25rem 0 0; width: 1.05rem; height: 1.05rem; accent-color: var(--accent); flex: none; }
+  .choice > label span { display: grid; gap: .05rem; } .choice > label small { color: var(--ink-2); font-size: .86rem; }
+  .choice--row { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .bpick { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+  .bpick label { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; cursor: pointer; font-size: .92rem; min-height: 38px; }
+  .bpick label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+  .bpick input { accent-color: var(--accent); margin: 0; }
+  .sheet .field input[type=text], .sheet .field input:not([type]) { width: 100%; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+  .sheet details summary { cursor: pointer; color: var(--ink-2); font-size: .88rem; margin-top: .8rem; }
+  /* the People page: a sentence per person */
+  .plist { list-style: none; margin: .3rem 0 0; padding: 0; }
+  .plist li { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--line); } .plist li:last-child { border-bottom: 0; }
+  .plist .who__t { flex: 1; min-width: 0; display: grid; gap: .1rem; line-height: 1.3; } .plist .who__t small { color: var(--ink-3); font-size: .82rem; }
+  .plist .role { font-weight: 650; color: var(--ink-2); }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; } .sec-head h3 { margin: 0; }
+  .roles-dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: .3rem 0 0; } .roles-dl dt { font-weight: 700; } .roles-dl dd { margin: 0; color: var(--ink-2); }
+  /* the first open for someone invited: which boards they have and what they can do */
+  .hello { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; margin: .9rem 1.4rem 0; padding: .8rem 1rem; border-radius: 14px; background: var(--accent-soft); color: var(--ink); border: 1px solid var(--line); }
+  .hello p { margin: 0; flex: 1 1 22rem; } .hello b { font-weight: 750; }
   .bempty { grid-column: 1 / -1; max-width: 38rem; margin: 1.5rem auto; padding: 1.6rem 1.6rem 1.3rem; background: var(--surface); border: 1px dashed var(--line); border-radius: 18px; text-align: center; }
   .bempty h2 { margin: 0 0 .35rem; font-size: 1.2rem; } .bempty p { margin: 0 0 1rem; color: var(--ink-2); }
   .bempty .acts { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
@@ -414,6 +459,13 @@
     .peek { height: 60vh; } .shots { grid-template-columns: 1fr 1fr; }
     .modal { top: auto !important; bottom: 0; left: 0; transform: none; width: 100vw; max-height: 92dvh !important; overflow: auto; border-radius: 18px 18px 0 0; padding: 1.1rem 1rem max(1rem, env(safe-area-inset-bottom)); }
     .modal .fields { grid-template-columns: 1fr 1fr; } .modal .btn { flex: 1; min-height: 48px; } .modal input[type=text] { min-height: 48px; }
+    .modal.sheet { width: 100vw; padding: 1.1rem 1rem max(1rem, env(safe-area-inset-bottom)); }
+    .sheet .sheet__x { min-width: 44px; min-height: 44px; } .sharelist .rm { min-height: 44px; } .addp select, .bpick label, .sheet .field input { min-height: 44px; }
+    .addp .btn { flex: 0 0 auto; } .sheet .foot .spacer { display: none; }
+    .bhead .aud, .bhead .acts .linkish { min-height: 44px; } .bhead .btn--share { min-height: 44px; flex: none; }
+    .hello { margin: .6rem .8rem 0; padding: .6rem .8rem; gap: .5rem; font-size: .92rem; } .hello .av { display: none; } .hello .btn { min-height: 44px; margin-left: auto; }
+    .sheet .foot .btn { flex: 1 1 40%; }
+    .plist .btn { min-height: 44px; }
     .light__bar { flex-wrap: wrap; gap: .4rem; padding-top: max(.6rem, env(safe-area-inset-top)); } .light__bar .t { flex-basis: 100%; }
     .light__bar button, .light__bar a { min-height: 44px; display: inline-flex; align-items: center; }
     .toast { max-width: 92vw; width: max-content; border-radius: 16px; text-align: center; bottom: calc(72px + env(safe-area-inset-bottom)); }
@@ -542,6 +594,7 @@
     <button type="button" class="linkish" id="clear-filters" hidden>Clear filters</button>
   </div>
 </header>
+<div class="hello" id="hello" role="status" hidden></div>
 <main class="board" id="board" aria-live="polite"></main>
 <nav class="mtabs" id="mtabs" aria-label="Views"></nav>
 <div id="overlay"></div>
@@ -562,15 +615,16 @@ let BLINKS = {};
 let LINK_KINDS = { architecture: 'Architecture', target: 'Target UI/UX', docs: 'Docs', readme: 'README', environment: 'Environment', repo: 'Repository', board: 'Backlog view', other: 'Link' };
 const LINK_ICON = { architecture: '◇', target: '▣', docs: '¶', readme: '≡', environment: '●', repo: '⌥', board: '☰', other: '↗' };
 const linkChip = (x) => `<a class="blink blink--${esc(x.kind)}" href="${esc(away(x.url))}" target="_blank" rel="noopener" title="${esc((LINK_KINDS[x.kind] || 'Link') + (x.note ? ' · ' + x.note : '') + ' · ' + x.url)}"><i aria-hidden="true">${LINK_ICON[x.kind] || '↗'}</i><small>${esc(LINK_KINDS[x.kind] || 'Link')}</small>${esc(x.label)}</a>`;
+const manages = (name) => can('people') || !!(boardOf(name) || {}).can_manage;
 function boardLinks() {
   const box = $('blinks'); const links = S.project !== 'all' ? (BLINKS[S.project] || []) : [];
   const label = document.querySelector('.m-l-blinks');
   if (!links.length) {
-    box.hidden = !(S.project !== 'all' && can('people'));
+    box.hidden = !(S.project !== 'all' && manages(S.project));
     box.innerHTML = box.hidden ? '' : `<span class="muted">No links for ${esc(S.project)} yet.</span><button type="button" class="linkish" data-settings="blinks">Add its architecture, target UI and environments…</button>`;
   } else {
     box.hidden = false;
-    box.innerHTML = `<b>${esc(S.project)}</b>${links.map(linkChip).join('')}${can('people') ? '<button type="button" class="linkish" data-settings="blinks" title="Edit this board\'s links">Edit</button>' : ''}`;
+    box.innerHTML = `<b>${esc(S.project)}</b>${links.map(linkChip).join('')}${manages(S.project) ? '<button type="button" class="linkish" data-settings="blinks" title="Edit this board\'s links">Edit</button>' : ''}`;
   }
   if (label) label.classList.toggle('is-empty', box.hidden);
 }   // the board's epics, {code: name}: Settings › Epics (GET /settings)
@@ -659,8 +713,15 @@ async function api(method, path, body, raw) {
   try { r = await fetch(path, { method, headers: { ...aiHeaders(path), ...(raw ? {} : { 'Content-Type': 'application/json', 'X-Editor': 'board' }), ...(localStorage.getItem('tr-name') ? { 'X-Board-Name': localStorage.getItem('tr-name') } : {}) }, body: raw ? body : body ? JSON.stringify(body) : undefined }); }
   catch { throw new Error('the board\'s server did not answer'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error(j.error || `${r.status}`);
+  if (!r.ok || j.error) throw new Error(r.status === 403 ? refusal(j) : j.error || `${r.status}`);
   return j;
+}
+/* A refusal says what you cannot do, why, and whom to ask, by name: the server's ask, else an admin of a board you see. */
+const roleSays = (id) => roleCan(id).replace(/^Can /, `${roleName(id)}s can `);
+function refusal(j) {
+  const msg = j.error || 'Not allowed.'; if (!/^Your role/.test(msg) || !S.me || !S.me.role) return msg;
+  const ask = j.ask || S.askName, r = roleName(S.me.role);
+  return `As ${/^[aeiou]/i.test(r) ? 'an' : 'a'} ${r} you can't do that here. ${roleSays(S.me.role)} ${ask ? `Ask ${ask} if you need more.` : 'Ask an admin if you need more.'}`;
 }
 
 /* ── Markdown, small and safe: everything is escaped first, links are http(s) only ── */
@@ -719,7 +780,8 @@ function boardPicker(boards) {
   $('boards').innerHTML = row('all', 'All boards') + boards.map((p) => row(p, label(p))).join('')
     + (S.showArchived ? archived.map((p) => row(p, label(p), true)).join('') : '')
     + (foot ? `<div class="pop-foot pop-foot--new">${foot}</div>` : '')
-    + (can('people') ? '<div class="pop-foot"><button type="button" class="linkish" data-settings="team">Who can open which board…</button></div>' : '');
+    + (S.project !== 'all' && boardOf(S.project) ? `<div class="pop-foot"><button type="button" class="linkish" data-share="${esc(S.project)}">Who can see ${esc(boardTitle(S.project))}…</button>${can('people') ? ' · <button type="button" class="linkish" data-settings="team">People</button>' : ''}</div>`
+      : can('people') ? '<div class="pop-foot"><button type="button" class="linkish" data-settings="team">People and their boards…</button></div>' : '');
 }
 /* The epic filter: each epic of the board's settings that has cards here, with its progress. */
 function epicPicker() {
@@ -745,6 +807,8 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#bnew')) { closePicks(); menu(false); return boardDialog(); }
   if (e.target.closest('#barch')) { S.showArchived = !S.showArchived; return controls(); }
   if (e.target.closest('#bedit')) return boardDialog(boardOf(S.project));
+  const sb = e.target.closest('[data-share]'); if (sb) { closePicks(); menu(false); return shareSheet(sb.dataset.share); }
+  if (e.target.closest('[data-hello]')) { localStorage.setItem('tr-hello-' + (S.me && S.me.login), '1'); $('hello').hidden = true; return; }
   const ba = e.target.closest('[data-barchive]'); if (ba) return archiveBoard(S.project, ba.dataset.barchive === '1');
   if (e.target.closest('#bfirst')) return newCard();
   const st = e.target.closest('[data-settings]'); if (st) { closePicks(); return openSettings(st.dataset.settings); }
@@ -847,15 +911,24 @@ function renderPhone(rows, m) {
 /* ── A board of its own: the header (title, description, archive) and the first look at a board with no cards ── */
 function emptyBoard() { return S.project !== 'all' && !S.tasks.some((t) => meta(t).project === S.project && t.status !== 'rejected'); }
 function boardHead() {
-  const b = S.project !== 'all' && boardOf(S.project); if (!b || !b.registered) return '';
-  const acts = b.can_change ? `<span class="acts"><button type="button" class="linkish" id="bedit">Edit</button><button type="button" class="linkish" data-barchive="${b.archived ? 0 : 1}">${b.archived ? 'Unarchive' : 'Archive'}</button></span>` : '';
-  return `<div class="bhead"><h1>${esc(b.title || b.name)}</h1>${b.archived ? '<span class="tag">Archived</span>' : ''}${b.description ? `<p>${esc(b.description)}</p>` : ''}${acts}</div>`;
+  const b = S.project !== 'all' && boardOf(S.project); if (!b) return '';
+  const acts = b.can_change && b.registered ? `<button type="button" class="linkish" id="bedit">Edit</button><button type="button" class="linkish" data-barchive="${b.archived ? 0 : 1}">${b.archived ? 'Unarchive' : 'Archive'}</button>` : '';
+  const manage = b.can_manage !== undefined ? b.can_manage : (b.can_change && can('people'));
+  return `<div class="bhead"><h1>${esc(b.title || b.name)}</h1>${b.archived ? '<span class="tag">Archived</span>' : ''}${b.description ? `<p>${esc(b.description)}</p>` : ''}
+    <span class="acts">${audienceLine(b)}<button type="button" class="btn btn--share" data-share="${esc(b.name)}" aria-haspopup="dialog">${SHARE_ICON}${manage ? 'Share' : 'Who can see it'}</button>${acts}</span></div>`;
+}
+const SHARE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/></svg>';
+/* "Only you can see this board" or "4 people", from GET /boards (audience). An older server sends none: then nothing is said. */
+function audienceLine(b) {
+  const a = b.audience; if (!a) return '';
+  const txt = a.only_you ? 'Only you can see this board' : a.count === 0 ? 'Only admins see this board' : `${a.count} ${a.count === 1 ? 'person sees' : 'people see'} this board`;
+  return `<button type="button" class="aud" data-share="${esc(b.name)}" title="Who can see this board">${esc(txt)}</button>`;
 }
 function emptyHtml() {
   const name = S.project;
   return `<section class="bempty" aria-label="An empty board"><h2>${esc(boardTitle(name))} has no cards yet</h2>
     <p>Add the first piece of work, and the places people and agents need: its architecture, target design and environments.</p>
-    <div class="acts">${can('edit') ? '<button type="button" class="btn btn--primary" id="bfirst">Add your first card</button>' : ''}${can('people') ? '<button type="button" class="btn" data-settings="blinks">Add links</button>' : ''}</div>
+    <div class="acts">${can('edit') ? '<button type="button" class="btn btn--primary" id="bfirst">Add your first card</button>' : ''}${manages(name) ? '<button type="button" class="btn" data-settings="blinks">Add links</button>' : ''}</div>
     <p class="agent">Agents add cards with <code>tr-board new ${esc(name)} "&lt;title&gt;"</code></p></section>`;
 }
 const slugOf = (t) => String(t || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
@@ -868,10 +941,7 @@ function boardDialog(edit) {
     <div class="field"><label for="nb-name">Short name</label><div class="slug"><span>?project=</span><input type="text" id="nb-name" maxlength="40" pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" placeholder="mobile-app" value="${esc(edit ? edit.name : '')}"${edit ? ' disabled' : ''} autocapitalize="off" spellcheck="false"></div>
       <p class="hint">${edit ? 'The short name stays: links and cards use it.' : 'Lower-case letters, digits and hyphens. Links, cards and agents use it, and it cannot change later.'}</p></div>
     <div class="field"><label for="nb-desc">Description <small>(optional)</small></label><textarea id="nb-desc" maxlength="280" rows="2" placeholder="What this board is for, in a line">${esc(edit ? edit.description : '')}</textarea></div>
-    ${!edit && S.canShare ? `<div class="field"><label>Who can see it</label><div class="nb-who">
-      <label><input type="radio" name="nb-who" value="me" checked> Just me <small class="muted">(and the admins, who see every board)</small></label>
-      <label><input type="radio" name="nb-who" value="*"> Everyone on the People page</label>
-      <label><input type="radio" name="nb-who" value="some"> These people…</label></div><div class="ppl" id="nb-ppl" hidden></div></div>` : ''}
+    ${edit ? '' : '<p class="hint">Next you choose who else can see it. Until then only you (and the admins) can.</p>'}
     <p class="err" id="nb-err" role="alert"></p>
     <div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn--primary" type="submit">${edit ? 'Save' : 'Create board'}</button><button class="btn" type="button" data-nbx>Cancel</button></div></form>`;
   document.body.appendChild(d);
@@ -882,12 +952,6 @@ function boardDialog(edit) {
   const close = () => d.remove();
   d.addEventListener('click', (e) => { if (e.target.closest('[data-nbx]')) close(); });
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
-  d.querySelectorAll('[name="nb-who"]').forEach((r) => { r.onchange = async () => {
-    const box = d.querySelector('#nb-ppl'); box.hidden = r.value !== 'some' || !r.checked; if (box.hidden || box.dataset.ok) return;
-    try { const j = await api('GET', '/people'); box.dataset.ok = '1';
-      box.innerHTML = j.people.length ? j.people.map((p) => `<label><input type="checkbox" value="${esc(p.login)}"> ${esc(p.name)} <small class="muted">${esc(ROLE_NAME[p.role] || p.role)}</small></label>`).join('') : '<p class="muted" style="margin:0">Nobody is on the People page yet.</p>';
-    } catch (e) { box.textContent = e.message; }
-  }; });
   d.querySelector('form').onsubmit = async (e) => {
     e.preventDefault(); const err = d.querySelector('#nb-err'); err.textContent = '';
     const body = { title: title.value.trim(), description: d.querySelector('#nb-desc').value.trim() };
@@ -895,24 +959,201 @@ function boardDialog(edit) {
     try {
       if (edit) { await api('PATCH', `/boards/${encodeURIComponent(edit.name)}`, body); close(); toast('Saved'); return load(); }
       body.name = name.value.trim() || slugOf(body.title);
-      const who = (d.querySelector('[name="nb-who"]:checked') || {}).value;
-      if (who === '*') body.share_with = '*';
-      if (who === 'some') body.share_with = [...d.querySelectorAll('#nb-ppl input:checked')].map((c) => c.value);
       const r = await api('POST', '/boards', body);
-      close(); goBoard(r.board.name); toast(`${r.board.title} is ready`);
+      close(); await goBoard(r.board.name);
+      shareSheet(r.board.name, `${r.board.title} is ready. Who else should see it?`);
     } catch (x) { err.textContent = x.message; }
   };
 }
 function goBoard(name) {
   S.project = name; localStorage.setItem('tr-project', name); S.mode = 'board'; localStorage.setItem('tr-mode', 'board'); S.view = 'backlog';
   history.replaceState(null, '', `${location.pathname}?project=${encodeURIComponent(name)}`);
-  load();
+  return load();
 }
 async function archiveBoard(name, on) {
   if (on && !confirm(`Archive ${boardTitle(name)}? It leaves the board picker; its cards stay, and "Show archived" brings it back.`)) return;
   try { await api('PATCH', `/boards/${encodeURIComponent(name)}`, { archived: on }); } catch (e) { return toast(e.message, true); }
   if (on) { S.project = 'all'; localStorage.setItem('tr-project', 'all'); history.replaceState(null, '', location.pathname); }
   toast(on ? 'Archived: its cards stay' : 'Back in the picker'); load();
+}
+/* ── Sharing a board, from the board (GET/PATCH /boards/<name>/access): who can see it, and why; its managers (an admin, or
+   the person who made it) add people already on the team or remove them; an admin also invites someone new. One sheet, used by
+   the board's Share button, by the line under its title, and by New board right after the board is made. ── */
+const AV_COLORS = ['var(--ep-0)', 'var(--ep-1)', 'var(--ep-2)', 'var(--ep-6)', 'var(--ep-5)', 'var(--ep-7)', 'var(--ep-3)', 'var(--ep-8)'];
+function avatar(name) {
+  const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const ini = n.split(/[\s@._-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  return `<span class="av" style="--c:${AV_COLORS[h % AV_COLORS.length]}" aria-hidden="true">${esc(ini)}</span>`;
+}
+/* A sheet: a dialog on a desk, a bottom sheet on a phone. Escape, the scrim and × close it; Tab stays inside; focus goes back. */
+function sheet(label, onClose) {
+  const back = document.activeElement; const d = document.createElement('div');
+  d.innerHTML = `<div class="sheet-scrim" data-shx></div><div class="modal sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}" tabindex="-1"></div>`;
+  document.body.appendChild(d);
+  const box = d.querySelector('.sheet');
+  const sh = {
+    box, el: d,
+    close() { d.remove(); if (onClose) onClose(); if (back && back.isConnected) back.focus(); },
+    set(html, focus) {
+      box.innerHTML = html + '<button type="button" class="x sheet__x" data-shx aria-label="Close">×</button>';
+      const f = focus && box.querySelector(focus); (f || box).focus();
+    },
+  };
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-shx]')) sh.close(); });
+  d.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); return sh.close(); }
+    if (e.key !== 'Tab') return;
+    const f = [...box.querySelectorAll('button, [href], input, select, textarea, summary')].filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === box)) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  });
+  return sh;
+}
+async function copyText(v) {
+  try { await navigator.clipboard.writeText(v); } catch { const x = document.createElement('textarea'); x.value = v; document.body.append(x); x.select(); document.execCommand('copy'); x.remove(); }
+}
+const VIA = { every_board: 'sees every board', owner: 'owns this board server', host: 'the host, at this computer' };
+const whyText = (p) => (p.via === 'shared' ? (p.is_creator ? 'made this board' : 'shared with this board') : VIA[p.via] || p.why || '');
+const and = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+// The people who can change who sees a board, by name, for "ask ..." lines: its admins first, then whoever made it.
+const managersOf = (a) => [...a.people.filter((p) => p.role === 'admin' && !p.is_you), ...a.people.filter((p) => p.is_creator && p.role !== 'admin' && !p.is_you)].map((p) => p.name);
+
+async function shareSheet(name, lead) {
+  const title = boardTitle(name), path = `/boards/${encodeURIComponent(name)}/access`;
+  let a, changed = false;
+  const sh = sheet(`Share ${title}`, () => { if (changed) load(); });
+  sh.set(`<h2>Share ${esc(title)}</h2><p class="lead">Finding who can see it…</p>`);
+  const draw = (focus) => {
+    const asks = managersOf(a); if (asks.length) S.askName = asks[0];
+    const row = (p) => `<li>${avatar(p.name)}<span class="who__t"><b>${esc(p.name)}${p.is_you ? ' (you)' : ''}</b><small>${esc(p.role_name || roleName(p.role))} · ${esc(whyText(p))}</small></span>${p.removable ? `<button type="button" class="rm" data-srm="${esc(p.login)}" aria-label="Remove ${esc(p.name)} from ${esc(title)}">Remove</button>` : ''}</li>`;
+    const add = !a.can_manage ? `<p class="note">${asks.length ? `${esc(and(asks.slice(0, 2)))} can change who sees this board.` : 'An admin can change who sees this board.'}</p>`
+      : a.candidates.length ? `<h3><label for="sh-add">Add people from your team</label></h3><div class="addp"><select id="sh-add"><option value="">Choose someone…</option>${a.candidates.map((c) => `<option value="${esc(c.login)}">${esc(c.name)} · ${esc(c.role_name || roleName(c.role))}</option>`).join('')}</select><button type="button" class="btn btn--primary" data-sadd>Add</button></div>`
+      : `<p class="note">Everyone on your team can see this board already.${a.can_invite ? '' : ' To bring in someone new, ask an admin to invite them.'}</p>`;
+    sh.set(`<h2>Share ${esc(title)}</h2>
+      <p class="lead">${esc(lead || (a.only_you ? 'Only you can see this board so far.' : 'These people can see this board and its cards.'))}</p>
+      <ul class="sharelist" aria-label="Who can see ${esc(title)}">${a.people.map(row).join('')}</ul>
+      ${a.network_guests ? '<p class="note">Anyone who reaches this board through your private network can also read it, as a guest. That is set on the server.</p>' : ''}
+      ${add}<p class="err" role="alert"></p>
+      <div class="foot">${a.can_invite ? '<button type="button" class="btn" data-sinv>Invite someone new</button>' : ''}<span class="spacer"></span><button type="button" class="btn" data-shx>Done</button></div>`, focus);
+    lead = '';
+  };
+  try { a = await api('GET', path); draw(a.can_manage && a.candidates.length ? '#sh-add' : null); }
+  catch (e) {
+    return sh.set(`<h2>Share ${esc(title)}</h2><p class="lead">${esc(e.message)}</p><div class="foot">${can('people') ? '<button type="button" class="btn" data-settings="team" data-shx>Open People</button>' : ''}<span class="spacer"></span><button type="button" class="btn" data-shx>Close</button></div>`);
+  }
+  sh.box.addEventListener('click', async (e) => {
+    const rm = e.target.closest('[data-srm]'), add = e.target.closest('[data-sadd]'), inv = e.target.closest('[data-sinv]');
+    const err = sh.box.querySelector('.err');
+    try {
+      if (add) {
+        const sel = sh.box.querySelector('#sh-add'); if (!sel.value) { if (err) err.textContent = 'Choose someone first.'; return sel.focus(); }
+        const who = a.candidates.find((c) => c.login === sel.value);
+        a = await api('PATCH', path, { add: [sel.value] }); changed = true;
+        toast(`${who ? who.name : 'They'} can now see ${title}`); return draw('#sh-add');
+      }
+      if (rm) {
+        const who = a.people.find((p) => p.login === rm.dataset.srm);
+        a = await api('PATCH', path, { remove: [rm.dataset.srm] }); changed = true;
+        toast(`${who ? who.name : 'They'} no longer see${who ? 's' : ''} ${title}`); return draw('.sharelist');
+      }
+      if (inv) { sh.close(); return personSheet(null, { boards: [name] }); }
+    } catch (x) { if (err) err.textContent = x.message; }
+  });
+}
+
+/* ── People: a role says what someone can do (GET /roles has the words), their boards say where: every board, or a list. ── */
+const ROLE_CAN = { viewer: 'Can read the cards on their boards.', guest: 'Can also comment, attach files and suggest answers to decisions.',
+  maintainer: 'Can also create and edit cards, answer decisions and make boards.', admin: 'Can do everything: also invite people, change roles, delete cards and run the loop.' };
+const roleName = (id) => ((S.roles || []).find((r) => r.id === id) || {}).name || ROLE_NAME[id] || id;
+const roleCan = (id) => ((S.roles || []).find((r) => r.id === id) || {}).can || ROLE_CAN[id] || '';
+async function rolesInfo() {
+  if (S.roles) return S.roles;
+  try { S.roles = (await api('GET', '/roles')).roles; } catch { /* an older server: the board's own words */ }
+  if (!Array.isArray(S.roles) || !S.roles.length) S.roles = Object.keys(ROLE_NAME).map((id) => ({ id, name: ROLE_NAME[id], can: ROLE_CAN[id] }));
+  return S.roles;
+}
+function boardsSentence(projects) {
+  if (projects == null) return 'sees every board';
+  if (!projects.length) return 'sees no board yet';
+  const t = projects.map(boardTitle);
+  return 'sees ' + (t.length > 3 ? `${t.slice(0, 2).join(', ')} and ${t.length - 2} more` : and(t));
+}
+const personLine = (p) => `${roleName(p.role)} · ${boardsSentence(p.projects)}`;
+function linkLife(p) {
+  if (!p.has_link) return '';
+  const days = p.link_expires ? Math.round((p.link_expires - Date.now() / 1000) / 86400) : null;
+  return [p.link_used_at ? `link used ${ago(p.link_used_at)}` : 'link not used yet',
+    days === null ? '' : days < 0 ? '<span class="bad">link expired: make a new one</span>' : days <= 7 ? `<span class="bad">link expires in ${days} d</span>` : ''].filter(Boolean).join(' · ');
+}
+function linkHtml(name, r, what) {
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(r.link);
+  return `<h2>Send this link to ${esc(name)}</h2>
+    <p class="lead">${esc(what)} It is shown once: opening it signs them in on that browser.</p>
+    ${local ? '<p class="note bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</p>' : ''}
+    <div class="agentcmd"><input readonly value="${esc(r.link)}" aria-label="Personal link for ${esc(name)}"><button type="button" class="btn btn--primary" data-lcopy>Copy link</button></div>
+    ${r.invite ? `<textarea readonly hidden aria-label="Invite message">${esc(r.invite)}</textarea><button type="button" class="btn" data-icopy>Copy an invite message</button>` : ''}
+    <div class="foot"><span class="spacer"></span><button type="button" class="btn" data-shx>Done</button></div>`;
+}
+async function personSheet(p, preset = {}) {
+  const roles = await rolesInfo();
+  const isNew = !p, nm = p ? p.name : '';
+  const boards = allBoards(p && p.projects ? p.projects : []);
+  const role = p ? p.role : (preset.role || 'guest');
+  const every = p ? p.projects === null : false;
+  const mine = new Set(p ? (p.projects || []) : (preset.boards || (S.project !== 'all' ? [S.project] : [])));
+  const sh = sheet(isNew ? 'Invite someone' : `Edit ${nm}`, () => teamAgain());
+  sh.set(`<form novalidate>
+    <h2>${isNew ? 'Invite someone' : esc(nm)}</h2>
+    <p class="lead">${isNew ? 'They get a personal link. Opening it signs them in with the role and boards you choose here.' : esc(personLine(p))}</p>
+    ${isNew ? '<div class="field"><label for="ps-name">Name</label><input type="text" id="ps-name" maxlength="40" autocomplete="off" placeholder="Their name"></div>' : ''}
+    <fieldset class="choice"><legend>What they can do</legend>${roles.map((r) => `<label><input type="radio" name="ps-role" value="${esc(r.id)}"${r.id === role ? ' checked' : ''}><span><b>${esc(r.name)}</b><small>${esc(r.can)}</small></span></label>`).join('')}</fieldset>
+    <fieldset class="choice choice--row"><legend>Which boards they see</legend>
+      <label><input type="radio" name="ps-scope" value="some"${every ? '' : ' checked'}><span><b>Only the boards I pick</b><small>Pick them below.</small></span></label>
+      <label><input type="radio" name="ps-scope" value="all"${every ? ' checked' : ''}><span><b>Every board</b><small>Including boards made later.</small></span></label></fieldset>
+    <div class="bpick" id="ps-boards" role="group" aria-label="Boards they see"${every ? ' hidden' : ''}>${boards.map((b) => `<label><input type="checkbox" value="${esc(b)}"${mine.has(b) ? ' checked' : ''}> ${esc(boardTitle(b))}</label>`).join('') || '<span class="muted">There are no boards yet.</span>'}</div>
+    ${isNew ? '<details><summary>They reach the board through Tailscale</summary><div class="field"><label for="ps-login">Their Tailscale login (optional)</label><input type="text" id="ps-login" placeholder="name@example.com" autocomplete="off"></div></details>' : ''}
+    <p class="err" role="alert"></p>
+    <div class="foot"><button class="btn btn--primary" type="submit">${isNew ? 'Invite and make their link' : 'Save'}</button><button class="btn" type="button" data-shx>Cancel</button>
+      ${isNew ? '' : `<span class="spacer"></span><button type="button" class="btn" data-plink title="A new personal link: the old one stops working">New link</button><button type="button" class="btn btn--danger" data-pdel>Remove from the team</button>`}</div></form>`, isNew ? '#ps-name' : 'input[name="ps-role"]:checked');
+  const box = sh.box, form = box.querySelector('form');
+  const sync = () => {
+    const admin = box.querySelector('[name="ps-role"]:checked')?.value === 'admin';
+    if (admin) box.querySelector('[name="ps-scope"][value="all"]').checked = true;      // an admin's list is not a wall: admins see every board
+    box.querySelector('[name="ps-scope"][value="some"]').disabled = admin;
+    box.querySelector('#ps-boards').hidden = box.querySelector('[name="ps-scope"]:checked').value === 'all';
+  };
+  form.addEventListener('change', sync); sync();
+  const chosen = () => {
+    const r = box.querySelector('[name="ps-role"]:checked').value, all = box.querySelector('[name="ps-scope"]:checked').value === 'all';
+    const projects = all ? '*' : [...box.querySelectorAll('#ps-boards input:checked')].map((c) => c.value);
+    return { role: r, projects, what: `${roleName(r)} · ${boardsSentence(all ? null : projects)}` };
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault(); const err = box.querySelector('.err'); err.textContent = '';
+    const c = chosen();
+    if (c.projects !== '*' && !c.projects.length) return (err.textContent = 'Pick at least one board, or choose Every board.');
+    try {
+      if (isNew) {
+        const name = box.querySelector('#ps-name').value.trim(); if (!name) { err.textContent = 'Write their name first.'; return box.querySelector('#ps-name').focus(); }
+        const r = await api('POST', '/people', { name, role: c.role, projects: c.projects, login: box.querySelector('#ps-login').value.trim() || null });
+        return sh.set(linkHtml(name, r, `${name} joins as ${c.what.replace(' · ', ' and ')}.`), '[data-lcopy]');
+      }
+      await api('PATCH', `/people/${encodeURIComponent(p.login)}`, { role: c.role, projects: c.projects });
+      sh.close(); toast(`Saved: ${nm} is ${/^[aeiou]/i.test(roleName(c.role)) ? 'an' : 'a'} ${c.what.replace(' · ', ' and ')}`); load();
+    } catch (x) { err.textContent = x.message; }
+  };
+  box.addEventListener('click', async (e) => {
+    const t = e.target, err = box.querySelector('.err');
+    try {
+      if (t.closest('[data-lcopy]')) { const i = box.querySelector('.agentcmd input'); i.select(); await copyText(i.value); return toast('Link copied: send it to them'); }
+      if (t.closest('[data-icopy]')) { await copyText(box.querySelector('textarea').value); return toast('Invite message copied: send it to them'); }
+      if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${encodeURIComponent(p.login)}/link`); return sh.set(linkHtml(nm, r, 'Their old link no longer works.'), '[data-lcopy]'); }
+      const del = t.closest('[data-pdel]');
+      if (del && !del.dataset.sure) { del.dataset.sure = '1'; del.textContent = `Yes, remove ${nm}`; del.classList.add('btn--primary'); return; }
+      if (del) { await api('DELETE', `/people/${encodeURIComponent(p.login)}`); sh.close(); return toast(`Removed ${nm}: their link no longer works`); }
+    } catch (x) { if (err) err.textContent = x.message; }
+  });
 }
 function menu(on) { $('top').classList.toggle('is-open', on); $('m-scrim').classList.toggle('is-open', on); $('filters').setAttribute('aria-expanded', String(on)); }
 window.matchMedia('(max-width: 700px)').addEventListener('change', () => { menu(false); if (S.tasks.length) render(); });
@@ -1693,6 +1934,7 @@ document.documentElement.dataset.size = localStorage.getItem('tr-size') || 'comf
 const can = (cap) => !S.me || !Array.isArray(S.me.can) || S.me.can.includes(cap);
 async function whoami() {
   try { S.me = await api('GET', '/whoami'); } catch { S.me = { role: 'admin', name: '', can: null }; }
+  await rolesInfo();
   if (S.me.role === 'guest' && !S.me.name) {
     const typed = (window.prompt('Your name, shown beside your comments on this board') || '').trim().slice(0, 40);
     if (typed) { localStorage.setItem('tr-name', typed); try { S.me = await api('GET', '/whoami'); } catch { /* keep what we have */ } }
@@ -1704,21 +1946,18 @@ async function whoami() {
   const nm = S.me.name || 'You';
   document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   document.querySelector('.me__name').textContent = nm;
-  document.querySelector('.me__role').textContent = ROLE_NAME[S.me.role] || S.me.role;
+  document.querySelector('.me__role').textContent = roleName(S.me.role);
   if (/^#settings/.test(location.hash)) openSettings(location.hash.split('/')[1]);
 }
 /* ── Settings: one place for you, the team, the loop, backups and links. #settings/<section> opens it; Escape or × closes it.
    What a role may not use is not shown (the server refuses it anyway). ── */
 const ROLE_NAME = { viewer: 'Viewer', guest: 'Guest', maintainer: 'Maintainer', admin: 'Admin' };
-const ROLE_SELF = { viewer: 'you read the cards', guest: 'you read, comment and suggest answers', maintainer: 'you read, comment, decide and edit cards',
-  admin: 'you can do everything, including who opens which board, the loop and backups' };
-const ROLE_TEXT = { viewer: 'reads the cards', guest: 'reads, comments, suggests answers', maintainer: 'also decides and edits cards', admin: 'everything, like you' };
 const SECTIONS = [
   ['you', 'You', () => true],
-  ['team', 'Team & access', () => can('people')],
+  ['team', 'People', () => can('people')],
   ['ai', 'AI model', () => can('edit')],
   ['epics', 'Epics', () => can('people')],
-  ['blinks', 'Board links', () => can('people')],
+  ['blinks', 'Board links', () => can('people') || (S.boards || []).some((b) => b.can_manage)],
   ['loop', 'Loop', () => can('loop')],
   ['backups', 'Backups', () => can('loop')],
   ['links', 'Links', () => true],
@@ -1756,7 +1995,7 @@ const ago = (ts) => { const m = Math.round((Date.now() / 1000 - ts) / 60); retur
 async function youHtml() {
   const me = S.me || {};
   return `<section class="set__sec"><h3>${esc(me.name || 'You')}</h3>
-    <p>${esc(ROLE_NAME[me.role] || me.role)}: ${esc(ROLE_SELF[me.role] || '')}.${me.projects ? ` You see ${me.projects.length === 1 ? 'the board' : 'the boards'} <b>${me.projects.map(esc).join(', ')}</b>.` : ' You see every board.'}</p>
+    <p>You are ${/^[aeiou]/i.test(roleName(me.role)) ? 'an' : 'a'} <b>${esc(roleName(me.role))}</b>. ${esc(roleSays(me.role))}${me.projects ? ` You see ${me.projects.length ? and(me.projects.map((b) => `<b>${esc(boardTitle(b))}</b>`)) : 'no board yet'}.` : ' You see every board.'}${!can('people') && S.askName ? ` To change that, ask ${esc(S.askName)}.` : ''}</p>
     ${me.login && me.login.startsWith('link:') ? '<p><a class="btn" href="/leave">Sign out on this browser</a></p>' : ''}</section>
     <section class="set__sec"><h3>Display</h3>
       <div class="set__row"><span>Text size</span><div class="seg" id="set-size" role="group" aria-label="Text size"></div></div>
@@ -1774,55 +2013,30 @@ async function agentHtml() {
   let body;
   if (a.join) body = `<p>Run this once on the computer where you code. It installs Total Recall, finds or clones the repositories your
       boards work on, connects Claude Code for you, and checks everything. Then your agent claims cards from your boards, works in a
-      branch of your own clone (<code>tr-board start &lt;card&gt;</code>), and everything it does is signed with your name.${a.can_claim ? '' : ' Your role reads the board; ask the host for maintainer to let your agent claim cards.'}</p>
+      branch of your own clone (<code>tr-board start &lt;card&gt;</code>), and everything it does is signed with your name.${a.can_claim ? '' : ` Your role reads the board; ask ${esc(S.askName || 'an admin')} for maintainer to let your agent claim cards.`}</p>
     ${copy(a.join, 'Install and join')}
     ${a.mcp ? `<details><summary class="muted">Or connect by hand</summary><p class="muted">Claude Code only:</p>${copy(a.mcp, 'Claude Code command')}<p class="muted">From a shell:</p>${copy(a.shell, 'Shell settings')}</details>` : ''}
-    <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask the host for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
+    <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask ${esc(S.askName || 'an admin')} for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
   else if (a.has_token) body = '<p class="muted">The host has not set the Hive\'s address yet (<code>TR_HIVE_PUBLIC_URL</code>).</p>';
   else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Team &amp; access to get a token of your own.</p>';
   return `<section class="set__sec"><h3>Connect your agent</h3>${body}</section>`;
 }
 
-/* Team & access: a grid of people and boards. Every change is saved at once. */
-async function teamHtml(shown) {
-  const [j, pj] = await Promise.all([api('GET', '/people'), api('GET', '/tasks/projects').catch(() => ({ projects: [] }))]);
-  const boards = allBoards([...pj.projects.map((x) => x.name), ...j.people.flatMap((p) => p.projects || [])]);
-  const roleSel = (cur, attr) => `<select ${attr}>${Object.keys(ROLE_NAME).map((r) => `<option value="${r}"${r === cur ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select>`;
-  const row = (p) => {
-    const all = p.projects === null;
-    const days = p.link_expires ? Math.round((p.link_expires - Date.now() / 1000) / 86400) : null;
-    const life = p.has_link ? [p.link_used_at ? `used ${ago(p.link_used_at)}` : 'not used yet',
-      days === null ? '' : days < 0 ? '<span class="bad">expired: make a new link</span>' : days <= 7 ? `<span class="bad">expires in ${days} d</span>` : `expires in ${days} d`].filter(Boolean).join(' · ') : '';
-    return `<tr data-login="${esc(p.login)}"><th scope="row"><b>${esc(p.name)}</b><small>${p.login.startsWith('link:') ? 'personal link' : esc(p.login)}${life ? ' · ' + life : ''}</small></th>
-      <td>${roleSel(p.role, `data-prole aria-label="Role of ${esc(p.name)}"`)}</td>
-      <td class="c" data-label="All boards"><input type="checkbox" data-all${all ? ' checked' : ''} aria-label="${esc(p.name)} sees every board"></td>
-      ${boards.map((b) => `<td class="c" data-label="${esc(b)}"><input type="checkbox" data-board="${esc(b)}"${all || (p.projects || []).includes(b) ? ' checked' : ''}${all ? ' disabled' : ''} aria-label="${esc(p.name)} sees ${esc(b)}"></td>`).join('')}
-      <td class="acts"><div class="acts__in"><button type="button" class="btn" data-plink title="A new link; the old one stops working">New link</button><button type="button" class="linkish" data-pdel>Remove</button></div></td></tr>`;
-  };
-  return `${shown ? `<div class="newlink" role="status"><strong>Send this link to ${esc(shown.name)}</strong><span class="muted">It is shown once. Opening it signs them in on that browser.</span>${/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(shown.link) ? '<span class="bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</span>' : ''}<input readonly value="${esc(shown.link)}" aria-label="Personal link"><button type="button" class="btn btn--primary" data-copy>Copy link</button>${shown.invite ? `<textarea readonly hidden aria-label="Invite message">${esc(shown.invite)}</textarea><button type="button" class="btn" data-copyinvite>Copy invite message</button>` : ''}</div>` : ''}
-    <section class="set__sec"><h3>Who can open which board</h3>
-      <p class="muted">Tick the boards each person can open. Changes are saved as you make them. ${Object.entries(ROLE_TEXT).map(([r, t]) => `<b>${ROLE_NAME[r]}</b> ${t}`).join(' · ')}.</p>
-      <div class="acc-wrap"><table class="acc"><thead><tr><th>Person</th><th>Role</th><th class="c">All boards</th>${boards.map((b) => `<th class="c"><span>${esc(b).replace(/[-_]/g, '$&<wbr>')}</span></th>`).join('')}<th></th></tr></thead>
-      <tbody><tr class="acc__host"><th scope="row"><b>${esc(S.me.name || 'You')}</b><small>the host, at this computer</small></th><td>Admin</td><td class="c" data-label="All boards">✓</td>${boards.map((b) => `<td class="c acc__b" data-label="${esc(b)}">✓</td>`).join('')}<td></td></tr>
-      ${j.people.map(row).join('')}</tbody></table></div>
-      ${j.people.length ? '' : '<p class="muted">Only you use this board now, and everyone who can reach it counts as you. Invite the first person below: from then on the board checks everyone.</p>'}</section>
-    <section class="set__sec"><h3>Invite someone</h3>
-      <div class="inv"><label>Name<input id="iv-name" maxlength="40" placeholder="Their name" autocomplete="off"></label>
-        <label>Role${roleSel('guest', 'id="iv-role"')}</label></div>
-      <fieldset class="inv__boards"><legend>Boards they can open</legend>
-        <label><input type="checkbox" id="iv-all"> All boards</label>${boards.map((b) => `<label><input type="checkbox" data-ivb="${esc(b)}"${b === S.project ? ' checked' : ''}> ${esc(b)}</label>`).join('')}</fieldset>
-      <details class="inv__more"><summary>They reach the board through Tailscale</summary><label>Their Tailscale login (optional)<input id="iv-login" placeholder="name@example.com"></label></details>
-      <button type="button" class="btn btn--primary" data-invite>Invite and make their link</button></section>`;
+/* People (admins): a sentence per person, edited in a sheet. Sharing one board lives on that board (Share). */
+async function teamHtml() {
+  const [j] = await Promise.all([api('GET', '/people'), rolesInfo()]);
+  if (Array.isArray(j.role_info) && j.role_info.length) S.roles = j.role_info;
+  S.people = j.people;
+  const host = S.me && S.me.host ? `<li>${avatar(S.me.name || 'You')}<span class="who__t"><span><b>${esc(S.me.name || 'You')}</b> (you) · <span class="role">Admin</span> · sees every board</span><small>The host: you run this board on this computer</small></span></li>` : '';
+  const row = (p) => `<li data-login="${esc(p.login)}">${avatar(p.name)}<span class="who__t"><span><b>${esc(p.name)}</b> · <span class="role">${esc(roleName(p.role))}</span> · ${esc(boardsSentence(p.projects))}</span>
+    <small>${p.login.startsWith('link:') ? 'Personal link' : esc(p.login)}${linkLife(p) ? ' · ' + linkLife(p) : ''}</small></span><button type="button" class="btn" data-pedit aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
+  return `<section class="set__sec"><div class="sec-head"><h3>People</h3><button type="button" class="btn btn--primary" data-pnew>Invite someone</button></div>
+      <p class="muted">A role says what someone can do; their boards say where. To share one board, use the Share button on that board.</p>
+      <ul class="plist" aria-label="People">${host}${j.people.map(row).join('')}</ul>
+      ${j.people.length ? '' : '<p class="note">Only you use this board now, and everyone who can reach it counts as you. Invite the first person: from then on the board checks everyone.</p>'}</section>
+    <section class="set__sec"><h3>What each role can do</h3><dl class="roles-dl">${S.roles.map((r) => `<dt>${esc(r.name)}</dt><dd>${esc(r.can)}</dd>`).join('')}</dl></section>`;
 }
-async function teamAgain(shown) { $('set-body').innerHTML = await teamHtml(shown); $('set-body').scrollTop = 0; if (shown) $('set-body').querySelector('.newlink input').select(); }
-async function saveRow(tr) {
-  const all = tr.querySelector('[data-all]').checked;
-  tr.querySelectorAll('[data-board]').forEach((c) => { c.disabled = all; if (all) c.checked = true; });
-  const projects = all ? ['*'] : [...tr.querySelectorAll('[data-board]:checked')].map((c) => c.dataset.board);
-  const name = tr.querySelector('b').textContent;
-  await api('PATCH', `/people/${encodeURIComponent(tr.dataset.login)}`, { role: tr.querySelector('[data-prole]').value, projects });
-  toast(`Saved: ${name} ${all ? 'sees every board' : projects.length ? `sees ${projects.length === 1 ? projects[0] : projects.length + ' boards'}` : 'sees no board'}`);
-}
+async function teamAgain() { if (!$('settings').hidden && S.setTab === 'team') { try { $('set-body').innerHTML = await teamHtml(); } catch (e) { toast(e.message, true); } } }
 
 /* AI model: the board's own, or the person's own key for Claude, OpenAI or OpenRouter. */
 async function aiHtml() {
@@ -1870,7 +2084,7 @@ async function epicsHtml() {
 /* Board links: each board's architecture page, target UI/UX, docs, README, repository and environments. People see them on
    the board and on each card; agents get them at the top of every context pack (tr context, tr start, the work MCP). */
 async function blinksHtml() {
-  const boards = allBoards(Object.keys(BLINKS));
+  const boards = can('people') ? allBoards(Object.keys(BLINKS)) : (S.boards || []).filter((b) => b.can_manage).map((b) => b.name);   // a board's managers set its links too
   const pick = S.blinkBoard && boards.includes(S.blinkBoard) ? S.blinkBoard : (S.project !== 'all' && boards.includes(S.project) ? S.project : boards[0]);
   S.blinkBoard = pick;
   const kinds = Object.entries(LINK_KINDS);
@@ -1966,17 +2180,10 @@ $('settings').addEventListener('click', async (ev) => {
   if (t.closest('[data-snotify]')) return askNotify();
   if (t.closest('[data-copyinvite]')) { const m = t.closest('.newlink').querySelector('textarea').value; try { await navigator.clipboard.writeText(m); } catch { const x = document.createElement('textarea'); x.value = m; document.body.append(x); x.select(); document.execCommand('copy'); x.remove(); } toast('Invite message copied: send it to them'); return; }
   if (t.closest('[data-copy]')) { const i = t.closest('[data-copy]').parentElement.querySelector('input'); i.select(); try { await navigator.clipboard.writeText(i.value); toast('Copied'); } catch { document.execCommand('copy'); toast('Copied'); } return; }
-  const tr = t.closest('tr[data-login]'); const login = tr && encodeURIComponent(tr.dataset.login);
+  const tr = t.closest('[data-login]');
   try {
-    if (t.closest('[data-invite]')) {
-      const b = $('set-body'); const name = b.querySelector('#iv-name').value.trim(); if (!name) { b.querySelector('#iv-name').focus(); return toast('Write their name first', true); }
-      const projects = b.querySelector('#iv-all').checked ? ['*'] : [...b.querySelectorAll('[data-ivb]:checked')].map((c) => c.dataset.ivb);
-      if (!projects.length) return toast('Tick at least one board', true);
-      const r = await api('POST', '/people', { name, role: b.querySelector('#iv-role').value, projects, login: b.querySelector('#iv-login').value.trim() || null });
-      return teamAgain({ name, link: r.link, invite: r.invite });
-    }
-    if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${login}/link`); return teamAgain({ name: tr.querySelector('b').textContent, link: r.link, invite: r.invite }); }
-    if (t.closest('[data-pdel]')) { if (!confirm(`Remove ${tr.querySelector('b').textContent}? Their link stops working.`)) return; await api('DELETE', `/people/${login}`); toast('Removed'); return teamAgain(); }
+    if (t.closest('[data-pnew]')) return personSheet(null);
+    if (t.closest('[data-pedit]')) return personSheet((S.people || []).find((p) => p.login === tr.dataset.login));
     const lb = t.closest('[data-loop]');
     if (lb) {
       const b = $('set-body'); const act = lb.dataset.loop; lb.disabled = true;
@@ -2023,16 +2230,22 @@ $('settings').addEventListener('click', async (ev) => {
   } catch (e) { toast(`Not done: ${e.message}`, true); renderSection(); }
 });
 $('settings').addEventListener('change', async (ev) => {
-  const t = ev.target; const tr = t.closest('tr[data-login]');
-  if (tr && (t.matches('[data-prole]') || t.matches('[data-all]') || t.matches('[data-board]'))) {
-    try { await saveRow(tr); } catch (e) { toast(`Not saved: ${e.message}`, true); teamAgain(); }
-  }
-  if (t.id === 'iv-all') $('set-body').querySelectorAll('[data-ivb]').forEach((c) => { c.checked = t.checked; c.disabled = t.checked; });
+  const t = ev.target;
   if (t.name === 'ai-p') { S.aiPick = t.value; renderSection(); }   // shown, not saved, until Save
   if (t.id === 'bl-board') { S.blinkBoard = t.value; renderSection(); }
 });
 
-whoami().then(load);
+/* The first open for someone invited: which boards they have, what they can do, and whom to ask. Once per person and browser. */
+async function hello() {
+  const me = S.me; if (!me || !me.login || can('people')) return;
+  const first = S.project !== 'all' ? S.project : (me.projects || [])[0];
+  if (first) { try { const m = managersOf(await api('GET', `/boards/${encodeURIComponent(first)}/access`)); if (m.length) S.askName = m[0]; } catch { /* an older server */ } }
+  if (localStorage.getItem('tr-hello-' + me.login)) return;
+  const r = roleName(me.role), where = me.projects == null ? 'every board' : me.projects.length ? and(me.projects.map((b) => `<b>${esc(boardTitle(b))}</b>`)) : 'no board yet';
+  $('hello').innerHTML = `${avatar(me.name)}<p>Welcome${me.name ? ', ' + esc(me.name.split(/\s+/)[0]) : ''}. You are ${/^[aeiou]/i.test(r) ? 'an' : 'a'} <b>${esc(r)}</b> on ${where}. ${esc(roleSays(me.role))}${S.askName ? ` For more, ask ${esc(S.askName)}.` : ''}</p><button type="button" class="btn" data-hello>Got it</button>`;
+  $('hello').hidden = false;
+}
+whoami().then(load).then(hello);
 setInterval(() => { if (!S.open && !document.hidden) load(); }, 15000);
 </script>
 </body>
