@@ -25,12 +25,13 @@ from . import people
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
+    r"^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|boards(/[a-z0-9-]+)?|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
 # Board-wide views: they must name one of the person's boards.
 _NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
 _ATTACHMENT = re.compile(r"^/api/attachments/([^/]+)$")
 _LINKS = re.compile(r"^/api/projects/([^/]+)/links$")
+_BOARD = re.compile(r"^/api/boards/([^/]+)$")
 
 
 def capability(method: str, path: str) -> str:
@@ -175,7 +176,7 @@ class PersonScope:
     async def _refusal(self, person: dict[str, Any], method: str, path: str, scope: dict) -> tuple[int, str] | None:
         admin_everywhere = person.get("role") == people.ADMIN and person.get("projects") is None
         if not _ALLOWED.match(path) and not admin_everywhere:
-            return 403, "A personal token reaches the backlog only (cards, the inbox, links). The rest is the operator's."
+            return 403, "A personal token reaches the backlog only (cards, the inbox, links, boards). The rest is the operator's."
         if not people.can(person, capability(method, path)):
             return 403, people.REFUSAL
         if path.endswith("/act"):
@@ -197,6 +198,9 @@ class PersonScope:
             found, project = project_of_attachment(self.db_path, m.group(1))
             return None if found and people.sees(person, project) else (404, "Not found")
         m = _LINKS.match(path)
+        if m:
+            return None if people.sees(person, m.group(1)) else (404, "Not found")
+        m = _BOARD.match(path)
         if m:
             return None if people.sees(person, m.group(1)) else (404, "Not found")
         if path == "/api/events":

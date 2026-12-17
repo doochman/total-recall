@@ -805,6 +805,49 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             boards = {p: v for p, v in boards.items() if _people.sees(person, p)}
         return {"boards": boards, "kinds": board_settings.LINK_KINDS}
 
+    # ── Boards a person creates (boards.py): a board can exist before its first card. No delete: archiving hides one.
+    def _board_error(exc: Exception) -> HTTPException:
+        from . import boards as _boards
+        if isinstance(exc, _boards.Refused):
+            return HTTPException(status_code=403, detail=str(exc))
+        if isinstance(exc, _boards.Conflict):
+            return HTTPException(status_code=409, detail=str(exc))
+        if isinstance(exc, KeyError):
+            return HTTPException(status_code=404, detail="Not found")
+        return HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/boards", dependencies=[Depends(require_read)])
+    async def api_boards(request: Request, archived: bool = False):
+        """The boards the caller sees (a person's token: their boards only), with card counts."""
+        from . import boards as _boards
+        person = request.scope.get("state", {}).get("tr_person")
+        return {"boards": await wq.run_read(_boards.list_boards, db_path, person, archived), "can_create": _boards.may_create(person)}
+
+    @app.post("/api/boards", dependencies=[Depends(require_write)])
+    async def api_board_create(request: Request, body: dict):
+        """Create an empty board: {title, name?, description?, share_with?}. share_with (logins, or "*") is an admin's."""
+        from . import boards as _boards
+        person = request.scope.get("state", {}).get("tr_person")
+        try:
+            board = await wq.submit(_boards.create, db_path, person, str(body.get("title") or ""), body.get("name") or None,
+                                    body.get("description") or "", body.get("share_with"))
+        except (_boards.Refused, _boards.Conflict, ValueError, TypeError) as exc:
+            raise _board_error(exc) from None
+        bus.publish("board_created", {"name": board["name"]})
+        return {"board": board}
+
+    @app.patch("/api/boards/{name}", dependencies=[Depends(require_write)])
+    async def api_board_update(name: str, request: Request, body: dict):
+        """Change a board's title, description or archived flag: its creator or an admin."""
+        from . import boards as _boards
+        person = request.scope.get("state", {}).get("tr_person")
+        try:
+            board = await wq.submit(_boards.update, db_path, person, name, body.get("title"), body.get("description"),
+                                    None if body.get("archived") is None else bool(body.get("archived")))
+        except (_boards.Refused, KeyError, ValueError, TypeError) as exc:
+            raise _board_error(exc) from None
+        return {"board": board}
+
     @app.get("/api/export", dependencies=[Depends(require_read)])
     async def api_export(project: str | None = None, fmt: str = "json", ledger: bool = True):
         """A board's whole record to take anywhere (board_export.py): cards, comments, attachments listed, decisions, the ledger.
