@@ -664,6 +664,35 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         bus.publish("task_update", {"id": task_id, "status": body.status})
         return task
 
+    @app.post("/api/tasks/{task_id}/handoff", dependencies=[Depends(require_write)])
+    async def api_task_handoff(task_id: str, body: dict):
+        """The hand-in note for a closed card: {summary, files?, checks?, by?}. One memory (memory_type handoff, tags card/epic/project),
+        and the same text on the timeline as a handover note (task_handoff.py)."""
+        from . import task_handoff, task_notes
+        task = await wq.run_read(store.get_task, task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        blockers = [b for b in [await wq.run_read(store.get_task, str(i)) for i in (task.get("metadata") or {}).get("blocked_by") or []] if b]
+        by = str(body.get("by") or "agent")[:80]
+        try:
+            note = task_handoff.body(task, blockers, body.get("summary"), body.get("files"), body.get("checks"), by)
+        except task_handoff.HandoffError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        tags = task_handoff.tags_for(task)
+        meta = task.get("metadata") or {}
+        mem_meta = {"memory_type": "handoff", "tags": tags, "card": task["id"], "epic": meta.get("epic"), "project": meta.get("project"),
+                    "by": by}
+
+        def _write():
+            return store.store(task_handoff.memory_text(note, tags), metadata=mem_meta, tier="semantic")
+
+        mem_id = await wq.submit(_write)
+        await wq.submit(store.update_task, task["id"], None, None, None, None, None, {"handoff_memory": mem_id})
+        task_notes.add(db_path, task["id"], note, by, "handover")
+        bus.publish("store", {"id": mem_id, "tier": "semantic", "agent_id": by})
+        bus.publish("task_update", {"id": task["id"]})
+        return {"memory": mem_id, "tags": tags}
+
     @app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
     async def api_task_delete(task_id: str):
         ok = await wq.submit(store.delete_task, task_id)
