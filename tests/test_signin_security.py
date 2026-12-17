@@ -238,3 +238,13 @@ def test_a_new_sign_in_ends_the_browsers_previous_session(board, fake):
     first = sid_of(google(c, fake)[0])
     second = sid_of(google(c, fake)[0])                                  # the same browser signs in again
     assert first != second and whoami(c, first).status_code == 403 and whoami(c, second).status_code == 200
+
+
+def test_an_unknown_email_gets_no_session_that_wakes_up_later(board, fake):
+    c, path = board
+    fake.google_claims = {"email": "nobody@else.example", "email_verified": True}
+    r, _ = google(c, fake)
+    assert r.status_code == 403 and "Chris" not in r.text and not sid_of(r)
+    people.add_person(path, name="N", role=people.VIEWER, projects=["alpha"], login="nobody@else.example", link=False)
+    import sqlite3
+    assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM board_sessions").fetchone()[0] == 0
