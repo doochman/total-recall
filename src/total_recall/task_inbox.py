@@ -166,6 +166,51 @@ def _blocks(cards: list[dict[str, Any]]) -> dict[str, set[str]]:
     return out
 
 
+# @name in a card's title or in the question that put it in the inbox addresses it to that person. Not an e-mail address: the @
+# must not follow a letter, digit, dot or another @.
+_MENTION = re.compile(r"(?<![\w.@])@([A-Za-z][\w.\-]{0,40}[A-Za-z0-9])")
+
+
+def addressed(meta: dict[str, Any], title: str, last: dict[str, Any] | None = None) -> list[str]:
+    """Who an inbox item is for: ``metadata.for`` (names or logins), every @name in the title, and every @name in the last comment
+    when that comment is the question or the give-back that brought the card here. Lower case, each once, in that order."""
+    out = [str(x).strip().lower() for x in _as_list(meta.get("for")) if str(x).strip()]
+    out += [m.lower() for m in _MENTION.findall(str(title or ""))]
+    if last and last.get("kind") == "question":
+        out += [m.lower() for m in _MENTION.findall(str(last.get("body") or ""))]
+    return list(dict.fromkeys(out))
+
+
+def aliases(person: dict[str, Any]) -> set[str]:
+    """The names an item may be addressed to this person by: the login, the part of an e-mail login before the @, the whole name,
+    the name without spaces, and the first name. Lower case. A link-only login (``link:…``) is not a name."""
+    login = str(person.get("login") or "").strip().lower()
+    name = " ".join(str(person.get("name") or "").split()).lower()
+    out = {login, login.split("@", 1)[0], name, name.replace(" ", ""), name.split(" ", 1)[0]} if not login.startswith("link:") else \
+        {name, name.replace(" ", ""), name.split(" ", 1)[0]}
+    return {a for a in out if a}
+
+
+def for_person(box: dict[str, Any], person: dict[str, Any], only: bool = False) -> dict[str, Any]:
+    """Mark each item ``for_me`` when it is addressed to this person, count them in ``for_me``, and with ``only`` keep just those
+    (the counts and minutes then describe what is left)."""
+    mine = aliases(person)
+    for i in box.get("items", []):
+        i["for_me"] = bool(mine & set(i.get("for") or []))
+    if only:
+        box = {**box, "items": [i for i in box.get("items", []) if i["for_me"]]}
+        box["counts"] = {k: sum(1 for i in box["items"] if i["kind"] == k) for k in KINDS}
+        box["minutes"] = _minutes(box["items"])
+    box["for_me"] = sum(1 for i in box.get("items", []) if i.get("for_me"))
+    return box
+
+
+def _minutes(items: list[dict[str, Any]]) -> int:
+    """A person's minutes for these items: a decision two, a review five (none once its kind of work earned level 2), and so on."""
+    return sum((1 if i["kind"] == "merge" and i.get("trust_level", 1) >= 2 else
+                {"decide": 2, "merge": 5, "question": 3, "returned": 4, "stalled": 2, "you": 10, "red": 3}[i["kind"]]) for i in items)
+
+
 def _is_decide(c: dict[str, Any]) -> bool:
     m = c["metadata"]
     return (m.get("kind") == "decide" or bool(m.get("options"))) and not m.get("decision")
@@ -247,6 +292,8 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             # What partners suggested, so whoever decides sees it next to the options (task_decisions.suggestions).
             "suggestions": _decision_suggestions(offered.get(c["id"], []), m.get("options")) if kind == "decide" else [],
             "trust_level": levels.get(c["id"], 1),
+            # Who it is for, by name (metadata.for, or @name in the title or the question): the board's "For you" reads it.
+            "for": addressed(m, c["title"], last if kind in ("question", "returned") else None),
             # Who is asking: the author of the question or the give-back, so a person knows whose it is.
             "asked_by": (last.get("author") if kind in ("question", "returned") and last.get("kind") == "question"
                          else (m.get("released") or {}).get("by") if kind == "returned" and isinstance(m.get("released"), dict) else None),
@@ -287,8 +334,7 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
         "closed_today": closed_today,
         "open": sum(1 for c in cards if c["status"] in OPEN),
         "shelved": sum(1 for c in cards if c["status"] in OPEN and c["metadata"].get("shelf") == "later"),
-        "minutes": sum((1 if i["kind"] == "merge" and i.get("trust_level", 1) >= 2 else
-                        {"decide": 2, "merge": 5, "question": 3, "returned": 4, "stalled": 2, "you": 10, "red": 3}[i["kind"]]) for i in items),
+        "minutes": _minutes(items),
         "at": now,
     }
 

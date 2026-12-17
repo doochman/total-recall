@@ -1076,9 +1076,11 @@ async def route_presence(request: Request) -> JSONResponse:
 
 
 async def route_inbox(request: Request) -> JSONResponse:
-    """GET /inbox[?project=] — what waits on a person, most freeing first (total_recall.task_inbox). Owners only."""
+    """GET /inbox[?project=&for=me] — what waits on a person, most freeing first (total_recall.task_inbox). Each item says whether it
+    is addressed to the caller (``for_me``: metadata.for, or @their name in the title or the question); ``for=me`` keeps only those."""
     from total_recall import task_inbox as _ti
-    return _per_project(request, lambda p: _ti.inbox(_db_path_global, p))
+    person, only = _person(request), request.query_params.get("for") == "me"
+    return _per_project(request, lambda p: _ti.for_person(_ti.inbox(_db_path_global, p), person, only))
 
 
 async def route_groom(request: Request) -> JSONResponse:
