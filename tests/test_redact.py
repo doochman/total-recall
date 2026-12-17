@@ -137,8 +137,11 @@ class TestTheRecord:
     def test_the_words_of_a_decision_are_cleaned(self, tmp_path):
         from total_recall import task_decisions, task_ops
         db = str(tmp_path / "d.db")
+        from fastapi.testclient import TestClient
+
         from total_recall.hive_server import make_hive_app
-        make_hive_app(db)   # creates the schema
+        with TestClient(make_hive_app(db)):   # creates the schema, and closes the app (and its background thread) after
+            pass
         conn = sqlite3.connect(db)
         try:
             task_id = task_ops.add(conn, "DECIDE: which key", "**Accept.** decided.",
