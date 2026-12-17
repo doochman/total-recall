@@ -70,7 +70,19 @@ publish the Explorer or the Hive on the public internet.
 4. **Invite the person.** In the Tailscale admin console: *Machines*, your machine, *Share…*, enter their email (or copy the
    invite link). They do not join your network; they only see this one machine.
 
-5. **Check it** from the board itself: `GET /whoami` answers with your name and `"role": "admin"`. Ask your guest to open
+5. **Optional: make your local links work for everyone.** Cards written on your desk (by you, or by agents running there) link to
+   `http://localhost:<port>`. If you serve those ports on your tailnet too (`tailscale serve --bg --https=9443 http://127.0.0.1:3000`),
+   say so once, for the Explorer and the Hive:
+
+   ```bash
+   TR_BOARD_SERVED='{"3000": 9443, "5173": 9444}'          # local port -> served port
+   TR_BOARD_PUBLIC_URL=https://<machine>.<tailnet>.ts.net:8443  # its host name is used
+   ```
+
+   Every viewer's board then points those links at the served ports (a browser's own `tr-served` still wins), and the context
+   pack a partner's agent reads before it starts a card does the same. Nothing stored changes.
+
+6. **Check it** from the board itself: `GET /whoami` answers with your name and `"role": "admin"`. Ask your guest to open
    the same address: theirs says `"role": "guest"` and lists the projects they can see.
 
 ## For a guest: get in
@@ -78,9 +90,11 @@ publish the Explorer or the Hive on the public internet.
 1. Install Tailscale (https://tailscale.com/download) and sign in with the email the invitation was sent to.
 2. Open the invitation link and accept the shared machine.
 3. Open the board address you were given, for example `https://<machine>.<tailnet>.ts.net:8443/board`.
-   The top of the page shows your name and "guest: read, comment, suggest".
+   The top of the page shows your name and "guest: read, comment, suggest". When anything is addressed to you (a card's `for`,
+   or `@yourname` in its title or in an agent's question), the inbox offers **For you**: just those items.
 4. Click a card to read it. Write in **Add to the timeline** to comment; paste or drop a screenshot to attach it.
-   On a decision card, pick an option and press **Decide**: your pick is recorded as a suggestion for the owner.
+   On a decision card, pick an option and press **Decide**: your pick is recorded as a suggestion for the owner. Whoever decides
+   sees it in their inbox, on the option you picked ("Suggested by …"), and the decision records what had been suggested.
 
 If the page does not load: Tailscale must be running and signed in on the device you are using. If you see a card list but
 not the project you expected, ask the owner to add it to the shared projects.

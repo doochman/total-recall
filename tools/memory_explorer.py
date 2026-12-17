@@ -602,7 +602,10 @@ async def route_settings(request: Request) -> JSONResponse:
     if request.method == "GET":
         person = _person(request)
         links = {p: v for p, v in _bs.all_board_links(_db_path_global).items() if _people.sees(person, p)}
-        return JSONResponse({"epics": _bs.get(_db_path_global, "epics", {}), "links": links, "link_kinds": _bs.LINK_KINDS})
+        from total_recall import served as _served
+        # served: the host's local port -> served port, so every viewer's board rewrites the host's localhost links the same way
+        return JSONResponse({"epics": _bs.get(_db_path_global, "epics", {}), "links": links, "link_kinds": _bs.LINK_KINDS,
+                             "served": _served.ports()})
     try:
         data = await request.json()
         epics = _bs.clean_epics((data or {}).get("epics"))
@@ -1076,9 +1079,11 @@ async def route_presence(request: Request) -> JSONResponse:
 
 
 async def route_inbox(request: Request) -> JSONResponse:
-    """GET /inbox[?project=] — what waits on a person, most freeing first (total_recall.task_inbox). Owners only."""
+    """GET /inbox[?project=&for=me] — what waits on a person, most freeing first (total_recall.task_inbox). Each item says whether it
+    is addressed to the caller (``for_me``: metadata.for, or @their name in the title or the question); ``for=me`` keeps only those."""
     from total_recall import task_inbox as _ti
-    return _per_project(request, lambda p: _ti.inbox(_db_path_global, p))
+    person, only = _person(request), request.query_params.get("for") == "me"
+    return _per_project(request, lambda p: _ti.for_person(_ti.inbox(_db_path_global, p), person, only))
 
 
 async def route_groom(request: Request) -> JSONResponse:
@@ -1213,7 +1218,7 @@ async def route_task_decide(request: Request) -> JSONResponse:
             choice = str(data.get("choice", "")).strip()
             label = next((o.get("label", "") for o in ((card.get("metadata") or {}).get("options") or []) if o.get("key") == choice), "")
             words = str(data.get("text", "")).strip()
-            body = f"Suggests {choice or 'another answer'}{': ' + label if label else ''}.{' ' + words if words else ''}"
+            body = _td.suggestion_body(choice, label, words)
             return JSONResponse({"suggested": True, "comment": _tn.add(_db_path_global, task_id, body, _actor(request, None), "note")})
         return JSONResponse({"decision": _td.decide(_db_path_global, task_id, data.get("choice", ""), data.get("text", ""), _actor(request, data.get("by")))})
     except _td.DecisionError as exc:

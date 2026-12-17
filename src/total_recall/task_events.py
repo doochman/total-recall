@@ -5,7 +5,8 @@ the change it records, so the ledger and the cards cannot disagree. loopd, the r
 through ``POST /api/events``. Insights, the trust ladder and an audit export read it.
 
     events(id, at, actor, card, kind, data)      kind: created · status · claimed · released · lease_expired · priority · edited ·
-                                                 meta · comment · decided · deleted, plus any 'source.action' from a tool (loopd.start)
+                                                 meta · comment · decided · deleted · redacted, plus any 'source.action' from a tool
+                                                 (loopd.start)
 """
 from __future__ import annotations
 

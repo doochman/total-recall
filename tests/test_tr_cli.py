@@ -213,7 +213,7 @@ def test_note_on_an_unknown_card(env):
 def test_done_with_evidence_and_with_an_open_blocker(env):
     t = env.card("Finish me")
     code, out, _ = env.run("done", t[:8], "tests", "pass")
-    assert code == 0 and out.startswith("in review: a person accepts it") and env.get(t)["status"] == "needs-review"
+    assert code == 0 and out.startswith("in review: a person accepts it") and "no hand-in note" in out and env.get(t)["status"] == "needs-review"
     assert any(c["kind"] == "evidence" and c["body"] == "tests pass" for c in env.comments(t))
     blocker = env.card("Still open")
     waits = env.card("Waits", blocked_by=[blocker])
@@ -225,7 +225,7 @@ def test_done_close_closes_outright_for_the_operator(env):
     t = env.card("Close me")
     env.run("next", env.p, "--agent", "bot")
     code, out, _ = env.run("done", t[:8], "--close", "merged", "by", "hand")
-    assert code == 0 and out == "done\n" and env.get(t)["status"] == "done"
+    assert code == 0 and out.startswith("done\n") and env.get(t)["status"] == "done"
     assert any(c["kind"] == "evidence" and c["body"] == "merged by hand" for c in env.comments(t))
 
 
@@ -824,3 +824,123 @@ def test_export_a_board_as_data_and_as_a_document(env, tmp_path):
     assert out.startswith(f"# {env.p}") and "### Alpha export" in out
     code, out, _ = env.run("export", env.p, "--markdown", "--out", str(tmp_path / "b.md"))
     assert code == 0 and (tmp_path / "b.md").read_text().startswith(f"# {env.p}")
+
+
+def test_routines_make_one_card_when_a_command_s_output_changes_and_none_while_it_is_open(env, tmp_path, monkeypatch):
+    fake = tmp_path / "release.txt"
+    fake.write_text("v0.48\n")
+    cfg = tmp_path / "routines.json"
+    cfg.write_text(json.dumps([{"name": "forge-release", "project": env.p, "title": "Adopt forge {output}", "body": "**Accept.** adopted {output}",
+                                "trigger": f"cat {fake}", "metadata": {"sprint": "later"}}]))
+    monkeypatch.setenv("TR_ROUTINES_FILE", str(cfg))
+    monkeypatch.setenv("TR_ROUTINES_STATE", str(tmp_path / "state" / "routines.json"))
+
+    def mine():
+        return [t for t in env.api("GET", f"/api/tasks?limit=2000&project={env.p}")["results"] if (t.get("metadata") or {}).get("routine") == "forge-release"]
+
+    code, out, _ = env.run("routines")                       # the first look only records what is there
+    assert code == 0 and "baseline" in out and mine() == []
+    code, out, _ = env.run("routines")                       # nothing changed
+    assert mine() == []
+    fake.write_text("v0.49\n")
+    code, out, _ = env.run("routines", "--dry-run")          # a dry run changes nothing, not even what was seen
+    assert "would make" in out and mine() == []
+    code, out, _ = env.run("routines")
+    cards = mine()
+    assert code == 0 and len(cards) == 1 and cards[0]["title"] == "Adopt forge v0.49" and "adopted v0.49" in cards[0]["description"]
+    assert cards[0]["metadata"]["sprint"] == "later"
+    env.run("routines")                                      # again: none while the card is open
+    fake.write_text("v0.50\n")
+    code, out, _ = env.run("routines")
+    assert len(mine()) == 1 and "still open" in out
+    env.api("PATCH", f"/api/tasks/{cards[0]['id']}", {"status": "done"})
+    fake.write_text("v0.51\n")
+    env.run("routines")
+    assert len(mine()) == 2
+
+
+def test_a_routine_schedule_is_due_once_per_period_and_a_failing_trigger_is_not_a_change():
+    import datetime as dt
+    sys.path.insert(0, str(Path(TR).parent.parent / "src"))
+    from total_recall import routines as rt
+    d = dt.date
+    assert rt.period_key("daily", d(2026, 12, 16)) == "2026-12-16"
+    assert rt.period_key("weekly:mon", d(2026, 12, 16)) == "2026-12-14"   # a Wednesday: Monday's occurrence
+    assert rt.period_key("monthly:15", d(2026, 12, 16)) == "2026-12-15"
+    assert rt.period_key("monthly:20", d(2026, 12, 16)) == "2026-11-20"
+    assert rt.period_key("monthly:31", d(2026, 12, 1)) == "2026-11-30"
+    assert rt.period_key("hourly", d(2026, 12, 16)) is None
+    made = []
+
+    def call(method, path, body=None):
+        if method == "GET":
+            return {"results": []}
+        made.append(body)
+        return {"id": "a" * 36}
+
+    state = {}
+    r = [{"name": "dep", "project": "p", "title": "weekly check {date}", "schedule": "weekly:mon", "trigger": "x"}]
+    assert rt.run(r, state, call, d(2026, 12, 16), trigger=lambda c: None)[0].startswith("dep: the trigger failed")
+    assert len(made) == 1 and made[0]["title"] == "weekly check 2026-12-16"      # the schedule still made its card
+    rt.run(r, state, call, d(2026, 12, 17), trigger=lambda c: None)               # same week: not again
+    assert len(made) == 1
+    rt.run(r, state, call, d(2026, 12, 21), trigger=lambda c: None)               # the next Monday
+    assert len(made) == 2
+def test_attempts_are_recorded_with_their_reason_and_counted_per_model(env):
+    def post(**kw):
+        return env.tr.call("POST", "/api/attempts", {"card": "c1", "provider": "ollama", "tier": "local", **kw})
+
+    model = f"local-7b-{env.p}"
+    post(model=model, outcome="fail", reason="hallucinated a file that does not exist", steps=9, seconds=140)
+    post(model=model, outcome="fail", reason="a wrong fix: the test still fails", steps=14, seconds=200)
+    post(model=model, outcome="pass", steps=7, seconds=95)
+    post(model=f"other-{env.p}", outcome="pass", steps=3, tier="frontier")
+    failed = [a for a in env.api("GET", f"/api/attempts?model={model}")["results"] if a["outcome"] == "fail"]
+    assert {a["reason"] for a in failed} == {"hallucinated a file that does not exist", "a wrong fix: the test still fails"}
+    code, out, _ = env.run("attempts", "--model", model)
+    assert code == 0 and model in out and "tries   3" in out and "passes   1" in out and "median steps 9" in out
+    code, out, _ = env.run("attempts")
+    assert f"other-{env.p}" in out and model in out
+
+
+def test_a_failed_attempt_without_a_reason_or_with_a_wrong_outcome_is_refused(env):
+    for body in ({"card": "c", "model": "m", "outcome": "fail"}, {"card": "c", "model": "m", "outcome": "maybe", "reason": "x"},
+                 {"card": "", "model": "m", "outcome": "pass"}, {"card": "c", "model": "m", "outcome": "pass", "tier": "huge"}):
+        with pytest.raises(SystemExit) as e:
+            env.tr.call("POST", "/api/attempts", body)
+        assert "422" in str(e.value)
+TAG_ROUTES = ("/api/tagged/{tag} cannot address a tag like \"cc/value\".\n\n**Accept:** a slashed tag round-trips store→tagged.\n\n"
+              "**Do.** In `src/total_recall/hive_server.py`, change the route decorator `@app.get(\"/api/tagged/{tag}\", ...)` to "
+              "`@app.get(\"/api/tagged/{tag:path}\", ...)`. Change nothing else.\n")
+TAG_CHECK = "scripts/test.sh tests/test_hive.py -q -k a_tag_with_a_slash"
+
+
+def _trust(env, cmd):
+    import hashlib
+    p = Path(os.environ["TR_TRUST_FILE"])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"{hashlib.sha256(cmd.encode()).hexdigest()}  {cmd}\n")
+
+
+def test_ready_says_a_specific_card_is_ready_and_lists_what_a_vague_one_lacks(env):
+    _trust(env, TAG_CHECK)
+    tag = env.card("Tag routes 404 on tags containing slashes", description=TAG_ROUTES, size="S", model_tier="capable", accept_cmd=TAG_CHECK)
+    code, out, _ = env.run("ready", tag)
+    assert code == 0 and "is ready for a local model" in out and "model_tier=local" in out
+    assert env.get(tag)["metadata"]["model_tier"] == "capable"                # it only offers
+    code, out, _ = env.run("ready", tag, "--apply")
+    assert code == 0 and env.get(tag)["metadata"]["model_tier"] == "local"
+
+    vague = env.card("Make the board nicer", description="Improve the board so it feels better.\n\n**Do.** Make the experience great.\n", size="M")
+    code, out, _ = env.run("ready", vague)
+    assert code == 1 and "not ready" in out
+    for needle in ("size is M", "names no file", "no check command", "states a goal, not a change"):
+        assert needle in out
+
+    untrusted = env.card("Same but untrusted", description=TAG_ROUTES, size="S", accept_cmd="scripts/other.sh")
+    code, out, _ = env.run("ready", untrusted)
+    assert code == 1 and "not trusted on this machine" in out and "size is" not in out and "names no file" not in out
+
+    long = env.card("Too long", description=TAG_ROUTES + "x" * 4100, size="S", accept_cmd=TAG_CHECK)
+    code, out, _ = env.run("ready", long)
+    assert code == 1 and "characters; a prompt takes 4000" in out

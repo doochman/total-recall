@@ -513,8 +513,15 @@
   .opt:hover { border-color: var(--ink-3); }
   .opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
   .opt input { margin: .25rem 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .forme { display: inline-flex; gap: .2rem; background: var(--sunken); border-radius: 999px; padding: .2rem; margin-bottom: .7rem; }
+  .forme button { border: 0; background: none; border-radius: 999px; padding: .3rem .9rem; font-weight: 700; color: var(--ink-2); }
+  .forme button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); } .forme span { color: var(--accent); }
+  .ix .m .fm { color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 0 .5rem; font-size: .8rem; }
   .opt b { font-weight: 700; } .opt em { font-style: normal; font-size: .78rem; font-weight: 800; color: var(--good); background: var(--good-soft); border-radius: 999px; padding: .05rem .5rem; margin-left: .3rem; white-space: nowrap; }
   .opt small { display: block; color: var(--ink-2); font-size: .9rem; margin-top: .15rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* partners' suggestions on a decision, shown to whoever decides: names on the option they picked, "something else" in words below */
+  .opt .sg { display: block; font-size: .85rem; font-weight: 700; color: var(--accent); margin-top: .2rem; }
+  .sgx { margin: .1rem 0 .6rem; font-size: .9rem; color: var(--ink-2); } .sgx b { color: var(--accent); }
   .more-opts { margin: .2rem 0 0; color: var(--ink-3); font-size: .85rem; }
   .ix .else textarea, .ix .reply textarea { width: 100%; margin-top: .6rem; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; background: var(--surface); font-size: 1rem; }
   .ix .reply { grid-column: 1 / -1; } .ix .reply .btn { margin-top: .5rem; }
@@ -629,7 +636,8 @@ const REMOTE = /\.ts\.net$/.test(location.hostname);
 const VISION_BASE = (localStorage.getItem('tr-vision-base') || '').replace(/\/$/, '');   // where your vision or design pages live, if anywhere
 // Away from the desk (the page was opened at the private network's address) a link to this machine's localhost cannot be reached:
 // each local port has a served port on the same host (tailscale serve). Override one with localStorage tr-port-<local port>.
-const SERVED = Object.assign({ 7331: 8443 }, jsonSetting('tr-served', {}));   // the board's own port; add yours as {"3000": 8444}
+// The board's own port, then the host's map from the server (TR_BOARD_SERVED, read with /settings), then this browser's own tr-served.
+let SERVED = Object.assign({ 7331: 8443 }, jsonSetting('tr-served', {}));
 const servedPort = (local) => localStorage.getItem('tr-port-' + local) || SERVED[local];
 const away = (u) => String(u).replace(/\bhttps?:\/\/(?:localhost|127\.0\.0\.1):(\d+)(?=[\/?#]|$|[^\d])/g, (m, port) => (REMOTE && servedPort(port) ? `https://${location.hostname}:${servedPort(port)}` : m));
 const vurl = (u) => away(String(u));
@@ -644,7 +652,7 @@ const COLS = [
 // A link may name its board (/board?project=tower-products): it opens on that board and remembers it.
 const URL_BOARD = (/^[A-Za-z0-9._-]{1,80}$/.exec(new URLSearchParams(location.search).get('project') || '') || [])[0] || '';
 if (URL_BOARD) localStorage.setItem('tr-project', URL_BOARD);
-const S = { mode: localStorage.getItem('tr-mode') || 'inbox', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false };
+const S = { mode: localStorage.getItem('tr-mode') || 'inbox', forMe: localStorage.getItem('tr-forme') === '1', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meta = (t) => t.metadata || {};
@@ -1148,7 +1156,9 @@ const LENS_NAME = { fork: 'Fork', ux: 'UX', security: 'Security', data: 'Data', 
 const LENS_ASK = { fork: 'Fork in the road: is there a cheaper or reversible path?', ux: 'User experience: what does a person see, do and feel?',
   security: 'Security: who can reach this, what fails open?', data: 'Data: what is stored, migrated or lost; is it reversible?', cost: 'Cost: tokens, minutes and money per run' };
 const inProject = (x) => S.project === 'all' || x.project === S.project;
-const inboxItems = () => (S.inbox ? S.inbox.items.filter((i) => inProject(i) && (!S.q.trim() || i.title.toLowerCase().includes(S.q.trim().toLowerCase()))) : []);
+const inboxAll = () => (S.inbox ? S.inbox.items.filter((i) => inProject(i) && (!S.q.trim() || i.title.toLowerCase().includes(S.q.trim().toLowerCase()))) : []);
+// "For you": only what is addressed to this person (metadata.for, or @their name in the title or the question; task_inbox.addressed).
+const inboxItems = () => inboxAll().filter((i) => !S.forMe || i.for_me);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 function modeSeg() {
   const n = inboxItems().length;
@@ -1195,14 +1205,20 @@ function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0;
 /* Trash, on every card: one press, then Undo for a few seconds; a trashed card is restored from its drawer. */
 function ixRow(i, n) {
   const opts = (i.options || []).filter((o) => o && o.key);
-  const meta1 = `<div class="m">${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}${i.asked_by ? `<span>asked by ${esc(i.asked_by)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
+  const meta1 = `<div class="m">${i.for_me && !S.forMe ? '<b class="fm">for you</b>' : ''}${S.project === 'all' && i.project ? `<span>${esc(i.project)}</span>` : ''}${i.asked_by ? `<span>asked by ${esc(i.asked_by)}</span>` : ''}<span>waiting ${esc(i.waited)}</span>${i.unblocks ? `<b>frees ${plural(i.unblocks, 'card')}</b>` : ''}</div>`;
   const head = `<button type="button" class="t" data-open="${esc(i.id)}">${esc(i.title.replace(/^\s*decide\s*:\s*/i, '').replace(/^./, (c) => c.toUpperCase()))}</button>${meta1}`;
   if (i.kind === 'decide' && opts.length) {
     const shown = opts.slice(0, 5); const picked = i.recommended && shown.some((o) => o.key === i.recommended) ? i.recommended : shown[0].key;
+    // Partners' suggestions (task_decisions.suggestions on the server): who leans which way, before anyone decides.
+    const sg = Array.isArray(i.suggestions) ? i.suggestions.filter((x) => x && x.by) : [];
+    const who = (x) => esc(String(x.by).replace(/\s*\((guest|viewer|Trello)\)$/i, ''));
+    const sgOn = (key) => { const ns = sg.filter((x) => x.choice === key); return ns.length ? `<span class="sg">Suggested by ${ns.map(who).join(', ')}</span>` : ''; };
+    const sgElse = sg.filter((x) => x.choice === 'other' || !shown.some((o) => o.key === x.choice));
     return `<article class="ix ix--decide" data-ix="${n}" data-id="${esc(i.id)}" aria-selected="${S.sel === n}">${head}
       <fieldset class="opts"><legend class="sr">Options</legend>${shown.map((o) => `<label class="opt${o.key === i.recommended ? ' opt--rec' : ''}"><input type="radio" name="o-${esc(i.id)}" value="${esc(o.key)}"${o.key === picked ? ' checked' : ''}>
-        <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}
+        <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}${sgOn(o.key)}</span></label>`).join('')}
         ${opts.length > 5 ? `<p class="more-opts">${opts.length - 5} more option(s) in the card.</p>` : ''}</fieldset>
+      ${sgElse.map((x) => `<p class="sgx"><b>${who(x)}</b> suggests ${x.choice === 'other' ? 'something else' : esc(x.label || x.choice)}${x.text ? `: ${esc(x.text)}` : ''}</p>`).join('')}
       <div class="else" hidden><textarea rows="2" placeholder="What do you want instead?" aria-label="What you want instead"></textarea></div>
       <div class="acts"><button type="button" class="btn btn--primary" data-decide="${esc(i.id)}">Decide</button>
         <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button>
@@ -1321,10 +1337,14 @@ function inboxHtml() {
   const other = items.filter((i) => !decide.includes(i) && !review.includes(i));
   let n = 0;
   const rows = (list) => list.map((i) => ixRow(i, n++)).join('');
+  const mine = inboxAll().filter((i) => i.for_me).length;
+  const whom = S.forMe ? 'you by name' : can('decide') ? 'you' : 'the host';
   const hero = items.length
-    ? `<p class="ix-line"><b>${items.length}</b> ${items.length === 1 ? 'thing needs' : 'things need'} ${can('decide') ? 'you' : 'the host'}${decide.length ? `: <b>${decide.length}</b> ${decide.length === 1 ? 'decision' : 'decisions'}` : ''}${review.length ? `, <b>${review.length}</b> to review` : ''}.</p>`
-    : `<p class="ix-line is-clear">Nothing needs ${can('decide') ? 'you' : 'the host'}. New decisions and finished work land here first.</p>`;
-  return `<div>${hero}
+    ? `<p class="ix-line"><b>${items.length}</b> ${items.length === 1 ? 'thing needs' : 'things need'} ${whom}${decide.length ? `: <b>${decide.length}</b> ${decide.length === 1 ? 'decision' : 'decisions'}` : ''}${review.length ? `, <b>${review.length}</b> to review` : ''}.</p>`
+    : `<p class="ix-line is-clear">${S.forMe ? 'Nothing is addressed to you by name. Everything else is under <b>Everything</b>.' : `Nothing needs ${whom}. New decisions and finished work land here first.`}</p>`;
+  // Shown once anything is addressed to someone by name, or while "For you" is on (so it can be turned off).
+  const seg = mine || S.forMe ? `<div class="forme" role="group" aria-label="Whose items"><button type="button" data-forme="0" aria-pressed="${!S.forMe}">Everything</button><button type="button" data-forme="1" aria-pressed="${S.forMe}">For you <span>${mine}</span></button></div>` : '';
+  return `<div>${seg}${hero}
     ${decide.length ? `<section class="ix-group"><h2>Decide <span>${decide.length}</span></h2>${rows(decide)}</section>` : ''}
     ${review.length ? `<section class="ix-group"><h2>Review and merge <span>${review.length}</span></h2>${rows(review)}</section>` : ''}
     ${other.length ? `<details class="ix-group ix-more"${S.moreOpen ? ' open' : ''}><summary><h2>Also waiting on ${can('decide') ? 'you' : 'the host'} <span>${other.length}</span></h2><small>questions, cards given back, steps only you can do</small></summary>${rows(other)}</details>` : ''}
@@ -1699,6 +1719,7 @@ document.addEventListener('click', async (e) => {
   const nn = el.closest('[data-notnow]'); if (nn) { await api('PATCH', `/tasks/${nn.dataset.notnow}`, { metadata: { shelf: 'later', shelved_at: Date.now() / 1000 } }); toast('On the later shelf. Bring it back from the shelf view.'); return load(); }
   const ln = el.closest('[data-lens]'); if (ln && S.open) { const t = S.tasks.find((x) => x.id === S.open); const cur = asList(meta(t).lenses); const k = ln.dataset.lens; const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; await patchMeta(t.id, { lenses: next.length ? next : null }); return openDrawer(t.id); }
   if (el.closest('[data-asknotify]')) return askNotify();
+  const fm = el.closest('[data-forme]'); if (fm) { S.forMe = fm.dataset.forme === '1'; localStorage.setItem('tr-forme', S.forMe ? '1' : '0'); S.sel = 0; return render(); }
   const sr = el.closest('[data-shelfrun]');
   if (sr) {
     if (sr.dataset.shelfrun === 'go') { const r = await api('POST', '/shelf', { days: 30, apply: true }); toast(`Moved ${r.count} to the later shelf`); return load(); }
@@ -1923,7 +1944,8 @@ async function whoami() {
   document.body.classList.toggle('guest', !can('edit'));
   for (const c of ['comment', 'suggest', 'decide', 'edit', 'delete', 'prompt', 'people']) document.body.classList.toggle('cannot-' + c, !can(c));
   $('prompt').hidden = !can('prompt');
-  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; } catch { EPICS = {}; BLINKS = {}; }
+  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS;
+    if (st.served && typeof st.served === 'object') SERVED = Object.assign({ 7331: 8443 }, st.served, jsonSetting('tr-served', {})); } catch { EPICS = {}; BLINKS = {}; }
   const nm = S.me.name || 'You';
   document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   document.querySelector('.me__name').textContent = nm;
