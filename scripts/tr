@@ -27,6 +27,9 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr unshelve <id>                        bring a card back from the later shelf
     tr context <id> [--budget 16000]        what to read before starting the card, inside a budget (read it before you work)
     tr links [project]                      a board's links: its architecture, target UI/UX, docs, README, repository, environments
+    tr boards [--archived]                  the boards you see, with their cards (a board can exist before its first card)
+    tr board new <name> [--title T] [--description D]   create an empty board (maintainers and admins); name: a-z, 0-9, hyphens
+    tr board archive <name> | unarchive <name>         take a board out of the picker, or bring it back (its cards stay)
     tr start <id> [--headless] [--model M] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there with the context pack
     tr where <id>                           the card's worktree, if it has one
     tr clean [--dry-run]                    remove the worktrees of done or in-review cards whose branch is merged
@@ -261,7 +264,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check', 'markdown', 'close'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check', 'markdown', 'close', 'archived'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -496,6 +499,25 @@ def main():
             for x in links:
                 note = f"  ({x['note']})" if x.get('note') else ''
                 print(f"  {kinds.get(x['kind'], x['kind']):<14} {x['label']}: {x['url']}{note}")
+    elif cmd == 'boards':
+        rows = call('GET', '/api/boards' + ('?archived=true' if flags.get('archived') else ''))['boards']
+        if not rows:
+            print('no boards yet: tr-board board new <name> --title "..."')
+        for b in rows:
+            title = '' if b['title'] == b['name'] else b['title']
+            print(f"{b['name']:<24} {b['count']:>4} card{'' if b['count'] == 1 else 's'}  {'archived ' if b['archived'] else ''}{title}"
+                  + (f"  ({b['description'][:60]})" if b.get('description') else ''))
+    elif cmd == 'board':
+        sub = a[0] if a else ''
+        if sub == 'new' and len(a) == 2:
+            b = call('POST', '/api/boards', {'name': a[1], 'title': flags.get('title') if isinstance(flags.get('title'), str) else a[1],
+                                             'description': flags.get('description') if isinstance(flags.get('description'), str) else ''})['board']
+            print(f"created {b['name']}: {b['title']}\n  add its first card: tr-board new {b['name']} \"<title>\"")
+        elif sub in ('archive', 'unarchive') and len(a) == 2:
+            b = call('PATCH', f"/api/boards/{urllib.parse.quote(a[1], safe='')}", {'archived': sub == 'archive'})['board']
+            print(f"{b['name']} {'archived: it leaves the picker, its cards stay' if b['archived'] else 'is back in the picker'}")
+        else:
+            sys.exit(usage_for(cmd))
     elif cmd == 'context':
         if not a:
             sys.exit(usage_for(cmd))
