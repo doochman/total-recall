@@ -48,6 +48,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
                                             write the project's answered decisions and lessons into its AGENTS.md between markers; --check exits 1 on drift
     tr routines [--dry-run]                 make the cards that are due (schedule or a command's output changed); never a duplicate of an open one
     tr attempts [--model M]                 what runners tried, per model and tier: tries, passes, median steps (POST /api/attempts records one)
+    tr ready <id> [--apply]                 is the card specific enough for a small local model? lists what is missing; --apply sets the tier to local when it is
     tr timer <name> [minutes]               start a loop timer, or ask how long is left
     tr report <timer> [card-id]             the loop's report (done, given back, decisions, discovered); with a card id it is written there as a handover
 
@@ -677,6 +678,33 @@ def main():
         for r in rows:
             med = '-' if r['median_steps'] is None else f"{r['median_steps']:g}"
             print(f"{r['model']:<36} {r['tier'] or '-':<9} tries {r['tries']:>3}  passes {r['passes']:>3}  cards {r['cards']:>3}  median steps {med}")
+    elif cmd == 'ready':
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+        spec = importlib.util.spec_from_file_location('tr_task_ready', os.path.join(here, 'src', 'total_recall', 'task_ready.py'))
+        tready = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = tready
+        spec.loader.exec_module(tready)
+        t = call('GET', f'/api/tasks/{resolve(a[0])}')
+        try:
+            with open(os.path.expanduser(os.environ.get('TR_TRUST_FILE', '~/.config/total-recall/trusted-checks'))) as f:
+                trusted = tready.trusted_checks(f.read())
+        except OSError:
+            trusted = set()
+        missing = tready.check(t, trusted)
+        if not missing:
+            tier = (t.get('metadata') or {}).get('model_tier')
+            print(f"{t['id'][:8]} is ready for a local model.")
+            if tier != 'local':
+                if flags.get('apply'):
+                    print(line(call('PATCH', f"/api/tasks/{t['id']}", {'metadata': {'model_tier': 'local'}})))
+                else:
+                    print(f"Its tier is {tier or 'not set'}. To offer it to a local model: tr set {t['id'][:8]} model_tier=local   (or tr ready {t['id'][:8]} --apply)")
+        else:
+            print(f"{t['id'][:8]} is not ready for a local model. Missing:")
+            for m in missing:
+                print(f"  - {m}")
+            sys.exit(1)
     elif cmd == 'timer':
         name = urllib.parse.quote(a[0], safe='')
         r = call('POST', f'/api/timers/{name}?minutes={urllib.parse.quote(a[1])}&owner={urllib.parse.quote(agent)}') if len(a) > 1 else call('GET', f'/api/timers/{name}')
