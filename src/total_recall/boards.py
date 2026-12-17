@@ -68,7 +68,8 @@ def _by(person: Mapping[str, Any]) -> str:
 
 def get(db_path: str, name: str) -> dict[str, Any] | None:
     """The registry entry of one board, or None."""
-    return board_settings.get(db_path, key(name))
+    entry = board_settings.get(db_path, key(name))
+    return entry if isinstance(entry, dict) else None
 
 
 def _card_counts(db_path: str) -> dict[str, int]:
