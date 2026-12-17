@@ -123,7 +123,7 @@
   .signed { display: grid; gap: .2rem; margin: .2rem 0 .8rem; } .signed b { overflow-wrap: anywhere; }
   .signout { display: flex; flex-wrap: wrap; gap: .5rem; } .signout form { margin: 0; }
   .signout .btn { min-height: 44px; }
-  .claimact { display: inline-flex; gap: .4rem; margin-top: .3rem; } .claimact .btn { min-height: 36px; padding: .3rem .8rem; }
+  .claimact { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .35rem; } .claimact .btn { min-height: 36px; padding: .3rem .8rem; }
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; } .sec-head h3 { margin: 0; }
   .roles-dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: .3rem 0 0; } .roles-dl dt { font-weight: 700; } .roles-dl dd { margin: 0; color: var(--ink-2); }
   /* the first open for someone invited: which boards they have and what they can do */
@@ -1079,8 +1079,7 @@ const personLine = (p) => `${roleName(p.role)} · ${boardsSentence(p.projects)}`
 /* How a person is known: a verified email (Google, GitHub, an email link, Tailscale), an email not signed in with yet, or a link only. */
 const SIGNIN_VIA = { google: 'Google', github: 'GitHub', email: 'an email link', tailscale: 'Tailscale', proxy: 'company sign-in' };
 function verifiedLine(p) {
-  if (p.kind === 'link' && p.claim) return `<span class="vchip vchip--link">link only</span> · wants to become <b>${esc(p.claim.email)}</b> (verified via ${esc(SIGNIN_VIA[p.claim.via] || p.claim.via)})
-    <span class="claimact"><button type="button" class="btn btn--primary" data-pclaim="yes">Approve</button><button type="button" class="btn" data-pclaim="no">Reject</button></span>`;
+  if (p.kind === 'link' && p.claim) return `<span class="vchip vchip--link">link only</span> · wants to become <b>${esc(p.claim.email)}</b> (verified via ${esc(SIGNIN_VIA[p.claim.via] || p.claim.via)})`;
   if (p.kind === 'link') return `<span class="vchip vchip--link">link only: ask them to confirm their email</span>${p.email ? ` (${esc(p.email)})` : ''}`;
   if (p.verified_at) return `${esc(p.login)} · <span class="vchip">✓ verified email</span>${SIGNIN_VIA[p.verified_via] ? ' via ' + esc(SIGNIN_VIA[p.verified_via]) : ''}`;
   return `${esc(p.login)} · <span class="vchip vchip--wait">not signed in yet</span>`;
@@ -2084,7 +2083,7 @@ async function teamHtml() {
   S.people = j.people; S.signin = j.signin || {};
   const host = S.me && S.me.host ? `<li>${avatar(S.me.name || 'You')}<span class="who__t"><span><b>${esc(S.me.name || 'You')}</b> (you) · <span class="role">Admin</span> · sees every board</span><small>The host: you run this board on this computer</small></span></li>` : '';
   const row = (p) => `<li data-login="${esc(p.login)}">${avatar(p.name)}<span class="who__t"><span><b>${esc(p.name)}</b> · <span class="role">${esc(roleName(p.role))}</span> · ${esc(boardsSentence(p.projects))}</span>
-    <small>${S.signin.on ? verifiedLine(p) : (p.login.startsWith('link:') ? 'Personal link' : esc(p.login))}${linkLife(p) ? ' · ' + (S.signin.on && p.kind !== 'link' ? 'agent token ' : '') + linkLife(p) : ''}</small></span><button type="button" class="btn" data-pedit aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
+    <small>${S.signin.on ? verifiedLine(p) : (p.login.startsWith('link:') ? 'Personal link' : esc(p.login))}${linkLife(p) ? ' · ' + (S.signin.on && p.kind !== 'link' ? 'agent token ' : '') + linkLife(p) : ''}</small>${S.signin.on && p.kind === 'link' && p.claim ? `<span class="claimact" role="group" aria-label="Their request to sign in as ${esc(p.claim.email)}"><button type="button" class="btn btn--primary" data-pclaim="yes">Approve</button><button type="button" class="btn" data-pclaim="no">Reject</button></span>` : ''}</span><button type="button" class="btn" data-pedit aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
   return `<section class="set__sec"><div class="sec-head"><h3>People</h3><button type="button" class="btn btn--primary" data-pnew>Invite someone</button></div>
       <p class="muted">A role says what someone can do; their boards say where. To share one board, use the Share button on that board.</p>
       <ul class="plist" aria-label="People">${host}${j.people.map(row).join('')}</ul>
