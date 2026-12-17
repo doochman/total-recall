@@ -993,15 +993,17 @@ function sheet(label, onClose) {
   const box = d.querySelector('.sheet');
   const sh = {
     box, el: d,
-    close() { d.remove(); if (onClose) onClose(); if (back && back.isConnected) back.focus(); },
+    close() { document.removeEventListener('keydown', esc_, true); d.remove(); if (onClose) onClose(); if (back && back.isConnected) back.focus(); },
     set(html, focus) {
       box.innerHTML = html + '<button type="button" class="x sheet__x" data-shx aria-label="Close">×</button>';
-      const f = focus && box.querySelector(focus); (f || box).focus();
+      const f = focus && box.querySelector(focus); (f && f.tabIndex >= 0 ? f : box).focus();
     },
   };
+  // Escape closes the top sheet wherever the focus is (and nothing under it: Settings stays open).
+  const esc_ = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.modal.sheet')].pop() === box) { e.stopPropagation(); e.preventDefault(); sh.close(); } };
+  document.addEventListener('keydown', esc_, true);
   d.addEventListener('click', (e) => { if (e.target.closest('[data-shx]')) sh.close(); });
   d.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); return sh.close(); }
     if (e.key !== 'Tab') return;
     const f = [...box.querySelectorAll('button, [href], input, select, textarea, summary')].filter((x) => !x.disabled && x.offsetParent !== null);
     if (!f.length) return;
@@ -1055,7 +1057,7 @@ async function shareSheet(name, lead) {
       if (rm) {
         const who = a.people.find((p) => p.login === rm.dataset.srm);
         a = await api('PATCH', path, { remove: [rm.dataset.srm] }); changed = true;
-        toast(`${who ? who.name : 'They'} no longer see${who ? 's' : ''} ${title}`); return draw('.sharelist');
+        toast(`${who ? who.name : 'They'} no longer see${who ? 's' : ''} ${title}`); return draw('[data-sadd], .sheet__x');
       }
       if (inv) { sh.close(); return personSheet(null, { boards: [name] }); }
     } catch (x) { if (err) err.textContent = x.message; }
