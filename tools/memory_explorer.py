@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -845,38 +846,70 @@ async def route_ladder(request: Request) -> JSONResponse:
 async def route_people(request: Request) -> JSONResponse:
     """GET /people — everyone on the board (admins only). POST /people {name, role, projects, login?} — add someone; the answer
     carries their personal link once (only a hash of it is kept)."""
+    cfg = _signin.config()
     if request.method == "GET":
-        return JSONResponse({"people": _people.list_people(_db_path_global), "roles": list(_people.ROLES), "role_info": _people.role_info()})
+        waiting = _signin.claims(_db_path_global) if cfg["on"] else {}
+        rows = [{**p, "claim": waiting.get(p["login"])} for p in _people.list_people(_db_path_global)]
+        return JSONResponse({"people": rows, "roles": list(_people.ROLES), "role_info": _people.role_info(),
+                             "signin": {"on": cfg["on"], "methods": cfg["methods"], "mail": bool(cfg["smtp"]), "url": cfg["public"] or None}})
     try:
         data = await request.json()
         if not isinstance(data, dict):
-            raise ValueError("send {name, role, projects or scope, login?}")
+            raise ValueError("send {name, role, projects or scope, email? or login?}")
         projects = "*" if data.get("scope") == "all" else data.get("projects")
         if "projects" not in data and data.get("scope") != "all":
             # A missing field used to mean every board: an invite that forgets it must not open every board by accident.
             # (An explicit null still means every board, as the API has always said.)
             raise ValueError("Say which boards this person sees: projects [names], or scope \"all\" for every board.")
+        email = None
+        if data.get("email") not in (None, ""):
+            email = _people.normal_email(data.get("email"))
+            if not email:
+                raise ValueError("That is not an email address.")
+        # Invited by email while sign-in with a verified email is set up: they sign in, so no personal link is made (an agent token can be).
+        by_email = bool(email) and cfg["on"]
         person, token = _people.add_person(_db_path_global, data.get("name", ""), data.get("role", _people.VIEWER), projects,
-                                           data.get("login"), _actor(request, None))
+                                           email or data.get("login"), _actor(request, None), link=not by_email)
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
-    link = _join_link(request, token)
+    if by_email and email:
+        emailed = bool(cfg["smtp"])
+        if emailed:
+            inviter, nm = _person(request).get("name") or "", person.get("name", "")
+            _signin.background(lambda: _signin.send_invite(_db_path_global, email, nm, inviter))
+        return JSONResponse({"person": person, "signin": {"url": cfg["public"], "emailed": emailed,
+                                                          "text": _signin.invite_text(cfg, person.get("name", ""), email)}})
+    link = _join_link(request, token or "")
     return JSONResponse({"person": person, "link": link, "invite": invite_message(person.get("name", ""), link)})
 
 
 async def route_person(request: Request) -> JSONResponse:
-    """PATCH /people/{login} {role?, projects?, name?}; DELETE /people/{login}; POST /people/{login}/link — a new link (the old one stops)."""
+    """PATCH /people/{login} {role?, projects?, name?, email?}; DELETE /people/{login}; POST /people/{login}/link: a new link (the old one
+    stops); POST /people/{login}/claim {approve}: approve or reject a link-only person's request to move to a verified email."""
     login = request.path_params["login"]
     try:
         if request.method == "DELETE":
             return JSONResponse({"removed": _people.remove_person(_db_path_global, login)})
+        if request.url.path.endswith("/claim"):
+            # A link-only person asked to move to a verified email no admin had set: approve (the row moves) or reject.
+            data = await request.json()
+            if not isinstance(data, dict) or not isinstance(data.get("approve"), bool):
+                raise ValueError("send {approve: true, email: <the address you approve>} or {approve: false}")
+            try:
+                moved = _signin.decide_claim(_db_path_global, login, data["approve"], data.get("email") if isinstance(data.get("email"), str) else None)
+            except _signin.SignInError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=409)
+            return JSONResponse({"person": moved, "approved": data["approve"]})
         if request.url.path.endswith("/link"):
             link = _join_link(request, _people.new_link(_db_path_global, login))
             who = _people.by_login(_db_path_global, login) or {}
-            return JSONResponse({"link": link, "invite": invite_message(who.get("name", ""), link)})
+            # For someone who signs in with their email, this is an agent token: for their agents and scripts, not for a browser.
+            agent = not _people.is_link_login(login) and _signin.config()["on"]
+            return JSONResponse({"link": link, "invite": invite_message(who.get("name", ""), link), "agent": agent})
         data = await request.json()
         projects = "*" if data.get("scope") == "all" else data.get("projects", "keep")
-        return JSONResponse({"person": _people.update_person(_db_path_global, login, data.get("role"), projects, data.get("name"))})
+        email = data.get("email") if isinstance(data.get("email"), str) else None
+        return JSONResponse({"person": _people.update_person(_db_path_global, login, data.get("role"), projects, data.get("name"), email)})
     except KeyError:
         return JSONResponse({"error": "No such person"}, status_code=404)
     except _people.LastAdmin as exc:
@@ -1284,8 +1317,15 @@ async def route_whoami(request: Request) -> JSONResponse:
     from total_recall import llm as _llm
     host = os.environ.get("TOTAL_RECALL_LLM_MODEL") and f"{os.environ.get('TOTAL_RECALL_LLM_PROVIDER', 'ollama')}:{os.environ.get('TOTAL_RECALL_LLM_MODEL')}"
     ai = {"host": host or None, "providers": {k: {f: v[f] for f in ("label", "default", "models", "keys")} for k, v in _llm.PROVIDERS.items()}}
+    cfg, session = _signin.config(), request.scope.get("tr_session")
+    via = (person.get("via") or "").removeprefix("session:")
+    me = {"on": cfg["on"], "methods": cfg["methods"], "session": bool(session), "require_verified": cfg["require_verified"],
+          "email": person.get("email") or (person["login"] if "@" in (person.get("login") or "") else None),
+          "verified_via": via if via in _signin.METHOD_LABEL else None, "verified_label": _signin.METHOD_LABEL.get(via)}
+    if session:
+        me["sessions"] = _signin.sessions_of(_db_path_global, session["login"])
     return JSONResponse({**person, "can": sorted(_people.CAPS.get(person["role"], ())), "prompts": _prompts_ready(), "ai": ai,
-                         "links": links if isinstance(links, list) and _people.can(person, "edit") else []})
+                         "links": links if isinstance(links, list) and _people.can(person, "edit") else [], "signin": me})
 
 
 async def route_clock(request: Request) -> JSONResponse:
@@ -1882,6 +1922,8 @@ def _session_value(token: str) -> str:
 
 
 from total_recall import people as _people  # noqa: E402
+from total_recall import signin as _signin  # noqa: E402
+from total_recall import signin_web as _signin_web  # noqa: E402
 
 
 def _person(request: Request) -> dict:
@@ -1928,23 +1970,38 @@ class BoardAccess:
         return True, ((card or {}).get("metadata") or {}).get("project")
 
     @staticmethod
-    def _same_origin(headers: dict) -> bool:
-        """No Origin (a script, curl, an agent) or an Origin naming this host. Browsers send Origin on every cross-site POST."""
-        origin = headers.get("origin")
-        if not origin:
-            return headers.get("sec-fetch-site", "same-origin") in ("same-origin", "none")
+    def _same_origin(headers: dict, cookie_auth: bool = False) -> bool:
+        """An Origin naming this board, or, with no Origin, Sec-Fetch-Site or a Referer saying the same. A caller with none of those
+        (a script, curl, an agent) passes only when it brings no cookie: a write that rides on a browser's cookie (a session, a personal
+        link) must prove it came from this board's own page, so an old browser that sends no Origin cannot be used against its owner."""
         from urllib.parse import urlsplit
-        host = urlsplit(origin).netloc.lower()
-        return host in {h.strip().lower() for h in (headers.get("host", ""), headers.get("x-forwarded-host", "")) if h}
+        hosts = {h.strip().lower() for h in (headers.get("host", ""), headers.get("x-forwarded-host", "")) if h}
+        public = _signin.config()["public"]
+        if public:
+            hosts.add(urlsplit(public).netloc.lower())
+        origin = headers.get("origin")
+        if origin:
+            return urlsplit(origin).netloc.lower() in hosts      # "null" (a sandboxed frame, a file) names no host: refused
+        site = headers.get("sec-fetch-site")
+        if site:
+            return site in ("same-origin", "none")
+        referer = headers.get("referer")
+        if referer:
+            return urlsplit(referer).netloc.lower() in hosts
+        return not cookie_auth
 
     @staticmethod
     def _token(headers: dict, query: str) -> str | None:
         auth = headers.get("authorization", "")
         if auth.startswith("Bearer "):
             return auth[7:].strip()
+        return BoardAccess._cookie(headers, "tr_person")
+
+    @staticmethod
+    def _cookie(headers: dict, name: str) -> str | None:
         for part in headers.get("cookie", "").split(";"):
             k, _, v = part.strip().partition("=")
-            if k == "tr_person" and v:
+            if k == name and v:
                 return v
         return None
 
@@ -1958,6 +2015,10 @@ class BoardAccess:
             token = (parse_qs(scope.get("query_string", b"").decode("latin-1")).get("t") or [""])[0]
             person = _people.by_token(_db_path_global, token)
             if not person:
+                cfg = _signin.config()
+                if cfg["on"]:   # an old link of someone who has since confirmed their email, or a dead one: sign in instead
+                    return await _signin_web.signin_page(cfg, "/board", "<p class=bad>This link does not work any more. Sign in with your "
+                                                         "email instead.</p>", 403)(scope, receive, send)
                 return await HTMLResponse(_LINK_PAGE.format(msg="This link does not work any more. Ask the person who runs this board for a new one."),
                                           status_code=403)(scope, receive, send)
             secure = "; Secure" if headers.get("x-forwarded-proto") == "https" or scope.get("scheme") == "https" else ""
@@ -1965,17 +2026,42 @@ class BoardAccess:
             import time as _t
             ends = person.get("link_expires")
             age = int(max(0, ends - _t.time())) if ends else 30 * 86400
-            return await Response("", status_code=303, headers={"Location": "/board",
-                                  "Set-Cookie": f"tr_person={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}"})(scope, receive, send)
+            cookie = f"tr_person={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}"
+            cfg = _signin.config()
+            if cfg["on"] and _people.is_link_login(person["login"]):
+                # Sign-in with a verified email is set up: ask a link-only person to confirm theirs. The cookie is still set, as the proof
+                # that this browser holds the link (and, unless TR_AUTH_REQUIRE_VERIFIED, so the link keeps working until they do).
+                resp = _signin_web.confirm_page(cfg, person, token, cfg["require_verified"])
+                resp.headers.append("set-cookie", cookie)
+                return await resp(scope, receive, send)
+            if cfg["require_verified"]:
+                # Someone who signs in with their email opened their agent token as a link: the token is for agents, not browsers.
+                return await _signin_web.signin_page(cfg, "/board", "<p class=bad>That link is an agent token. People sign in with their email.</p>",
+                                                     403)(scope, receive, send)
+            return await Response("", status_code=303, headers={"Location": "/board", "Set-Cookie": cookie})(scope, receive, send)
         if path == "/leave":
             return await Response("", status_code=303, headers={"Location": "/board", "Set-Cookie": "tr_person=; Path=/; Max-Age=0"})(scope, receive, send)
-        if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers):
+        # The credential that will name the caller decides the CSRF rule: a valid Bearer token (an agent, a script) needs no origin
+        # proof; anything that falls through to a cookie does, even when an invalid Bearer header came with it.
+        auth = headers.get("authorization", "")
+        bearer = auth[7:].strip() if auth.startswith("Bearer ") else ""
+        bearer_ok = bool(bearer) and _people.by_token(_db_path_global, bearer) is not None
+        sid, link_cookie = _signin_web.session_cookie_value(headers), self._cookie(headers, "tr_person")
+        if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers, cookie_auth=bool((sid or link_cookie) and not bearer_ok)):
             # A page on another site may post a form here (the desk is the admin without a password): a write must come from this board.
             return await JSONResponse({"error": "A change must come from this board's own page."}, status_code=403)(scope, receive, send)
         if path == "/health" and method in ("GET", "HEAD"):
             return await self.app(scope, receive, send)   # liveness only: a container's health check carries no identity
-        person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=self._token(headers, ""),
-                                                  client=(scope.get("client") or ("",))[0])
+        if path == "/signin" or path.startswith("/auth/"):
+            return await _signin_web.handle(scope, receive, send, _db_path_global, headers, link_cookie)
+        cfg = _signin.config()
+        # Sessions exist only while sign-in is set up; off, a stray cookie is ignored and nothing is read or made.
+        session = scope["tr_session"] = _signin.session(_db_path_global, sid) if sid and cfg["on"] else None
+        # Who is calling: an agent's Bearer token first, then a verified-email session, then a personal link's cookie (unless the host
+        # requires verified email for people: TR_AUTH_REQUIRE_VERIFIED), then the private network or the desk.
+        token = bearer if bearer_ok else (None if session or cfg["require_verified"] else link_cookie)
+        person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=token,
+                                                  client=(scope.get("client") or ("",))[0], session=session)
         if person["role"] == _people.ADMIN:
             if person.get("projects") is not None:
                 # An admin given some boards gets the same card check as everyone (lists already hide the rest; the Hive agrees).
@@ -1986,6 +2072,10 @@ class BoardAccess:
         if path in ("/", "/memory") and method == "GET":   # the memory explorer is the host's: everyone else goes to the board
             return await Response("", status_code=303, headers={"Location": "/board"})(scope, receive, send)
         if not _people.may(person, method, path):
+            if method == "GET" and "text/html" in headers.get("accept", "") and path == "/board" and cfg["on"]:
+                if session:      # a verified email the board does not know: say so, and whom to ask; never a guest, never a join
+                    return await _signin_web.no_access_page(session["email"])(scope, receive, send)
+                return await Response("", status_code=303, headers={"Location": "/signin?next=/board"})(scope, receive, send)
             if method == "GET" and "text/html" in headers.get("accept", "") and path == "/board":
                 return await HTMLResponse(_LINK_PAGE.format(msg="You are not on this board yet. Ask the person who runs it for your link."),
                                           status_code=403)(scope, receive, send)
@@ -2058,6 +2148,16 @@ class TokenAuth:
         await resp(scope, receive, send)
 
 
+class _HideSecretsInPaths(logging.Filter):
+    """An access log line never carries a sign-in code, state, emailed link or personal link: their query strings are cut off."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(a.split("?", 1)[0] + "?…" if isinstance(a, str) and "?" in a and a.startswith(("/auth/", "/join", "/signin"))
+                                else a for a in record.args)
+        return True
+
+
 def make_app(db_path: str, token: str | None = None) -> Starlette:
     global _db_path_global
     _db_path_global = db_path
@@ -2114,6 +2214,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/people",          route_people, methods=["GET", "POST"]),
             Route("/people/{login}",  route_person, methods=["PATCH", "DELETE"]),
             Route("/people/{login}/link", route_person, methods=["POST"]),
+            Route("/people/{login}/claim", route_person, methods=["POST"]),
             Route("/ladder",          route_ladder),
             Route("/proposals/{name}", route_proposal),
             Route("/groom",           route_groom),
@@ -2288,6 +2389,7 @@ def main() -> None:
             return "ASGI callable returned without completing response" not in record.getMessage()
 
     _logging.getLogger("uvicorn.error").addFilter(_SuppressAsgiDisconnect())
+    _logging.getLogger("uvicorn.access").addFilter(_HideSecretsInPaths())
 
     uvicorn.run(app, host=args.host, port=args.port, log_level="error")
 

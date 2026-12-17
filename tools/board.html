@@ -110,13 +110,20 @@
   .bpick label { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; cursor: pointer; font-size: .92rem; min-height: 38px; }
   .bpick label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 650; }
   .bpick input { accent-color: var(--accent); margin: 0; }
-  .sheet .field input[type=text], .sheet .field input:not([type]) { width: 100%; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+  .sheet .field input[type=text], .sheet .field input[type=email], .sheet .field input:not([type]) { width: 100%; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
   .sheet details summary { cursor: pointer; color: var(--ink-2); font-size: .88rem; margin-top: .8rem; }
   /* the People page: a sentence per person */
   .plist { list-style: none; margin: .3rem 0 0; padding: 0; }
   .plist li { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--line); } .plist li:last-child { border-bottom: 0; }
   .plist .who__t { flex: 1; min-width: 0; display: grid; gap: .1rem; line-height: 1.3; } .plist .who__t small { color: var(--ink-3); font-size: .82rem; }
   .plist .role { font-weight: 650; color: var(--ink-2); }
+  /* verified email: a person is known by an address a provider checked, or still by a personal link */
+  .vchip { display: inline-flex; align-items: center; gap: .25rem; font-weight: 650; color: #2f7d32; } [data-theme="dark"] .vchip { color: #8fd694; }
+  .vchip--link { color: var(--bad); font-weight: 600; } .vchip--wait { color: var(--ink-3); font-weight: 600; }
+  .signed { display: grid; gap: .2rem; margin: .2rem 0 .8rem; } .signed b { overflow-wrap: anywhere; }
+  .signout { display: flex; flex-wrap: wrap; gap: .5rem; } .signout form { margin: 0; }
+  .signout .btn { min-height: 44px; }
+  .claimact { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .35rem; } .claimact .btn { min-height: 36px; padding: .3rem .8rem; }
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; } .sec-head h3 { margin: 0; }
   .roles-dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: .3rem 0 0; } .roles-dl dt { font-weight: 700; } .roles-dl dd { margin: 0; color: var(--ink-2); }
   /* the first open for someone invited: which boards they have and what they can do */
@@ -1069,6 +1076,14 @@ function boardsSentence(projects) {
   return 'sees ' + (t.length > 3 ? `${t.slice(0, 2).join(', ')} and ${t.length - 2} more` : and(t));
 }
 const personLine = (p) => `${roleName(p.role)} · ${boardsSentence(p.projects)}`;
+/* How a person is known: a verified email (Google, GitHub, an email link, Tailscale), an email not signed in with yet, or a link only. */
+const SIGNIN_VIA = { google: 'Google', github: 'GitHub', email: 'an email link', tailscale: 'Tailscale', proxy: 'company sign-in' };
+function verifiedLine(p) {
+  if (p.kind === 'link' && p.claim) return `<span class="vchip vchip--link">link only</span> · wants to become <b>${esc(p.claim.email)}</b> (verified via ${esc(SIGNIN_VIA[p.claim.via] || p.claim.via)}, ${esc(ago(p.claim.at))})`;
+  if (p.kind === 'link') return `<span class="vchip vchip--link">link only: ask them to confirm their email</span>${p.email ? ` (${esc(p.email)})` : ''}`;
+  if (p.verified_at) return `${esc(p.login)} · <span class="vchip">✓ verified email</span>${SIGNIN_VIA[p.verified_via] ? ' via ' + esc(SIGNIN_VIA[p.verified_via]) : ''}`;
+  return `${esc(p.login)} · <span class="vchip vchip--wait">not signed in yet</span>`;
+}
 function linkLife(p) {
   if (!p.has_link) return '';
   const days = p.link_expires ? Math.round((p.link_expires - Date.now() / 1000) / 86400) : null;
@@ -1077,12 +1092,25 @@ function linkLife(p) {
 }
 function linkHtml(name, r, what) {
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(r.link);
+  if (r.agent) return `<h2>Agent token for ${esc(name)}</h2>
+    <p class="lead">For their agents and scripts only (Claude Code, <code>tr</code>), not for signing in: people sign in with their email. It is shown once, and any older agent token stops working.</p>
+    <div class="agentcmd"><input readonly value="${esc(r.link)}" aria-label="Agent token for ${esc(name)}"><button type="button" class="btn btn--primary" data-lcopy>Copy</button></div>
+    ${r.invite ? `<textarea readonly hidden aria-label="Setup message">${esc(r.invite)}</textarea><button type="button" class="btn" data-icopy>Copy the setup message</button>` : ''}
+    <div class="foot"><span class="spacer"></span><button type="button" class="btn" data-shx>Done</button></div>`;
   return `<h2>Send this link to ${esc(name)}</h2>
     <p class="lead">${esc(what)} It is shown once: opening it signs them in on that browser.</p>
     ${local ? '<p class="note bad">This link names this computer, so it works only here. Set <code>TR_BOARD_PUBLIC_URL</code> to the address others open (for example your Tailscale one), or invite them while you use that address.</p>' : ''}
     <div class="agentcmd"><input readonly value="${esc(r.link)}" aria-label="Personal link for ${esc(name)}"><button type="button" class="btn btn--primary" data-lcopy>Copy link</button></div>
     ${r.invite ? `<textarea readonly hidden aria-label="Invite message">${esc(r.invite)}</textarea><button type="button" class="btn" data-icopy>Copy an invite message</button>` : ''}
     <div class="foot"><span class="spacer"></span><button type="button" class="btn" data-shx>Done</button></div>`;
+}
+/* Invited by email while the board signs people in with a verified email: no link, the words to send (or the email went out). */
+function invitedHtml(name, r) {
+  const si = r.signin || {};
+  return `<h2>${esc(name)} is invited</h2>
+    <p class="lead">${si.emailed ? `An email with a sign-in link is on its way to <b>${esc(r.person.login)}</b>. It works once, for a day; after that they sign in at the board's address.` : `Send them this, by any channel: they sign in as <b>${esc(r.person.login)}</b>, and only that address gets in.`}</p>
+    <textarea readonly rows="4" aria-label="Invitation for ${esc(name)}" style="width:100%;font:inherit;padding:.55rem .7rem;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">${esc(si.text || '')}</textarea>
+    <div class="foot"><button type="button" class="btn btn--primary" data-icopy>Copy the invitation</button><span class="spacer"></span><button type="button" class="btn" data-shx>Done</button></div>`;
 }
 async function personSheet(p, preset = {}) {
   const roles = await rolesInfo();
@@ -1091,20 +1119,24 @@ async function personSheet(p, preset = {}) {
   const role = p ? p.role : (preset.role || 'guest');
   const every = p ? p.projects === null : false;
   const mine = new Set(p ? (p.projects || []) : (preset.boards || (S.project !== 'all' ? [S.project] : [])));
+  const si = S.signin || {}, byEmail = !!si.on;
+  const agent = !isNew && p.kind !== 'link' && byEmail;
   const sh = sheet(isNew ? 'Invite someone' : `Edit ${nm}`, () => teamAgain());
   sh.set(`<form novalidate>
     <h2>${isNew ? 'Invite someone' : esc(nm)}</h2>
-    <p class="lead">${isNew ? 'They get a personal link. Opening it signs them in with the role and boards you choose here.' : esc(personLine(p))}</p>
+    <p class="lead">${isNew ? (byEmail ? 'They sign in with this email address, by Google, GitHub or an emailed link, and get the role and boards you choose here.' : 'They get a personal link. Opening it signs them in with the role and boards you choose here.') : esc(personLine(p))}</p>
     ${isNew ? '<div class="field"><label for="ps-name">Name</label><input type="text" id="ps-name" maxlength="40" autocomplete="off" placeholder="Their name"></div>' : ''}
+    ${isNew && byEmail ? '<div class="field"><label for="ps-email">Their email</label><input type="email" id="ps-email" maxlength="254" autocomplete="off" inputmode="email" placeholder="name@example.com"></div>' : ''}
+    ${!isNew && p.kind === 'link' && byEmail ? `<div class="field"><label for="ps-email">Email</label><input type="email" id="ps-email" maxlength="254" autocomplete="off" inputmode="email" placeholder="name@example.com" value="${esc(p.email || '')}"><small class="muted">The address they confirm the next time they open their link. Leave it empty to accept any address they verify.</small></div>` : ''}
     <fieldset class="choice"><legend>What they can do</legend>${roles.map((r) => `<label><input type="radio" name="ps-role" value="${esc(r.id)}"${r.id === role ? ' checked' : ''}><span><b>${esc(r.name)}</b><small>${esc(r.can)}</small></span></label>`).join('')}</fieldset>
     <fieldset class="choice choice--row"><legend>Which boards they see</legend>
       <label><input type="radio" name="ps-scope" value="some"${every ? '' : ' checked'}><span><b>Only the boards I pick</b><small>Pick them below.</small></span></label>
       <label><input type="radio" name="ps-scope" value="all"${every ? ' checked' : ''}><span><b>Every board</b><small>Including boards made later.</small></span></label></fieldset>
     <div class="bpick" id="ps-boards" role="group" aria-label="Boards they see"${every ? ' hidden' : ''}>${boards.map((b) => `<label><input type="checkbox" value="${esc(b)}"${mine.has(b) ? ' checked' : ''}> ${esc(boardTitle(b))}</label>`).join('') || '<span class="muted">There are no boards yet.</span>'}</div>
-    ${isNew ? '<details><summary>They reach the board through Tailscale</summary><div class="field"><label for="ps-login">Their Tailscale login (optional)</label><input type="text" id="ps-login" placeholder="name@example.com" autocomplete="off"></div></details>' : ''}
+    ${isNew && !byEmail ? '<details><summary>They reach the board through Tailscale</summary><div class="field"><label for="ps-login">Their Tailscale login (optional)</label><input type="text" id="ps-login" placeholder="name@example.com" autocomplete="off"></div></details>' : ''}
     <p class="err" role="alert"></p>
     <div class="foot"><button class="btn btn--primary" type="submit">${isNew ? 'Invite and make their link' : 'Save'}</button><button class="btn" type="button" data-shx>Cancel</button>
-      ${isNew ? '' : `<span class="spacer"></span><button type="button" class="btn" data-plink title="A new personal link: the old one stops working">New link</button><button type="button" class="btn btn--danger" data-pdel>Remove from the team</button>`}</div></form>`, isNew ? '#ps-name' : 'input[name="ps-role"]:checked');
+      ${isNew ? '' : `<span class="spacer"></span><button type="button" class="btn" data-plink title="${agent ? 'A token for their agents and scripts: any older one stops working' : 'A new personal link: the old one stops working'}">${agent ? (p.has_link ? 'New agent token' : 'Make an agent token') : 'New link'}</button><button type="button" class="btn btn--danger" data-pdel>Remove from the team</button>`}</div></form>`, isNew ? '#ps-name' : 'input[name="ps-role"]:checked');
   const box = sh.box, form = box.querySelector('form');
   const sync = () => {
     const admin = box.querySelector('[name="ps-role"]:checked')?.value === 'admin';
@@ -1125,10 +1157,17 @@ async function personSheet(p, preset = {}) {
     try {
       if (isNew) {
         const name = box.querySelector('#ps-name').value.trim(); if (!name) { err.textContent = 'Write their name first.'; return box.querySelector('#ps-name').focus(); }
+        if (byEmail) {
+          const email = box.querySelector('#ps-email').value.trim().toLowerCase();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Write the email address they sign in with.'; return box.querySelector('#ps-email').focus(); }
+          const r = await api('POST', '/people', { name, role: c.role, projects: c.projects, email });
+          return sh.set(invitedHtml(name, r), '[data-icopy]');
+        }
         const r = await api('POST', '/people', { name, role: c.role, projects: c.projects, login: box.querySelector('#ps-login').value.trim() || null });
         return sh.set(linkHtml(name, r, `${name} joins as ${c.what.replace(' · ', ' and ')}.`), '[data-lcopy]');
       }
-      await api('PATCH', `/people/${encodeURIComponent(p.login)}`, { role: c.role, projects: c.projects });
+      const em = box.querySelector('#ps-email');
+      await api('PATCH', `/people/${encodeURIComponent(p.login)}`, { role: c.role, projects: c.projects, ...(em ? { email: em.value.trim() } : {}) });
       sh.close(); toast(`Saved: ${nm} is ${/^[aeiou]/i.test(roleName(c.role)) ? 'an' : 'a'} ${c.what.replace(' · ', ' and ')}`); load();
     } catch (x) { err.textContent = x.message; }
   };
@@ -1136,7 +1175,7 @@ async function personSheet(p, preset = {}) {
     const t = e.target, err = box.querySelector('.err');
     try {
       if (t.closest('[data-lcopy]')) { const i = box.querySelector('.agentcmd input'); i.select(); await copyText(i.value); return toast('Link copied: send it to them'); }
-      if (t.closest('[data-icopy]')) { await copyText(box.querySelector('textarea').value); return toast('Invite message copied: send it to them'); }
+      if (t.closest('[data-icopy]')) { await copyText(box.querySelector('textarea').value); return toast('Invitation copied: send it to them'); }
       if (t.closest('[data-plink]')) { const r = await api('POST', `/people/${encodeURIComponent(p.login)}/link`); return sh.set(linkHtml(nm, r, 'Their old link no longer works.'), '[data-lcopy]'); }
       const del = t.closest('[data-pdel]');
       if (del && !del.dataset.sure) { del.dataset.sure = '1'; del.textContent = `Yes, remove ${nm}`; del.classList.add('btn--primary'); return; }
@@ -1999,13 +2038,24 @@ async function youHtml() {
   const me = S.me || {};
   return `<section class="set__sec"><h3>${esc(me.name || 'You')}</h3>
     <p>You are ${/^[aeiou]/i.test(roleName(me.role)) ? 'an' : 'a'} <b>${esc(roleName(me.role))}</b>. ${esc(roleSays(me.role))}${me.projects ? ` You see ${me.projects.length ? and(me.projects.map((b) => `<b>${esc(boardTitle(b))}</b>`)) : 'no board yet'}.` : ' You see every board.'}${!can('people') && S.askName ? ` To change that, ask ${esc(S.askName)}.` : ''}</p>
-    ${me.login && me.login.startsWith('link:') ? '<p><a class="btn" href="/leave">Sign out on this browser</a></p>' : ''}</section>
+    ${signedInHtml(me)}</section>
     <section class="set__sec"><h3>Display</h3>
       <div class="set__row"><span>Text size</span><div class="seg" id="set-size" role="group" aria-label="Text size"></div></div>
       <div class="set__row"><span>Theme</span><div class="seg" id="set-theme" role="group" aria-label="Theme"></div></div></section>
     <section class="set__sec"><h3>Notifications</h3><p class="muted">A notice on this device when a new decision waits on you, while the board is open.</p>
       <button type="button" class="btn" data-snotify>${'Notification' in window && Notification.permission === 'granted' ? 'On for this browser' : 'Tell me about new decisions'}</button></section>
     ${await agentHtml()}`;
+}
+
+/* Signed in as: the verified email and how it was verified; sign out here or everywhere. A link-only person is asked to confirm theirs. */
+function signedInHtml(me) {
+  const si = me.signin || {};
+  const outs = (all) => `<div class="signout"><form method="post" action="/auth/signout"><button class="btn">Sign out</button></form>${all ? '<form method="post" action="/auth/signout/everywhere"><button class="btn">Sign out everywhere</button></form>' : ''}</div>`;
+  if (si.session) return `<div class="signed"><span>Signed in as <b>${esc(si.email || me.login)}</b></span><span class="vchip">✓ verified via ${esc(si.verified_label || 'email')}</span></div>
+    ${outs(true)}${si.sessions > 1 ? `<p class="muted">You are signed in on ${si.sessions} browsers. Sign out everywhere ends all of them.</p>` : ''}`;
+  if (si.verified_via === 'tailscale' || si.verified_via === 'proxy') return `<div class="signed"><span>Signed in as <b>${esc(si.email || me.login)}</b></span><span class="vchip">✓ verified via ${esc(si.verified_label)}</span></div>`;
+  if (me.login && me.login.startsWith('link:')) return `${si.on ? '<p class="note">This board now signs people in with a verified email. <a href="/auth/claim">Confirm yours</a> once: your role, boards and history stay, and your personal link stops.</p>' : ''}<p><a class="btn" href="/leave">Sign out on this browser</a></p>`;
+  return '';
 }
 
 /* Connect your agent: your own Claude Code (or tr) works this board as you, on your boards only. */
@@ -2021,6 +2071,7 @@ async function agentHtml() {
     ${a.mcp ? `<details><summary class="muted">Or connect by hand</summary><p class="muted">Claude Code only:</p>${copy(a.mcp, 'Claude Code command')}<p class="muted">From a shell:</p>${copy(a.shell, 'Shell settings')}</details>` : ''}
     <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask ${esc(S.askName || 'an admin')} for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
   else if (a.has_token) body = '<p class="muted">The host has not set the Hive\'s address yet (<code>TR_HIVE_PUBLIC_URL</code>).</p>';
+  else if ((S.me.signin || {}).session) body = `<p class="muted">You signed in with your email, which is for this browser only. To let your agent work as you, ask ${esc(S.askName || 'an admin')} for an agent token (People › your name › Make an agent token).</p>`;
   else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Team &amp; access to get a token of your own.</p>';
   return `<section class="set__sec"><h3>Connect your agent</h3>${body}</section>`;
 }
@@ -2029,10 +2080,10 @@ async function agentHtml() {
 async function teamHtml() {
   const [j] = await Promise.all([api('GET', '/people'), rolesInfo()]);
   if (Array.isArray(j.role_info) && j.role_info.length) S.roles = j.role_info;
-  S.people = j.people;
+  S.people = j.people; S.signin = j.signin || {};
   const host = S.me && S.me.host ? `<li>${avatar(S.me.name || 'You')}<span class="who__t"><span><b>${esc(S.me.name || 'You')}</b> (you) · <span class="role">Admin</span> · sees every board</span><small>The host: you run this board on this computer</small></span></li>` : '';
   const row = (p) => `<li data-login="${esc(p.login)}">${avatar(p.name)}<span class="who__t"><span><b>${esc(p.name)}</b> · <span class="role">${esc(roleName(p.role))}</span> · ${esc(boardsSentence(p.projects))}</span>
-    <small>${p.login.startsWith('link:') ? 'Personal link' : esc(p.login)}${linkLife(p) ? ' · ' + linkLife(p) : ''}</small></span><button type="button" class="btn" data-pedit aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
+    <small>${S.signin.on ? verifiedLine(p) : (p.login.startsWith('link:') ? 'Personal link' : esc(p.login))}${linkLife(p) ? ' · ' + (S.signin.on && p.kind !== 'link' ? 'agent token ' : '') + linkLife(p) : ''}</small>${S.signin.on && p.kind === 'link' && p.claim ? `<span class="claimact" role="group" aria-label="Their request to sign in as ${esc(p.claim.email)}"><button type="button" class="btn btn--primary" data-pclaim="yes">Approve</button><button type="button" class="btn" data-pclaim="no">Reject</button></span>` : ''}</span><button type="button" class="btn" data-pedit aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
   return `<section class="set__sec"><div class="sec-head"><h3>People</h3><button type="button" class="btn btn--primary" data-pnew>Invite someone</button></div>
       <p class="muted">A role says what someone can do; their boards say where. To share one board, use the Share button on that board.</p>
       <ul class="plist" aria-label="People">${host}${j.people.map(row).join('')}</ul>
@@ -2187,6 +2238,14 @@ $('settings').addEventListener('click', async (ev) => {
   try {
     if (t.closest('[data-pnew]')) return personSheet(null);
     if (t.closest('[data-pedit]')) return personSheet((S.people || []).find((p) => p.login === tr.dataset.login));
+    const cl = t.closest('[data-pclaim]');
+    if (cl) {          // a link-only person asked to move to a verified email: the admin approves or rejects it
+      const p = (S.people || []).find((x) => x.login === tr.dataset.login) || {}, yes = cl.dataset.pclaim === 'yes';
+      cl.disabled = true;
+      try { await api('POST', `/people/${encodeURIComponent(p.login)}/claim`, yes ? { approve: true, email: p.claim.email } : { approve: false }); toast(yes ? `${p.name} now signs in as ${p.claim.email}` : `Rejected: ${p.name} stays on their link`); }
+      catch (x) { toast(x.message, true); }
+      return teamAgain();
+    }
     const lb = t.closest('[data-loop]');
     if (lb) {
       const b = $('set-body'); const act = lb.dataset.loop; lb.disabled = true;

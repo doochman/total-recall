@@ -10,6 +10,9 @@ Four roles, each with the rights of the one before it:
 
 How a person is known, in this order:
 
+0. **A verified email** (``signin.py``, off until configured): they sign in with Google, GitHub or a one-time emailed link, and a
+   server-side session names the email. An email that is a login on the People page is that person; one in ``TR_BOARD_OWNERS`` is
+   an admin; any other verified email is nobody (no access, no auto-join). An agent's Bearer token still comes first.
 1. **A personal link.** An admin adds a person on the board's People page and gets a link (``/join?t=...``) to send them. Opening
    it once sets a cookie; agents and scripts can send the same token as ``Authorization: Bearer``. Works on any network.
 2. **The private network.** Behind ``tailscale serve`` the proxy names the caller (``Tailscale-User-Login``): a login on the
@@ -141,7 +144,31 @@ NOBODY = {"name": "", "login": "", "role": "", "projects": [], "sharing": True}
 
 
 # ── the People store (in the backlog's SQLite file) ────────────────────────────────────────────────────────────────────
-_EXTRA = (("token_expires", "REAL"), ("token_used_at", "REAL"), ("token_made_at", "REAL"))
+_EXTRA = (("token_expires", "REAL"), ("token_used_at", "REAL"), ("token_made_at", "REAL"),
+          # verified email sign-in (signin.py): the email an admin expects a link-only person to confirm, and how a login was last verified
+          ("email", "TEXT"), ("verified_via", "TEXT"), ("verified_at", "REAL"))
+
+# An email typed by a person (an invite, the address a link-only person should confirm). Tailscale logins such as "me@github" are
+# still accepted as a plain login; only a field that says it is an email is held to this.
+EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
+
+
+def normal_email(value: Any) -> str:
+    """An email in one comparable form, or "" when it is not one.
+
+    Only plain ASCII is accepted, after trimming and lower-casing. Nothing is folded or dropped: the Kelvin sign is not "k", "\u00df"
+    is not "ss", and a zero-width joiner, a soft hyphen or any other invisible character makes the address invalid rather than vanishing
+    (each of those would let two different mailboxes compare equal). An internationalised domain is accepted in its ASCII ``xn--`` form."""
+    raw = (value if isinstance(value, str) else "").strip()
+    if not raw.isascii():
+        return ""
+    email = raw.lower()
+    return email if len(email) <= 254 and EMAIL_RE.fullmatch(email) else ""
+
+
+def is_link_login(login: str | None) -> bool:
+    """A person known only by a personal link (``link:<8 hex>``), not yet by a verified email."""
+    return (login or "").startswith("link:")
 
 
 def _db(db_path: str) -> sqlite3.Connection:
@@ -178,14 +205,17 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-_COLS = "login, name, role, projects, token_hash, created_at, added_by, token_expires, token_used_at, token_made_at"
+_COLS = "login, name, role, projects, token_hash, created_at, added_by, token_expires, token_used_at, token_made_at, email, verified_via, verified_at"
 
 
 def _row(r) -> dict[str, Any]:
     projects = json.loads(r[3]) if r[3] else []
     return {"login": r[0], "name": r[1], "role": r[2], "projects": None if projects == ["*"] else projects,
             "scope": "all" if projects == ["*"] else "some", "has_link": bool(r[4]),
-            "created_at": r[5], "added_by": r[6], "link_expires": r[7], "link_used_at": r[8], "link_made_at": r[9] or r[5]}
+            "created_at": r[5], "added_by": r[6], "link_expires": r[7], "link_used_at": r[8], "link_made_at": r[9] or r[5],
+            # link: known by a personal link only; email: the login is an email (verified once verified_at is set)
+            "kind": "link" if is_link_login(r[0]) else "email", "email": r[10] or (r[0] if "@" in r[0] else None),
+            "verified_via": r[11], "verified_at": r[12]}
 
 
 def list_people(db_path: str) -> list[dict[str, Any]]:
@@ -237,33 +267,49 @@ def _guard_last_admin(conn: sqlite3.Connection, login: str, new_role: str | None
         raise LastAdmin("This is the board's last admin: make someone else an admin first, or nobody could manage people any more.")
 
 
-def add_person(db_path: str, name: str, role: str, projects: Any = None, login: str | None = None, by: str = "host") -> tuple[dict[str, Any], str]:
-    """Add someone. Returns the person and a token for their personal link (shown once; only its hash is kept)."""
+def add_person(db_path: str, name: str, role: str, projects: Any = None, login: str | None = None, by: str = "host",
+               link: bool = True) -> tuple[dict[str, Any], str | None]:
+    """Add someone. Returns the person and a token for their personal link (shown once; only its hash is kept). With ``link=False``
+    (someone invited by email who signs in with it) no token is made and None is returned: an agent token can be made later."""
     name = _clean(name or "")
     if not name:
         raise ValueError("a person needs a name")
     projs = _check(role, projects)
     login = (login or "").strip().lower() or "link:" + secrets.token_hex(4)
-    token = secrets.token_urlsafe(24)
+    if not link and is_link_login(login):
+        raise ValueError("Someone without a personal link needs an email to sign in with.")
+    token = secrets.token_urlsafe(24) if link else None
     conn = _db(db_path)
     try:
         if conn.execute("SELECT 1 FROM board_people WHERE login = ?", (login,)).fetchone():
             raise ValueError(f"{login} is already on the board")
         now = time.time()
-        conn.execute(f"INSERT INTO board_people ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                     (login, name, role, json.dumps(projs), _hash(token), now, by[:80], _expiry(now), None, now))
+        conn.execute(f"INSERT INTO board_people ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (login, name, role, json.dumps(projs), _hash(token) if token else None, now, by[:80], _expiry(now) if token else None, None,
+                      now, None, None, None))
         conn.commit()
     finally:
         conn.close()
     return next(p for p in list_people(db_path) if p["login"] == login), token
 
 
-def update_person(db_path: str, login: str, role: str | None = None, projects: Any = "keep", name: str | None = None) -> dict[str, Any]:
+def update_person(db_path: str, login: str, role: str | None = None, projects: Any = "keep", name: str | None = None,
+                  email: str | None = None) -> dict[str, Any]:
+    """Change a person's role, boards or name. ``email`` (link-only people): the address they are asked to confirm ("" clears it)."""
     conn = _db(db_path)
     try:
         r = conn.execute("SELECT login, name, role, projects FROM board_people WHERE login = ?", (login,)).fetchone()
         if r is None:
             raise KeyError(login)
+        if email is not None:
+            if not is_link_login(login):
+                raise ValueError("This person already signs in with their email; it cannot be changed here.")
+            wanted = normal_email(email) if email.strip() else ""
+            if email.strip() and not wanted:
+                raise ValueError("That is not an email address.")
+            if wanted and conn.execute("SELECT 1 FROM board_people WHERE login = ? OR (email = ? AND login != ?)", (wanted, wanted, login)).fetchone():
+                raise ValueError(f"{wanted} is already someone else's on the People page.")
+            conn.execute("UPDATE board_people SET email = ? WHERE login = ?", (wanted or None, login))
         new_role = role or r[2]
         if new_role != r[2]:
             _guard_last_admin(conn, login, new_role)
@@ -281,6 +327,10 @@ def remove_person(db_path: str, login: str) -> bool:
     try:
         _guard_last_admin(conn, login, None)
         n = conn.execute("DELETE FROM board_people WHERE login = ?", (login,)).rowcount
+        try:
+            conn.execute("DELETE FROM board_sessions WHERE login = ?", (login,))   # signed-in browsers stop at once (signin.py)
+        except sqlite3.OperationalError:
+            pass                                                                    # no sign-in ever happened on this board
         conn.commit()
         return n > 0
     finally:
@@ -335,31 +385,59 @@ def by_token(db_path: str | None, token: str | None) -> dict[str, Any] | None:
 
 
 def by_login(db_path: str | None, login: str) -> dict[str, Any] | None:
-    return _one(db_path, "login", login)
+    """The person with this login. A link-only login that has since moved to a verified email (signin.adopt) finds the new row, so a
+    bridge configured with the old login (TR_TRELLO_MEMBERS) keeps working."""
+    found = _one(db_path, "login", login)
+    if found or not (db_path and is_link_login(login)):
+        return found
+    conn = _db(db_path)
+    try:
+        r = conn.execute("SELECT new_login FROM board_people_moves WHERE old_login = ?", (login,)).fetchone()
+    except sqlite3.OperationalError:
+        r = None
+    finally:
+        conn.close()
+    return _one(db_path, "login", r[0]) if r else None
 
 
 # ── who is calling ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_path: str | None = None, token: str | None = None,
-        client: str | None = None) -> dict[str, Any]:
+        client: str | None = None, session: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The person behind a request. ``headers`` has lower-case names; ``token`` is the personal link's token (cookie or Bearer);
-    ``client`` is the address the request came from (a sign-in proxy is trusted only from its own). Returns name, login, role,
-    projects (None: every project) and scope ("all" or "some", the same fact in words)."""
-    person = _who(headers, env, db_path, token, client)
+    ``client`` is the address the request came from (a sign-in proxy is trusted only from its own); ``session`` is a verified-email
+    sign-in (signin.session: login, email, via). Returns name, login, role, projects (None: every project), scope ("all" or "some",
+    the same fact in words) and ``via``: how they are known (token, session, tailscale, proxy, desk, or "" for nobody)."""
+    person = _who(headers, env, db_path, token, client, session)
     person["scope"] = scope_of(person)
     return person
 
 
 def _who(headers: Mapping[str, str], env: Mapping[str, str] | None, db_path: str | None, token: str | None,
-         client: str | None) -> dict[str, Any]:
+         client: str | None, session: Mapping[str, Any] | None = None) -> dict[str, Any]:
     s = settings(env)
+    person = by_token(db_path, token)
+    if person:
+        return {"name": person["name"], "login": person["login"], "role": person["role"], "projects": person["projects"], "sharing": True,
+                "via": "token"}
+    if session and session.get("login"):
+        # A verified email: that person on the People page, an owner, or nobody. Never a guest, never an automatic join.
+        login, email, via = session["login"], session.get("email") or session["login"], "session:" + (session.get("via") or "email")
+        person = by_login(db_path, login)
+        if person:
+            return {"name": person["name"], "login": person["login"], "role": person["role"], "projects": person["projects"],
+                    "sharing": True, "email": email, "via": via}
+        if login in s["owners"]:
+            return {"name": login.split("@")[0], "login": login, "role": ADMIN, "projects": None, "sharing": True, "email": email, "via": via}
+        network = (headers.get("tailscale-user-login") or "").strip() if s["trust_tailscale"] else ""
+        if not (network or proxy_login(headers, client, env)[0]):
+            return {**NOBODY, "login": login, "email": email, "via": via}
+        # else: the private network or a sign-in proxy also names this caller, and that verified identity decides (below)
     login = (headers.get("tailscale-user-login") or "").strip().lower() if s["trust_tailscale"] else ""
     name = _clean(_decoded(headers.get("tailscale-user-name") or "")) if s["trust_tailscale"] else ""
+    via = "tailscale" if login else "proxy"
     if not login:
         login, name = proxy_login(headers, client, env)
     forwarded = bool(headers.get("x-forwarded-for") or headers.get("x-forwarded-host"))
-    person = by_token(db_path, token)
-    if person:
-        return {"name": person["name"], "login": person["login"], "role": person["role"], "projects": person["projects"], "sharing": True}
     if s["server"] and not login:
         return dict(NOBODY)   # server mode: only a personal link or a login the private network names is anyone
     if not (s["owners"] or any_people(db_path)) and not s["server"]:
@@ -368,14 +446,29 @@ def _who(headers: Mapping[str, str], env: Mapping[str, str] | None, db_path: str
     if login:
         person = by_login(db_path, login)
         if person:
-            return {"name": person["name"] or name, "login": login, "role": person["role"], "projects": person["projects"], "sharing": True}
+            if not person.get("verified_at") and db_path:
+                _note_verified(db_path, login, via)    # the private network or the sign-in proxy verified this login: say so once
+            return {"name": person["name"] or name, "login": login, "role": person["role"], "projects": person["projects"], "sharing": True,
+                    "via": via}
         if login in s["owners"]:
-            return {"name": name or login.split("@")[0], "login": login, "role": ADMIN, "projects": None, "sharing": True}
+            return {"name": name or login.split("@")[0], "login": login, "role": ADMIN, "projects": None, "sharing": True, "via": via}
     if not login and not forwarded:
         return {"name": s["desk_name"], "login": "", "role": ADMIN, "projects": None, "sharing": True, "host": True}
     typed = _clean(headers.get("x-board-name") or "")
     return {"name": name or typed or (login.split("@")[0] if login else ""), "login": login, "role": GUEST,
             "projects": list(s["guest_projects"]), "sharing": True}
+
+
+def _note_verified(db_path: str, login: str, via: str) -> None:
+    try:
+        conn = _db(db_path)
+        try:
+            conn.execute("UPDATE board_people SET verified_via = ?, verified_at = ? WHERE login = ? AND verified_at IS NULL", (via, time.time(), login))
+            conn.commit()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        pass                                        # a busy database never refuses a person because of the note
 
 
 def can(person: Mapping[str, Any], cap: str) -> bool:

@@ -49,6 +49,8 @@ src/total_recall/
   nightshift_state.py   reads the night shift's state folder for /nightshift and /api/nightshift
   people.py             who is calling the Explorer and what they may do: roles (CAPS), personal links (hash kept), the boards
                         each sees (sees), and _RULES, the capability every route needs (anything unlisted is admin-only)
+  signin.py, signin_web.py   sign-in with a verified email (Google, GitHub, an emailed link): sessions, moving link-only people, the
+                        sign-in pages. Off until configured (docs/HOSTING.md)
   board_settings.py     the board's own settings (its epics), in table board_settings next to the cards
   boards.py             boards a person creates (key board:<name> in board_settings): list, create, archive; who may
   llm.py                one way to ask a model: Ollama, OpenAI-compatible, Claude. PROVIDERS + for_person: a person's own key,
