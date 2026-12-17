@@ -451,6 +451,26 @@ def test_new_creates_a_card(env):
     assert env.get(out.split()[0])["priority"] == 260 and env.get(out.split()[0])["metadata"]["created_by"] == "bot"
 
 
+def test_boards_new_list_and_archive(env):
+    name = f"{env.p}-board"
+    code, out, _ = env.run("board", "new", name, "--title", "A board of its own", "--description", "made from the shell")
+    assert code == 0 and f"created {name}: A board of its own" in out and f"tr-board new {name}" in out
+    code, out, _ = env.run("boards")
+    assert code == 0 and name in out and "0 cards" in out.split(name, 1)[1].splitlines()[0] and "made from the shell" in out
+    env.card("First card", project=name)
+    assert "1 card " in env.run("boards")[1].split(name, 1)[1].splitlines()[0]
+    code, out, _ = env.run("board", "archive", name)
+    assert code == 0 and "archived" in out and name not in env.run("boards")[1]
+    assert name in env.run("boards", "--archived")[1]
+    assert "back in the picker" in env.run("board", "unarchive", name)[1]
+    code, _, msg = env.run("board", "new", name)
+    assert code == 1 and "409" in msg and "already" in msg
+    code, _, msg = env.run("board", "new", "Bad Name")
+    assert code == 1 and "422" in msg
+    code, _, msg = env.run("board", "rename", name)
+    assert code == 1 and "tr board new" in msg
+
+
 def test_attach_uploads_the_file(env, tmp_path):
     t = env.card("Attach here")
     f = tmp_path / "notes.txt"

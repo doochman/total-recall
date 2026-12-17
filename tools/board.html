@@ -69,6 +69,26 @@
   .pick__pop .opt-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick__pop .num { color: var(--ink-3); font-size: .8rem; } .pick__pop .hot { background: var(--warn); color: #fff; border-radius: 9px; padding: 0 .45rem; font-size: .74rem; font-weight: 800; }
   .pick__pop .pop-foot { border-top: 1px solid var(--line); margin-top: .3rem; padding: .45rem .7rem .3rem; font-size: .85rem; }
+  .pick__pop .opt-row small { color: var(--ink-3); font-weight: 500; } .pick__pop .opt-row .arch { color: var(--ink-3); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .pick__pop .pop-foot--new { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+  .pick__pop .pop-foot--new .btn { padding: .4rem .75rem; }
+  /* A board's own header (title and description from GET /boards) and the first look at an empty board. */
+  .bhead { grid-column: 1 / -1; display: flex; align-items: baseline; gap: .4rem .9rem; flex-wrap: wrap; padding: .1rem .2rem .2rem; }
+  .bhead h1 { margin: 0; font-size: 1.25rem; letter-spacing: -.01em; } .bhead p { margin: 0; color: var(--ink-2); flex: 1 1 18rem; min-width: 0; }
+  .bhead .tag { color: var(--ink-3); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; border: 1px solid var(--line); border-radius: 999px; padding: .05rem .5rem; }
+  .bhead .acts { display: flex; gap: .8rem; font-size: .85rem; }
+  .bempty { grid-column: 1 / -1; max-width: 38rem; margin: 1.5rem auto; padding: 1.6rem 1.6rem 1.3rem; background: var(--surface); border: 1px dashed var(--line); border-radius: 18px; text-align: center; }
+  .bempty h2 { margin: 0 0 .35rem; font-size: 1.2rem; } .bempty p { margin: 0 0 1rem; color: var(--ink-2); }
+  .bempty .acts { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+  .bempty .agent { margin: 1.1rem 0 0; font-size: .85rem; color: var(--ink-3); } .bempty code { font-size: .82rem; background: var(--sunken); padding: .1rem .35rem; border-radius: 6px; white-space: nowrap; display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
+  .nb .hint { font-size: .82rem; color: var(--ink-3); margin: .25rem 0 0; } .nb .field { margin-top: .8rem; }
+  .nb .field input[type=text], .nb .field textarea { width: 100%; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+  .nb .field textarea { min-height: 3.2rem; margin: 0; }
+  .nb .slug { display: flex; align-items: center; gap: .3rem; } .nb .slug span { color: var(--ink-3); font-size: .9rem; white-space: nowrap; }
+  .nb .nb-who { display: grid; gap: .35rem; } .nb .nb-who label, .nb .ppl label { display: flex; gap: .45rem; align-items: center; font-size: .95rem; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 500; margin: 0; }
+  .nb .nb-who input, .nb .ppl input { width: auto; flex: none; margin: 0; padding: 0; } .nb .nb-who small { font-weight: 400; }
+  .nb .ppl { display: grid; gap: .3rem; margin: .4rem 0 0 1.6rem; max-height: 10rem; overflow: auto; }
+  .nb .err { color: var(--warn); font-size: .9rem; margin: .6rem 0 0; min-height: 1.2em; }
   .blinks { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-top: .55rem; font-size: .88rem; }
   .blinks > b { margin-right: .2rem; }
   .blink { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 650; }
@@ -591,10 +611,17 @@ const COLS = [
 // A link may name its board (/board?project=tower-products): it opens on that board and remembers it.
 const URL_BOARD = (/^[A-Za-z0-9._-]{1,80}$/.exec(new URLSearchParams(location.search).get('project') || '') || [])[0] || '';
 if (URL_BOARD) localStorage.setItem('tr-project', URL_BOARD);
-const S = { mode: localStorage.getItem('tr-mode') || 'inbox', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', epic: '', q: '', open: null, doneAll: false, editing: false };
+const S = { mode: localStorage.getItem('tr-mode') || 'inbox', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meta = (t) => t.metadata || {};
+// The boards (GET /boards): made here or holding cards, each {name, title, description, archived, count, can_change}. A board can be
+// empty. Every "Project" select and the picker read this list; when the server has no /boards it is the projects of the cards.
+const boardOf = (name) => (S.boards || []).find((b) => b.name === name);
+const isArchived = (name) => !!(boardOf(name) || {}).archived;
+const liveBoards = (extra = []) => [...new Set([...(S.boards || []).filter((b) => !b.archived).map((b) => b.name),
+  ...S.tasks.map((t) => meta(t).project).filter((p) => p && !isArchived(p)), ...extra].filter(Boolean))].sort();
+const boardTitle = (name) => { const b = boardOf(name); return b && b.title && b.title !== name ? b.title : name; };
 const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
 // A card is written by many hands (people, agents, scripts). Whatever arrives, the board reads these fields as lists, so one odd card cannot stop the board.
 const asList = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
@@ -673,10 +700,8 @@ function controls() {
   modeSeg();
   seg($('scope'), [...SPRINTS, ['all', 'Everything'], ...(shelved || S.scope === 'shelf' ? [['shelf', `Later shelf (${shelved})`]] : [])], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
   // Only the projects that have cards in the scope being looked at; the project in use always stays in the list.
-  const inScope = (t) => S.scope === 'all' || sprintOf(t) === S.scope;
-  const projects = [...new Set(S.tasks.filter((t) => inScope(t) || meta(t).project === S.project).map((t) => meta(t).project).filter(Boolean))].sort();
   boardLinks();
-  boardPicker([...new Set([...projects, ...S.tasks.map((t) => meta(t).project).filter(Boolean)])].sort());
+  boardPicker(liveBoards());
   seg($('tiers'), [['', 'Any model'], ...Object.entries(TIERS).map(([k, v]) => [k, v[0].replace(' model', '')])], S.tier, (v) => { S.tier = v; render(); });
 }
 
@@ -684,10 +709,16 @@ function controls() {
 function boardPicker(boards) {
   const open = (p) => S.tasks.filter((t) => t.status !== 'done' && t.status !== 'rejected' && (p === 'all' || meta(t).project === p)).length;
   const waits = (p) => (S.inbox ? S.inbox.items.filter((i) => p === 'all' || i.project === p).length : 0);
-  if (S.project !== 'all' && !boards.includes(S.project)) boards = [S.project, ...boards];
-  $('bsw-name').textContent = S.project === 'all' ? 'All boards' : S.project;
-  const row = (p, label) => `<button type="button" class="opt-row" role="menuitemradio" data-board="${esc(p)}" aria-checked="${S.project === p}"><span class="grow">${esc(label)}</span>${waits(p) ? `<span class="hot" title="waiting on you">${waits(p)}</span>` : ''}<span class="num">${open(p)} open</span></button>`;
-  $('boards').innerHTML = row('all', 'All boards') + boards.map((p) => row(p, p)).join('')
+  const archived = (S.boards || []).filter((b) => b.archived).map((b) => b.name);
+  if (S.project !== 'all' && !boards.includes(S.project) && !(S.showArchived && archived.includes(S.project))) boards = [S.project, ...boards];
+  $('bsw-name').textContent = S.project === 'all' ? 'All boards' : boardTitle(S.project);
+  const label = (p) => (boardTitle(p) !== p ? `${esc(boardTitle(p))} <small>${esc(p)}</small>` : esc(p));
+  const row = (p, html, old) => `<button type="button" class="opt-row" role="menuitemradio" data-board="${esc(p)}" aria-checked="${S.project === p}"><span class="grow">${html}</span>${old ? '<span class="arch">archived</span>' : ''}${waits(p) ? `<span class="hot" title="waiting on you">${waits(p)}</span>` : ''}<span class="num">${open(p)} open</span></button>`;
+  const foot = (S.canCreate ? '<button type="button" class="btn" id="bnew">+ New board</button>' : '')
+    + (archived.length ? `<button type="button" class="linkish" id="barch" aria-pressed="${S.showArchived}">${S.showArchived ? 'Hide archived' : `Show archived (${archived.length})`}</button>` : '');
+  $('boards').innerHTML = row('all', 'All boards') + boards.map((p) => row(p, label(p))).join('')
+    + (S.showArchived ? archived.map((p) => row(p, label(p), true)).join('') : '')
+    + (foot ? `<div class="pop-foot pop-foot--new">${foot}</div>` : '')
     + (can('people') ? '<div class="pop-foot"><button type="button" class="linkish" data-settings="team">Who can open which board…</button></div>' : '');
 }
 /* The epic filter: each epic of the board's settings that has cards here, with its progress. */
@@ -711,6 +742,11 @@ document.addEventListener('click', (e) => {
   if (btn) { const p = btn.closest('.pick'); const on = !p.classList.contains('is-open'); closePicks(p); p.classList.toggle('is-open', on); btn.setAttribute('aria-expanded', String(on)); if (on) p.querySelector('.pick__pop [aria-checked="true"], .pick__pop button')?.focus(); return; }
   const b = e.target.closest('[data-board]');
   if (b) { S.project = b.dataset.board; localStorage.setItem('tr-project', S.project); closePicks(); menu(false); render(); return; }
+  if (e.target.closest('#bnew')) { closePicks(); menu(false); return boardDialog(); }
+  if (e.target.closest('#barch')) { S.showArchived = !S.showArchived; return controls(); }
+  if (e.target.closest('#bedit')) return boardDialog(boardOf(S.project));
+  const ba = e.target.closest('[data-barchive]'); if (ba) return archiveBoard(S.project, ba.dataset.barchive === '1');
+  if (e.target.closest('#bfirst')) return newCard();
   const st = e.target.closest('[data-settings]'); if (st) { closePicks(); return openSettings(st.dataset.settings); }
   if (e.target.closest('#clear-filters')) { S.epic = ''; S.tier = ''; S.q = ''; $('q').value = ''; return render(); }
   if (!e.target.closest('.pick__pop')) closePicks();
@@ -800,12 +836,83 @@ function renderPhone(rows, m) {
     + (S.project !== 'all' && (BLINKS[S.project] || []).length ? `<section class="msec"><h2>This board's links</h2><p class="blinks mlinks">${BLINKS[S.project].map(linkChip).join('')}</p></section>` : '');
   else html = '<div class="seg mscope" id="m-scope" role="group" aria-label="Which cards"></div>' + sec('To do', todo, 'Nothing to do here.')
     + `<section class="msec"><h2>Done <span>${done.length}</span></h2>${S.doneAll ? cards(done, 'Nothing closed yet.') : done.length ? `<button type="button" class="more" id="done-all">Show the ${done.length} done</button>` : '<p class="empty">Nothing closed yet.</p>'}</section>`;
-  $('board').innerHTML = html;
+  if (S.view !== 'you' && emptyBoard()) html = emptyHtml();
+  $('board').innerHTML = (S.view !== 'you' ? boardHead() : '') + html;
   if ($('m-scope')) seg($('m-scope'), [...SPRINTS, ['all', 'Everything']], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
   const count = { you: S.inbox ? inboxItems().length : you.length, now: doing.length, backlog: todo.length };
   $('mtabs').innerHTML = (can('prompt') ? VIEWS : [...VIEWS.slice(0, 3), SETTINGS_TAB]).map(([k, label, icon]) => `<button type="button" data-view="${k}" aria-current="${S.view === k}">${icon}${esc(label)}${count[k] ? `<i class="${k === 'you' ? 'hot' : ''}">${count[k]}</i>` : ''}</button>`).join('');
-  const using = [S.project !== 'all' ? S.project : '', S.epic ? 'Epic ' + S.epic : '', S.tier ? TIERS[S.tier][0] : '', q ? `"${S.q.trim()}"` : ''].filter(Boolean);
+  const using = [S.project !== 'all' ? boardTitle(S.project) : '', S.epic ? 'Epic ' + S.epic : '', S.tier ? TIERS[S.tier][0] : '', q ? `"${S.q.trim()}"` : ''].filter(Boolean);
   $('m-ctx').textContent = using.length ? using.join(' · ') : '';
+}
+/* ── A board of its own: the header (title, description, archive) and the first look at a board with no cards ── */
+function emptyBoard() { return S.project !== 'all' && !S.tasks.some((t) => meta(t).project === S.project && t.status !== 'rejected'); }
+function boardHead() {
+  const b = S.project !== 'all' && boardOf(S.project); if (!b || !b.registered) return '';
+  const acts = b.can_change ? `<span class="acts"><button type="button" class="linkish" id="bedit">Edit</button><button type="button" class="linkish" data-barchive="${b.archived ? 0 : 1}">${b.archived ? 'Unarchive' : 'Archive'}</button></span>` : '';
+  return `<div class="bhead"><h1>${esc(b.title || b.name)}</h1>${b.archived ? '<span class="tag">Archived</span>' : ''}${b.description ? `<p>${esc(b.description)}</p>` : ''}${acts}</div>`;
+}
+function emptyHtml() {
+  const name = S.project;
+  return `<section class="bempty" aria-label="An empty board"><h2>${esc(boardTitle(name))} has no cards yet</h2>
+    <p>Add the first piece of work, and the places people and agents need: its architecture, target design and environments.</p>
+    <div class="acts">${can('edit') ? '<button type="button" class="btn btn--primary" id="bfirst">Add your first card</button>' : ''}${can('people') ? '<button type="button" class="btn" data-settings="blinks">Add links</button>' : ''}</div>
+    <p class="agent">Agents add cards with <code>tr-board new ${esc(name)} "&lt;title&gt;"</code></p></section>`;
+}
+const slugOf = (t) => String(t || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+/* New board (or Edit, given a board): a title, a short name made from it (editable until the board exists), a line about it, and for
+   an admin who else sees it. The server decides who may: this dialog is only offered to people it says may create. */
+function boardDialog(edit) {
+  const d = document.createElement('div');
+  d.innerHTML = `<div class="scrim" style="z-index:49" data-nbx></div><form class="modal nb" role="dialog" aria-modal="true" aria-labelledby="nb-h"><h2 id="nb-h">${edit ? 'Edit board' : 'New board'}</h2>
+    <div class="field"><label for="nb-title">Title</label><input type="text" id="nb-title" maxlength="80" required placeholder="Mobile app" value="${esc(edit ? edit.title : '')}"></div>
+    <div class="field"><label for="nb-name">Short name</label><div class="slug"><span>?project=</span><input type="text" id="nb-name" maxlength="40" pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" placeholder="mobile-app" value="${esc(edit ? edit.name : '')}"${edit ? ' disabled' : ''} autocapitalize="off" spellcheck="false"></div>
+      <p class="hint">${edit ? 'The short name stays: links and cards use it.' : 'Lower-case letters, digits and hyphens. Links, cards and agents use it, and it cannot change later.'}</p></div>
+    <div class="field"><label for="nb-desc">Description <small>(optional)</small></label><textarea id="nb-desc" maxlength="280" rows="2" placeholder="What this board is for, in a line">${esc(edit ? edit.description : '')}</textarea></div>
+    ${!edit && S.canShare ? `<div class="field"><label>Who can see it</label><div class="nb-who">
+      <label><input type="radio" name="nb-who" value="me" checked> Just me <small class="muted">(and the admins, who see every board)</small></label>
+      <label><input type="radio" name="nb-who" value="*"> Everyone on the People page</label>
+      <label><input type="radio" name="nb-who" value="some"> These people…</label></div><div class="ppl" id="nb-ppl" hidden></div></div>` : ''}
+    <p class="err" id="nb-err" role="alert"></p>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn--primary" type="submit">${edit ? 'Save' : 'Create board'}</button><button class="btn" type="button" data-nbx>Cancel</button></div></form>`;
+  document.body.appendChild(d);
+  const title = d.querySelector('#nb-title'), name = d.querySelector('#nb-name'); let typed = false;
+  title.focus();
+  title.oninput = () => { if (!edit && !typed) name.value = slugOf(title.value); };
+  name.oninput = () => { typed = true; name.value = name.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'); };
+  const close = () => d.remove();
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-nbx]')) close(); });
+  d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  d.querySelectorAll('[name="nb-who"]').forEach((r) => { r.onchange = async () => {
+    const box = d.querySelector('#nb-ppl'); box.hidden = r.value !== 'some' || !r.checked; if (box.hidden || box.dataset.ok) return;
+    try { const j = await api('GET', '/people'); box.dataset.ok = '1';
+      box.innerHTML = j.people.length ? j.people.map((p) => `<label><input type="checkbox" value="${esc(p.login)}"> ${esc(p.name)} <small class="muted">${esc(ROLE_NAME[p.role] || p.role)}</small></label>`).join('') : '<p class="muted" style="margin:0">Nobody is on the People page yet.</p>';
+    } catch (e) { box.textContent = e.message; }
+  }; });
+  d.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); const err = d.querySelector('#nb-err'); err.textContent = '';
+    const body = { title: title.value.trim(), description: d.querySelector('#nb-desc').value.trim() };
+    if (!body.title) { err.textContent = 'A board needs a title.'; return title.focus(); }
+    try {
+      if (edit) { await api('PATCH', `/boards/${encodeURIComponent(edit.name)}`, body); close(); toast('Saved'); return load(); }
+      body.name = name.value.trim() || slugOf(body.title);
+      const who = (d.querySelector('[name="nb-who"]:checked') || {}).value;
+      if (who === '*') body.share_with = '*';
+      if (who === 'some') body.share_with = [...d.querySelectorAll('#nb-ppl input:checked')].map((c) => c.value);
+      const r = await api('POST', '/boards', body);
+      close(); goBoard(r.board.name); toast(`${r.board.title} is ready`);
+    } catch (x) { err.textContent = x.message; }
+  };
+}
+function goBoard(name) {
+  S.project = name; localStorage.setItem('tr-project', name); S.mode = 'board'; localStorage.setItem('tr-mode', 'board'); S.view = 'backlog';
+  history.replaceState(null, '', `${location.pathname}?project=${encodeURIComponent(name)}`);
+  load();
+}
+async function archiveBoard(name, on) {
+  if (on && !confirm(`Archive ${boardTitle(name)}? It leaves the board picker; its cards stay, and "Show archived" brings it back.`)) return;
+  try { await api('PATCH', `/boards/${encodeURIComponent(name)}`, { archived: on }); } catch (e) { return toast(e.message, true); }
+  if (on) { S.project = 'all'; localStorage.setItem('tr-project', 'all'); history.replaceState(null, '', location.pathname); }
+  toast(on ? 'Archived: its cards stay' : 'Back in the picker'); load();
 }
 function menu(on) { $('top').classList.toggle('is-open', on); $('m-scrim').classList.toggle('is-open', on); $('filters').setAttribute('aria-expanded', String(on)); }
 window.matchMedia('(max-width: 700px)').addEventListener('change', () => { menu(false); if (S.tasks.length) render(); });
@@ -1037,7 +1144,8 @@ function render() {
   if (isPhone()) return;
   if (S.mode === 'inbox') { $('board').className = 'inbox'; $('board').innerHTML = inboxHtml(); return; }
   $('board').className = 'board';
-  $('board').innerHTML = COLS.map((c) => {
+  if (emptyBoard()) { $('board').innerHTML = boardHead() + emptyHtml(); return; }
+  $('board').innerHTML = boardHead() + COLS.map((c) => {
     let list = rows.filter((t) => colOf(t) === c.key);
     if (c.key === 'done') list.sort((a, b) => b.updated_at - a.updated_at);
     const total = list.length; const cut = c.key === 'done' && !S.doneAll && total > 6;
@@ -1073,7 +1181,7 @@ async function openDrawer(id) {
   const blocks = S.tasks.filter((x) => (meta(x).blocked_by || []).includes(t.id));
   const links = (mt.vision || []).slice();
   const stageLink = STAGE_VISION[mt.stage];
-  const projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const projects = liveBoards([mt.project]);
   const linkRow = (b) => `<li><span class="dot dot--${b.status === 'done' || b.status === 'rejected' ? 'done' : 'open'}"></span><a href="#" class="t" data-goto="${esc(b.id)}">${esc(b.title)}</a><span class="muted">${esc(b.status)}</span></li>`;
   $('overlay').innerHTML = `<div class="scrim" data-close></div>
   <aside class="drawer" role="dialog" aria-modal="true" aria-label="Card">
@@ -1182,7 +1290,7 @@ async function draftCard(sentence) {
   ds.innerHTML = `<div class="scrim" style="z-index:49"></div><div class="modal" role="dialog" aria-modal="true" aria-label="Drafting a card"><h2>Drafting…</h2><p class="muted">Asking the model. A card you accept is saved; nothing is saved before.</p></div>`;
   document.body.appendChild(ds);
   let r; try { r = await api('POST', '/tasks/draft', { sentence, project: S.project === 'all' ? (allBoards()[0] || '') : S.project }); } catch (e) { ds.remove(); return toast(`No draft: ${e.message}`, true); }
-  const c = r.card, m = c.metadata, projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const c = r.card, m = c.metadata, projects = liveBoards([m.project]);
   const errs = r.problems.filter((p) => p.level === 'error');
   ds.innerHTML = `<div class="scrim" style="z-index:49" data-x></div><form class="modal" role="dialog" aria-modal="true" aria-label="Review the drafted card" style="max-height:90vh;overflow:auto;top:5vh">
     <h2>Review the card</h2>
@@ -1216,7 +1324,7 @@ async function groom(action) {
   if (action === 'split') box.innerHTML = r.cards ? `<div class="sugg"><h4>Split into ${r.cards.length} cards</h4><ul>${r.cards.map((c) => `<li><b>${esc(c.title)}</b><br><span class="muted">${esc(c.accept)}</span></li>`).join('')}</ul><button class="btn btn--primary" id="g-split" data-cards="${esc(JSON.stringify(r.cards))}">Create these cards (this one stays)</button></div>` : '<div class="sugg"><p class="muted" style="margin:0">No usable split came back.</p></div>';
 }
 function newCard() {
-  const projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const projects = liveBoards(S.project !== 'all' ? [S.project] : []);
   const d = document.createElement('div');
   d.innerHTML = `<div class="scrim" style="z-index:49" id="n-scrim"></div><form class="modal" role="dialog" aria-modal="true" aria-label="New card"><h2>New card</h2>
     <input type="text" id="n-title" placeholder="What needs to change? One line." aria-label="Title" required>
@@ -1510,6 +1618,8 @@ async function load() {
     S.prs = pq && Array.isArray(pq.queue) ? pq.queue : [];
     S.night = await api('GET', '/nightshift').catch(() => null);
     S.ladder = await api('GET', '/ladder').catch(() => null);
+    const bj = await api('GET', '/boards?archived=1').catch(() => null);
+    S.boards = bj && Array.isArray(bj.boards) ? bj.boards : null; S.canCreate = !!(bj && bj.can_create); S.canShare = !!(bj && bj.can_share);
     S.ins = await api('GET', '/insights' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
     S.pilot = await api('GET', '/pilot' + (S.project !== 'all' ? `?project=${encodeURIComponent(S.project)}` : '')).catch(() => null);
     S.inbox = ib && Array.isArray(ib.items) ? ib : null; S.groom = gr && Array.isArray(gr.queue) ? gr.queue : []; S.lenses = (gr && gr.lenses) || {};
@@ -1533,7 +1643,7 @@ async function load() {
 // service is not set up here (no key), the old way still works: the words go to the loop page and you press Run there.
 const LOOP_URL = localStorage.getItem('tr-loop') || (/\.ts\.net$/.test(location.hostname) ? `https://${location.hostname}` : `http://${location.hostname}:7340`);
 function promptBox() {
-  const projects = [...new Set(S.tasks.map((x) => meta(x).project).filter(Boolean))].sort();
+  const projects = liveBoards();
   const direct = !!(S.me && S.me.prompts);
   const d = document.createElement('div');
   d.innerHTML = `<div class="scrim" style="z-index:49" data-x></div><form class="modal" role="dialog" aria-modal="true" aria-label="Prompt this computer"><h2>Prompt this computer</h2>
@@ -1639,7 +1749,7 @@ async function renderSection() {
   if (tab === 'links') checkLinks(body);
   if (tab === 'loop' || tab === 'backups') setTimer = setInterval(() => { if (!$('settings').hidden && !body.contains(document.activeElement)) renderSection(); }, 10000);
 }
-const allBoards = (extra = []) => [...new Set([...S.tasks.map((x) => meta(x).project), ...extra].filter(Boolean))].sort();
+const allBoards = (extra = []) => [...new Set([...S.tasks.map((x) => meta(x).project), ...(S.boards || []).map((b) => b.name), ...extra].filter(Boolean))].sort();
 const ago = (ts) => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
 /* You */

@@ -627,6 +627,50 @@ async def route_board_links(request: Request) -> JSONResponse:
     return JSONResponse({"project": project, "links": links})
 
 
+async def route_boards(request: Request) -> JSONResponse:
+    """GET /boards[?archived=1] — the boards this person sees (made here or holding cards), with counts and whether they may create one.
+    POST /boards {title, name?, description?, share_with?} — create an empty board (maintainers and admins; share_with: admins only)."""
+    from total_recall import boards as _boards
+    person = _person(request)
+    if request.method == "GET":
+        archived = request.query_params.get("archived") in ("1", "true", "yes")
+        return JSONResponse({"boards": _boards.list_boards(_db_path_global, person, archived=archived),
+                             "can_create": _boards.may_create(person), "can_share": person.get("role") == _people.ADMIN})
+    try:
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("send {title, name?, description?}")
+        board = _boards.create(_db_path_global, person, str(data.get("title") or ""), data.get("name") or None,
+                               data.get("description") or "", data.get("share_with"))
+    except _boards.Refused as exc:
+        return JSONResponse({"error": str(exc)}, status_code=403)
+    except _boards.Conflict as exc:
+        return JSONResponse({"error": str(exc)}, status_code=409)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    return JSONResponse({"board": board})
+
+
+async def route_board_change(request: Request) -> JSONResponse:
+    """PATCH /boards/{name} {title?, description?, archived?} — its creator or an admin changes a board. There is no delete:
+    archiving takes it out of the picker and its cards stay."""
+    from total_recall import boards as _boards
+    name = request.path_params["name"]
+    try:
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("send {title?, description?, archived?}")
+        board = _boards.update(_db_path_global, _person(request), name, title=data.get("title"), description=data.get("description"),
+                               archived=None if data.get("archived") is None else bool(data.get("archived")))
+    except KeyError:
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    except _boards.Refused as exc:
+        return JSONResponse({"error": str(exc)}, status_code=403)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    return JSONResponse({"board": board})
+
+
 async def route_ai_test(request: Request) -> JSONResponse:
     """POST /ai/test — ask the chosen model for a one-line JSON reply: proves the key, the model name and the network."""
     import time as _t
@@ -2005,6 +2049,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/settings",        route_settings),
             Route("/settings/epics",  route_settings, methods=["PUT"]),
             Route("/settings/links/{project}", route_board_links, methods=["PUT"]),
+            Route("/boards",          route_boards, methods=["GET", "POST"]),
+            Route("/boards/{name}",   route_board_change, methods=["PATCH"]),
             Route("/loop",            route_loop),
             Route("/loop/{action}",   route_loop, methods=["POST"]),
             Route("/backups",         route_backups, methods=["GET", "POST"]),

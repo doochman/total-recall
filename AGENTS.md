@@ -50,6 +50,7 @@ src/total_recall/
   people.py             who is calling the Explorer and what they may do: roles (CAPS), personal links (hash kept), the boards
                         each sees (sees), and _RULES, the capability every route needs (anything unlisted is admin-only)
   board_settings.py     the board's own settings (its epics), in table board_settings next to the cards
+  boards.py             boards a person creates (key board:<name> in board_settings): list, create, archive; who may
   llm.py                one way to ask a model: Ollama, OpenAI-compatible, Claude. PROVIDERS + for_person: a person's own key,
                         to fixed addresses only. Card drafting and grooming (task_draft.py) take an `ask` from either
   prompt_sign.py        HMAC on prompt cards: the Explorer signs, loopd runs only what verifies
