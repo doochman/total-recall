@@ -18,6 +18,51 @@ class DecisionError(ValueError):
     """The answer was refused; the message says why."""
 
 
+# A suggestion is a comment in one fixed form, written by the board for a guest and by the Trello bridge:
+#     Suggests <key>: <label>. <their words>          or          Suggests another answer. <their words>
+_SUGGESTS = "Suggests "
+
+
+def suggestion_body(choice: str, label: str = "", words: str = "") -> str:
+    """The comment that records a suggestion, in the one form :func:`suggestions` reads back."""
+    choice = str(choice or "").strip()
+    head = "another answer" if choice in ("", "other") else choice
+    return f"{_SUGGESTS}{head}{': ' + label if label and head != 'another answer' else ''}.{' ' + words.strip() if words.strip() else ''}"
+
+
+def suggestions(comments: list[dict[str, Any]], options: Any) -> list[dict[str, Any]]:
+    """Who suggested what on a decision, newest suggestion per person, oldest person first.
+
+    Each item is ``{"by", "choice", "label", "text", "at"}``; ``choice`` is an option's key or ``other``. A comment that names a key
+    the card does not have is skipped, so a stale suggestion never shows against the wrong option."""
+    labels = {str(o.get("key")): str(o.get("label", "")) for o in (options if isinstance(options, list) else []) if isinstance(o, dict)}
+    latest: dict[str, dict[str, Any]] = {}
+    for c in comments:
+        body = str(c.get("body") or "").strip()
+        if c.get("kind") not in (None, "note") or not body.startswith(_SUGGESTS):
+            continue
+        rest = body[len(_SUGGESTS):]
+        if rest.startswith(("another answer", "other.", "other:")):
+            head = "another answer" if rest.startswith("another answer") else "other"
+            choice, label, words = "other", "Something else", rest[len(head):]
+        else:
+            key = rest.split(":", 1)[0].split(".", 1)[0].strip()
+            if key not in labels:
+                continue
+            choice, label = key, labels[key]
+            words = rest[len(key):]
+            if words.startswith(":"):
+                words = words[1:].lstrip()
+                words = words[len(label):] if label and words.startswith(label) else words.split(".", 1)[-1]
+        words = words.lstrip(".").strip()
+        if words.endswith("(from Trello)"):
+            words = words[: -len("(from Trello)")].rstrip()
+        by = str(c.get("author") or "someone")
+        latest.pop(by, None)   # a person's newer suggestion replaces their older one, and moves to the end
+        latest[by] = {"by": by, "choice": choice, "label": label, "text": words, "at": c.get("at")}
+    return list(latest.values())
+
+
 def check_options(options: Any, recommended: Any) -> None:
     """What a well-formed decision looks like: two or more options with distinct keys and labels, and a recommendation among them."""
     if not isinstance(options, list) or len(options) < 2:
@@ -56,6 +101,13 @@ def decide(db_path: str, task_id: str, choice: str, text: str = "", by: str = "t
         now = time.time()
         meta["decision"] = {"choice": choice, "label": label, "text": text, "by": by[:80], "at": now,
                             "followed_recommendation": choice == meta.get("recommended")}
+        try:   # what partners had suggested when it was decided, so the record shows whether the decision went with them
+            rows = conn.execute("SELECT at, author, kind, body FROM task_comments WHERE task_id = ? ORDER BY at", (task_id,)).fetchall()
+        except sqlite3.OperationalError:   # no comment was ever written
+            rows = []
+        offered = suggestions([dict(zip(("at", "author", "kind", "body"), r)) for r in rows], options)
+        if offered:
+            meta["decision"]["suggestions"] = [{"by": o["by"], "choice": o["choice"]} for o in offered]
         conn.execute("UPDATE tasks SET metadata_json = ?, status = 'done', updated_at = ? WHERE id = ?", (json.dumps(meta), now, task_id))
         from . import task_events
         task_events.record(conn, "decided", task_id, by[:80], {"choice": choice, "label": label,

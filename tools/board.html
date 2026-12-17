@@ -484,6 +484,9 @@
   .opt input { margin: .25rem 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
   .opt b { font-weight: 700; } .opt em { font-style: normal; font-size: .78rem; font-weight: 800; color: var(--good); background: var(--good-soft); border-radius: 999px; padding: .05rem .5rem; margin-left: .3rem; white-space: nowrap; }
   .opt small { display: block; color: var(--ink-2); font-size: .9rem; margin-top: .15rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* partners' suggestions on a decision, shown to whoever decides: names on the option they picked, "something else" in words below */
+  .opt .sg { display: block; font-size: .85rem; font-weight: 700; color: var(--accent); margin-top: .2rem; }
+  .sgx { margin: .1rem 0 .6rem; font-size: .9rem; color: var(--ink-2); } .sgx b { color: var(--accent); }
   .more-opts { margin: .2rem 0 0; color: var(--ink-3); font-size: .85rem; }
   .ix .else textarea, .ix .reply textarea { width: 100%; margin-top: .6rem; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; background: var(--surface); font-size: 1rem; }
   .ix .reply { grid-column: 1 / -1; } .ix .reply .btn { margin-top: .5rem; }
@@ -977,10 +980,16 @@ function ixRow(i, n) {
   const head = `<button type="button" class="t" data-open="${esc(i.id)}">${esc(i.title.replace(/^\s*decide\s*:\s*/i, '').replace(/^./, (c) => c.toUpperCase()))}</button>${meta1}`;
   if (i.kind === 'decide' && opts.length) {
     const shown = opts.slice(0, 5); const picked = i.recommended && shown.some((o) => o.key === i.recommended) ? i.recommended : shown[0].key;
+    // Partners' suggestions (task_decisions.suggestions on the server): who leans which way, before anyone decides.
+    const sg = Array.isArray(i.suggestions) ? i.suggestions.filter((x) => x && x.by) : [];
+    const who = (x) => esc(String(x.by).replace(/\s*\((guest|viewer|Trello)\)$/i, ''));
+    const sgOn = (key) => { const ns = sg.filter((x) => x.choice === key); return ns.length ? `<span class="sg">Suggested by ${ns.map(who).join(', ')}</span>` : ''; };
+    const sgElse = sg.filter((x) => x.choice === 'other' || !shown.some((o) => o.key === x.choice));
     return `<article class="ix ix--decide" data-ix="${n}" data-id="${esc(i.id)}" aria-selected="${S.sel === n}">${head}
       <fieldset class="opts"><legend class="sr">Options</legend>${shown.map((o) => `<label class="opt${o.key === i.recommended ? ' opt--rec' : ''}"><input type="radio" name="o-${esc(i.id)}" value="${esc(o.key)}"${o.key === picked ? ' checked' : ''}>
-        <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')}
+        <span><b>${esc(o.label)}</b>${o.key === i.recommended ? ' <em>Recommended</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}${sgOn(o.key)}</span></label>`).join('')}
         ${opts.length > 5 ? `<p class="more-opts">${opts.length - 5} more option(s) in the card.</p>` : ''}</fieldset>
+      ${sgElse.map((x) => `<p class="sgx"><b>${who(x)}</b> suggests ${x.choice === 'other' ? 'something else' : esc(x.label || x.choice)}${x.text ? `: ${esc(x.text)}` : ''}</p>`).join('')}
       <div class="else" hidden><textarea rows="2" placeholder="What do you want instead?" aria-label="What you want instead"></textarea></div>
       <div class="acts"><button type="button" class="btn btn--primary" data-decide="${esc(i.id)}">Decide</button>
         <button type="button" class="btn btn--quiet" data-else="${esc(i.id)}">Something else</button>

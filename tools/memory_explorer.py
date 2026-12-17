@@ -1168,7 +1168,7 @@ async def route_task_decide(request: Request) -> JSONResponse:
             choice = str(data.get("choice", "")).strip()
             label = next((o.get("label", "") for o in ((card.get("metadata") or {}).get("options") or []) if o.get("key") == choice), "")
             words = str(data.get("text", "")).strip()
-            body = f"Suggests {choice or 'another answer'}{': ' + label if label else ''}.{' ' + words if words else ''}"
+            body = _td.suggestion_body(choice, label, words)
             return JSONResponse({"suggested": True, "comment": _tn.add(_db_path_global, task_id, body, _actor(request, None), "note")})
         return JSONResponse({"decision": _td.decide(_db_path_global, task_id, data.get("choice", ""), data.get("text", ""), _actor(request, data.get("by")))})
     except _td.DecisionError as exc:
