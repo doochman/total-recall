@@ -33,14 +33,15 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 # user:password@ inside a URL: only the password goes.
 _URL_PASSWORD = re.compile(r"(?P<head>[a-z][a-z0-9+.\-]*://[^/\s:@]+:)(?P<value>[^/\s@]{3,})(?=@)", re.I)
 
-# NAME = value, NAME: value, "name": "value", where the name says it holds a secret and the value looks like one: at least eight
-# characters with a digit or a symbol in it, and not a placeholder.
+# NAME = value, NAME: value, "name": "value", where the name ENDS in a word that says it holds a secret (DB_PASSWORD, api_key,
+# HIVE_SECRET; not TOKEN_URL, tokenizer, secretName or PRIVATE_KEY_PATH) and the value looks like one: at least eight characters,
+# letters and digits both, no slash or bracket (so not a URL, a path or a call), and not a placeholder.
 _ASSIGNED = re.compile(
-    r"(?P<head>\b[\w.\-]*(?:password|passwd|secret|api[_\-]?key|access[_\-]?key|private[_\-]?key|token)[\w.\-]*[\"']?\s*[:=]\s*[\"']?)"
-    r"(?P<value>(?![$<{*\[%])[^\s\"'`,;)]{8,})",
+    r"(?P<head>\b[\w.\-]*?(?:password|passwd|pwd|secret|token|api[_\-]?key|access[_\-]?key|private[_\-]?key)\b[\"']?\s*[:=]\s*[\"']?)"
+    r"(?P<value>(?![$<{*\[%~])[^\s\"'`,;)]{8,})",
     re.I,
 )
-_LOOKS_SECRET = re.compile(r"[0-9]|[^\w\s]")
+_LOOKS_SECRET = re.compile(r"^(?=.*[0-9])(?=.*[A-Za-z])[^/\\()]+$")
 _PLACEHOLDER = re.compile(r"^(?:x+|\*+|\.+|changeme|example\w*|your[\w\-]*|redacted\w*|none|null|true|false)$", re.I)
 
 

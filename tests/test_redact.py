@@ -54,8 +54,15 @@ class TestShapes:
         "api_key: changeme",
         "Use a personal access token (gh auth token) for pr_sync.",
         "secret = ********",
-        "Card 35739cbc and commit 7c1804c and sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-        "https://dustlabs.example.ts.net:8443/board#card=05a92e87",
+        "Card 1a2b3c4d and commit 9e8f7a6 and sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "https://desk.example.ts.net:8443/board#card=0f1e2d3c",
+        "token = get_token()",
+        "TOKEN_URL=https://auth.example.com/token",
+        "tokenizer: sentence-transformers/all-MiniLM-L6-v2",
+        "secretName: my-db-secret",
+        "PRIVATE_KEY_PATH=~/.ssh/id_rsa",
+        "password_policy: min-length-12",
+        "Set access_token: refreshed every 3600 seconds",
     ])
     def test_ordinary_text_and_placeholders_are_left_alone(self, text):
         assert redact(text) == (text, [])
