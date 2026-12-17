@@ -618,7 +618,7 @@ def test_with_no_email_set_the_move_waits_for_an_admin(linked, fake):
     c.cookies.clear()
     row = next(p for p in c.get("/people", headers=CHRIS).json()["people"] if p["name"] == "Lee")
     assert row["kind"] == "link" and row["claim"]["email"] == "lee@home.example" and row["claim"]["via"] == "github"
-    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True}, headers={**CHRIS, **ORIGIN})
+    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True, "email": "lee@home.example"}, headers={**CHRIS, **ORIGIN})
     assert r.status_code == 200 and r.json()["person"]["login"] == "lee@home.example"
     row = next(p for p in c.get("/people", headers=CHRIS).json()["people"] if p["name"] == "Lee")
     assert row["login"] == "lee@home.example" and row["verified_via"] == "github" and row["kind"] == "email" and not row["claim"]

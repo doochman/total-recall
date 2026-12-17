@@ -52,8 +52,9 @@ EMAIL_LINK_SECONDS = 900     # an emailed sign-in link works for fifteen minutes
 INVITE_SECONDS = 24 * 3600   # the sign-in link inside an invitation works for a day, once
 SEEN_EVERY = 300             # a session's "last seen" is written at most this often
 # Sign-in emails, (count, seconds): per address from one requester (a browser at an address), per caller address, and a higher cap
-# per address from everyone. One requester cannot lock a person out; the cap needs many callers, and Google or GitHub are never limited.
-LIMITS = {"pair": (3, 900), "ip": (10, 900), "email": (10, 3600)}
+# per address from everyone. One requester cannot lock a person out (one caller stops at 10, the address cap is 30); Google and GitHub
+# are never limited.
+LIMITS = {"pair": (3, 900), "ip": (10, 900), "email": (30, 3600)}   # the cap is three times one caller's limit: filling it takes several
 
 PROVIDERS: dict[str, dict[str, Any]] = {
     "google": {"label": "Google", "authorize": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token",
@@ -284,7 +285,11 @@ def known(db_path: str, email: str, env: Mapping[str, str] | None = None) -> boo
     return bool(email) and (people.by_login(db_path, email) is not None or email in people.settings(env)["owners"])
 
 
-def adopt(db_path: str, old_login: str, email: str, via: str, link_hash: str) -> dict[str, Any]:
+class ClaimChanged(SignInError):
+    """The waiting claim is not the one the admin saw (409)."""
+
+
+def adopt(db_path: str, old_login: str, email: str, via: str, link_hash: str, claim_email: str | None = None) -> dict[str, Any]:
     """Move a link-only person to their verified email: the row's login becomes the email, their old link stops, and every place that
     keeps a login follows (boards they created, inbox time, sessions). Their name, role and boards stay, so history, which names people,
     still shows them. The move is recorded in ``board_people_moves`` (old to new), which ``people.by_login`` follows.
@@ -305,6 +310,10 @@ def adopt(db_path: str, old_login: str, email: str, via: str, link_hash: str) ->
                 raise SignInError("This personal link's person is no longer on the board.")
             if not row[1] or not link_hash or not hmac.compare_digest(row[1].encode(), link_hash.encode()):
                 raise SignInError("This personal link was replaced or removed, so nothing was changed. Ask the board's owner for a new one.")
+            if claim_email is not None:
+                waiting = conn.execute("SELECT email FROM board_people_claims WHERE login = ?", (old_login,)).fetchone()
+                if not waiting or waiting[0] != claim_email:
+                    raise ClaimChanged("This request is not the one you saw: reload the People page and check the email again.")
             if row[0] and row[0] != email:
                 raise SignInError(f"This link is for {row[0]}. Sign in with that address, or ask the board's owner to change it.")
             if conn.execute("SELECT 1 FROM board_people WHERE login = ?", (email,)).fetchone():
@@ -424,7 +433,15 @@ def claim(db_path: str, c: Mapping[str, Any], verified: list[str], primary: str 
     email = primary if primary in verified else verified[0]
     conn = _db(db_path)
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        waiting = conn.execute("SELECT email FROM board_people_claims WHERE login = ?", (row["login"],)).fetchone()
+        if waiting and waiting[0] != email:
+            # Never replace a waiting claim: the admin may be reading it now, and approving must move the row to what they read.
+            conn.execute("ROLLBACK")
+            raise SignInError("A request to change this person's email is already waiting for the board's owner. Ask them to approve or "
+                              "reject it first.")
         conn.execute("INSERT OR REPLACE INTO board_people_claims VALUES (?,?,?,?,?)", (row["login"], email, via, c["link_hash"], time.time()))
+        conn.execute("COMMIT")
     finally:
         conn.close()
     log.info("sign-in: a link-only person asked to move to a verified email via %s (waits for an admin)", via)
@@ -444,21 +461,26 @@ def claims(db_path: str) -> dict[str, dict[str, Any]]:
     return {r[0]: {"email": r[1], "via": r[2], "at": r[3]} for r in rows}
 
 
-def decide_claim(db_path: str, login: str, approve: bool) -> dict[str, Any] | None:
+def decide_claim(db_path: str, login: str, approve: bool, email: str | None = None) -> dict[str, Any] | None:
     """An admin approves (the row moves, if it still has the link the claim was made with) or rejects a claim. Returns the person
-    after an approval, None after a rejection; KeyError when there is no claim."""
+    after an approval, None after a rejection; KeyError when there is no claim. Approving names the email the admin saw: it must be
+    the waiting claim's, or ``ClaimChanged`` is raised and nothing moves."""
     conn = _db(db_path)
     try:
         r = conn.execute("SELECT email, via, link_hash FROM board_people_claims WHERE login = ?", (login,)).fetchone()
         if not r:
             raise KeyError(login)
+        if approve and (not email or people.normal_email(email) != r[0]):
+            raise ClaimChanged("This request is not the one you saw: reload the People page and check the email again.")
         if not approve:
             conn.execute("DELETE FROM board_people_claims WHERE login = ?", (login,))
             return None
     finally:
         conn.close()
     try:
-        return adopt(db_path, login, r[0], r[1], r[2])
+        return adopt(db_path, login, r[0], r[1], r[2], claim_email=r[0])
+    except ClaimChanged:
+        raise
     except SignInError:
         conn = _db(db_path)
         try:

@@ -894,9 +894,9 @@ async def route_person(request: Request) -> JSONResponse:
             # A link-only person asked to move to a verified email no admin had set: approve (the row moves) or reject.
             data = await request.json()
             if not isinstance(data, dict) or not isinstance(data.get("approve"), bool):
-                raise ValueError("send {approve: true} or {approve: false}")
+                raise ValueError("send {approve: true, email: <the address you approve>} or {approve: false}")
             try:
-                moved = _signin.decide_claim(_db_path_global, login, data["approve"])
+                moved = _signin.decide_claim(_db_path_global, login, data["approve"], data.get("email") if isinstance(data.get("email"), str) else None)
             except _signin.SignInError as exc:
                 return JSONResponse({"error": str(exc)}, status_code=409)
             return JSONResponse({"person": moved, "approved": data["approve"]})

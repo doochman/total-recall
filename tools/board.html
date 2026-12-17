@@ -1079,7 +1079,7 @@ const personLine = (p) => `${roleName(p.role)} · ${boardsSentence(p.projects)}`
 /* How a person is known: a verified email (Google, GitHub, an email link, Tailscale), an email not signed in with yet, or a link only. */
 const SIGNIN_VIA = { google: 'Google', github: 'GitHub', email: 'an email link', tailscale: 'Tailscale', proxy: 'company sign-in' };
 function verifiedLine(p) {
-  if (p.kind === 'link' && p.claim) return `<span class="vchip vchip--link">link only</span> · wants to become <b>${esc(p.claim.email)}</b> (verified via ${esc(SIGNIN_VIA[p.claim.via] || p.claim.via)})`;
+  if (p.kind === 'link' && p.claim) return `<span class="vchip vchip--link">link only</span> · wants to become <b>${esc(p.claim.email)}</b> (verified via ${esc(SIGNIN_VIA[p.claim.via] || p.claim.via)}, ${esc(ago(p.claim.at))})`;
   if (p.kind === 'link') return `<span class="vchip vchip--link">link only: ask them to confirm their email</span>${p.email ? ` (${esc(p.email)})` : ''}`;
   if (p.verified_at) return `${esc(p.login)} · <span class="vchip">✓ verified email</span>${SIGNIN_VIA[p.verified_via] ? ' via ' + esc(SIGNIN_VIA[p.verified_via]) : ''}`;
   return `${esc(p.login)} · <span class="vchip vchip--wait">not signed in yet</span>`;
@@ -2242,7 +2242,7 @@ $('settings').addEventListener('click', async (ev) => {
     if (cl) {          // a link-only person asked to move to a verified email: the admin approves or rejects it
       const p = (S.people || []).find((x) => x.login === tr.dataset.login) || {}, yes = cl.dataset.pclaim === 'yes';
       cl.disabled = true;
-      try { await api('POST', `/people/${encodeURIComponent(p.login)}/claim`, { approve: yes }); toast(yes ? `${p.name} now signs in as ${p.claim.email}` : `Rejected: ${p.name} stays on their link`); }
+      try { await api('POST', `/people/${encodeURIComponent(p.login)}/claim`, yes ? { approve: true, email: p.claim.email } : { approve: false }); toast(yes ? `${p.name} now signs in as ${p.claim.email}` : `Rejected: ${p.name} stays on their link`); }
       catch (x) { toast(x.message, true); }
       return teamAgain();
     }

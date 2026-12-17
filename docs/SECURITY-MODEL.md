@@ -100,9 +100,9 @@ Decisions, each tested in `tests/test_signin.py` and, for the findings of the se
   an owner, or nobody. Nobody is never a guest, never joins by itself, and gets **no session**: the no-access page is shown and
   nothing is stored, so adding that email later needs a fresh sign-in. The page names no one on the board ("ask the board's owner").
   An email from the browser is never believed. Tailscale logins and a trusted sign-in proxy keep working as before.
-- **One form per address.** Emails are trimmed and lower-cased, but Unicode is never folded into ASCII (the Kelvin sign is not
-  "k"): the local part must be ASCII, and a domain with other characters must be in NFKC form, must not mix Latin letters with
-  another script's in a label (a Cyrillic "a" in "acme"), and is kept in its IDNA (`xn--`) form.
+- **One form per address.** Emails are trimmed and lower-cased and must then be plain ASCII. Nothing is folded or dropped (the
+  Kelvin sign is not "k", "ß" is not "ss", a zero-width joiner or soft hyphen is refused, never removed), because each would let two
+  mailboxes compare equal. An internationalised domain is accepted in its ASCII `xn--` form.
 - **The round trip.** Authorization code flow. `state` is random, kept server-side (hashed, ten minutes, single use) and bound to an
   `HttpOnly` cookie; the callback must present both (compared as ASCII bytes), so a forged, missing, mismatched or replayed callback is
   refused before any code is exchanged. PKCE (S256) for Google and GitHub, and a `nonce` for Google. The redirect URI comes from
@@ -120,7 +120,7 @@ Decisions, each tested in `tests/test_signin.py` and, for the findings of the se
   uses nothing. "Email me a link" answers the same page, in the same time (the email goes out after the answer), whether or not the
   address is known.
 - **Limits that lock no one out.** Sign-in emails: 3 per address per requester (browser and caller address) per 15 minutes, 10 per
-  caller address per 15 minutes, and 10 per address per hour from everyone. A refused try is not counted, the page says how many
+  caller address per 15 minutes, and 30 per address per hour from everyone (three times one caller's limit, so one caller cannot fill it). A refused try is not counted, the page says how many
   minutes are left (`Retry-After` agrees), and Google and GitHub, which are never limited, are offered instead.
 - **Sessions.** 32 random bytes in the cookie, a hash in `board_sessions`, 14 days (`TR_SESSION_DAYS`), "last seen" noted at most
   every five minutes. On an https board every sign-in cookie is `__Host-` prefixed (`Secure`, `Path=/`, no `Domain`), so no sibling
@@ -134,7 +134,10 @@ Decisions, each tested in `tests/test_signin.py` and, for the findings of the se
   - with an email an admin set on the row, signing in with that address moves the row; another address is refused. The emailed
     link is offered only to that address, so a link holder cannot make the board mail anyone else;
   - with no email set, the sign-in records a **pending claim** and changes nothing: no session, no move, the link keeps working. An
-    admin sees "wants to become x@y" on the People page and approves (the row moves) or rejects (`POST /people/{login}/claim`);
+    admin sees "wants to become x@y" (and when) on the People page and approves (the row moves) or rejects
+    (`POST /people/{login}/claim`). A waiting claim is never replaced by a claim for another address, and approving names the address
+    the admin saw (`{approve: true, email}`), compared with the waiting claim inside the move's transaction: a mismatch is a 409 and
+    nothing moves;
   - the claim keeps the hash of the link that made it, and the move checks inside its transaction that the row still has that link:
     a new link or a removal stops a move in flight (a provider round trip, an email link, an approval).
 

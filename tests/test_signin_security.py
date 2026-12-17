@@ -24,9 +24,11 @@ def test_look_alikes_trailing_dots_and_header_injection_are_refused():
     assert people.normal_email(" Maya+X@Acme.COM ") == "maya+x@acme.com"     # plus-addressing stays distinct
 
 
-def test_an_internationalised_domain_is_kept_in_its_ascii_form():
-    assert people.normal_email("anna@bücher.example") == "anna@xn--bcher-kva.example"
-    assert people.normal_email("anna@bücher.example") == people.normal_email("anna@xn--bcher-kva.example")
+def test_only_plain_ascii_addresses_are_accepted():
+    # Review N3: nothing is folded (\u00df is not ss) and nothing invisible is dropped (ZWJ, soft hyphen, CGJ): each is refused.
+    for raw in ("kate@stra\u00dfe.de", "kate@acme\u200d.com", "kate@ac\u00adme.com", "kate@acme\u034f.com", "anna@b\u00fccher.example"):
+        assert people.normal_email(raw) == "", raw
+    assert people.normal_email("anna@xn--bcher-kva.example") == "anna@xn--bcher-kva.example"     # an IDN in its ASCII form
 
 
 # ── L5: odd input answers 400, never 500 ─────────────────────────────────────────────────────────────────────────────
@@ -123,7 +125,7 @@ def test_a_claim_made_before_a_new_link_cannot_be_approved(board, fake):
     ts.confirm(c, fake, tok)
     people.new_link(path, lee["login"])
     c.cookies.clear()
-    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True}, headers={**ts.CHRIS, **ORIGIN})
+    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True, "email": "who@else.example"}, headers={**ts.CHRIS, **ORIGIN})
     assert r.status_code == 409 and people.by_login(path, lee["login"])["login"] == lee["login"] and not signin.claims(path)
 
 
@@ -248,3 +250,79 @@ def test_an_unknown_email_gets_no_session_that_wakes_up_later(board, fake):
     people.add_person(path, name="N", role=people.VIEWER, projects=["alpha"], login="nobody@else.example", link=False)
     import sqlite3
     assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM board_sessions").fetchone()[0] == 0
+
+
+# ── Re-review N1: the claim an admin approves is the claim they saw ──────────────────────────────────────────────────
+def _claim(c, fake, tok, email):
+    fake.google_claims = {"email": email, "email_verified": True}
+    return ts.confirm(c, fake, tok)
+
+
+def test_a_waiting_claim_is_never_replaced(board, fake):
+    from starlette.testclient import TestClient
+    c, path = board
+    lee, tok = _link_admin(path)
+    assert _claim(c, fake, tok, "lee@real.example").status_code == 200
+    other = TestClient(c.app, follow_redirects=False, base_url="https://testserver")      # someone else holding the leaked link
+    r = _claim(other, fake, tok, "attacker@evil.example")
+    assert r.status_code == 400 and "already waiting" in r.text
+    assert signin.claims(path)[lee["login"]]["email"] == "lee@real.example"
+    assert _claim(other, fake, tok, "lee@real.example").status_code == 200                # the same address again is fine
+
+
+def test_approve_must_name_the_email_the_admin_saw(board, fake):
+    c, path = board
+    lee, tok = _link_admin(path)
+    _claim(c, fake, tok, "lee@real.example")
+    c.cookies.clear()
+    h = {**ts.CHRIS, **ORIGIN}
+    assert c.post(f"/people/{lee['login']}/claim", json={"approve": True}, headers=h).status_code == 409
+    assert c.post(f"/people/{lee['login']}/claim", json={"approve": True, "email": "attacker@evil.example"}, headers=h).status_code == 409
+    assert people.by_login(path, lee["login"])["login"] == lee["login"] and signin.claims(path)          # nothing moved, claim kept
+    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True, "email": "lee@real.example"}, headers=h)
+    assert r.status_code == 200 and r.json()["person"]["login"] == "lee@real.example"
+
+
+def test_a_claim_swapped_at_the_last_moment_is_not_approved(board, fake, monkeypatch):
+    """Even if the stored claim changed between decide_claim's read and the move, adopt re-checks it inside its transaction."""
+    import sqlite3
+    c, path = board
+    lee, tok = _link_admin(path)
+    _claim(c, fake, tok, "lee@real.example")
+    real_adopt = signin.adopt
+
+    def swapped(db, login, email, via, lh, claim_email=None):
+        conn = sqlite3.connect(db)
+        conn.execute("UPDATE board_people_claims SET email = 'attacker@evil.example' WHERE login = ?", (login,))
+        conn.commit()
+        conn.close()
+        return real_adopt(db, login, email, via, lh, claim_email=claim_email)
+    monkeypatch.setattr(signin, "adopt", swapped)
+    try:
+        signin.decide_claim(path, lee["login"], True, "lee@real.example")
+        raise AssertionError("approved a swapped claim")
+    except signin.ClaimChanged:
+        pass
+    assert people.by_login(path, lee["login"])["login"] == lee["login"]
+
+
+# ── Re-review N2: one caller cannot lock an address out for an hour ──────────────────────────────────────────────────
+def test_one_caller_cannot_fill_the_per_address_cap(tmp_path):
+    db = str(tmp_path / "t.db")
+    for i in range(12):                                                        # one caller, no cookie: a fresh nonce each time
+        signin.limit(db, [("pair", f"maya@acme.com|1.1.1.1|n{i}"), ("ip", "1.1.1.1"), ("email", "maya@acme.com")], now=1000 + i)
+    assert signin.limit(db, [("pair", "maya@acme.com|2.2.2.2|real"), ("ip", "2.2.2.2"), ("email", "maya@acme.com")], now=1020) == 0
+    assert signin.LIMITS["email"][0] >= 3 * signin.LIMITS["ip"][0]
+
+
+def test_a_decided_claim_cannot_be_replayed(board, fake):
+    c, path = board
+    lee, tok = _link_admin(path)
+    _claim(c, fake, tok, "lee@real.example")
+    c.cookies.clear()
+    h = {**ts.CHRIS, **ORIGIN}
+    body = {"approve": True, "email": "lee@real.example"}
+    assert c.post(f"/people/{lee['login']}/claim", json=body, headers=h).status_code == 200
+    assert c.post(f"/people/{lee['login']}/claim", json=body, headers=h).status_code == 404
+    c.cookies.set("tr_person", tok)                                    # the moved row's old link cannot start a new claim
+    assert c.post("/auth/claim", data={"provider": "google", "csrf": signin.claim_csrf(tok)}, headers=ORIGIN).status_code == 403
