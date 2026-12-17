@@ -1,11 +1,11 @@
 """Links that work for everyone on the board, not only on the host's machine.
 
 Cards are often written on the host's desk, by the host and by agents running there, so their links say
-``http://localhost:5210/...``. Behind ``tailscale serve`` each local port has a served port on the board's host name, and a
+``http://localhost:3000/...``. Behind ``tailscale serve`` each local port has a served port on the board's host name, and a
 partner on another machine can only reach that one. The board already rewrote such links for a viewer away from the desk, but
 only for the ports that viewer had typed into their own browser (``tr-served``). The host now says it once, on the server:
 
-    TR_BOARD_SERVED='{"5210": 10000, "5300": 8444}'     local port -> served port
+    TR_BOARD_SERVED='{"3000": 9443, "5173": 9444}'     local port -> served port
     TR_BOARD_PUBLIC_URL=https://desk.tailnet.ts.net:8443  where the board is served (its host name is used)
 
 The board reads the map from ``GET /settings`` (a browser's own ``tr-served`` still wins), and a context pack, which an agent on a

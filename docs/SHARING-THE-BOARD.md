@@ -71,11 +71,11 @@ publish the Explorer or the Hive on the public internet.
    invite link). They do not join your network; they only see this one machine.
 
 5. **Optional: make your local links work for everyone.** Cards written on your desk (by you, or by agents running there) link to
-   `http://localhost:<port>`. If you serve those ports on your tailnet too (`tailscale serve --bg --https=10000 http://127.0.0.1:5210`),
+   `http://localhost:<port>`. If you serve those ports on your tailnet too (`tailscale serve --bg --https=9443 http://127.0.0.1:3000`),
    say so once, for the Explorer and the Hive:
 
    ```bash
-   TR_BOARD_SERVED='{"5210": 10000, "5300": 8444}'          # local port -> served port
+   TR_BOARD_SERVED='{"3000": 9443, "5173": 9444}'          # local port -> served port
    TR_BOARD_PUBLIC_URL=https://<machine>.<tailnet>.ts.net:8443  # its host name is used
    ```
 

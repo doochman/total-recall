@@ -8,7 +8,7 @@ All notable changes to **total-recall** are documented here.
 
 ### Added
 - **Links that work for everyone.** Cards written on the host's desk link to `http://localhost:<port>`, which a partner on
-  another machine cannot open (on one squad board, 262 of the 272 open cards with vision links). The board already rewrote these
+  another machine cannot open. The board already rewrote these
   for a viewer away from the desk, but only for ports that viewer had typed into their own browser. The host now sets the map
   once, `TR_BOARD_SERVED` (local port to served port) with `TR_BOARD_PUBLIC_URL`: `GET /settings` returns it as `served`, every
   board uses it (a browser's own `tr-served` still wins), and context packs rewrite those links for a partner's agent. Nothing
