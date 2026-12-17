@@ -169,27 +169,35 @@ Examples: Google Workspace `smtp.gmail.com:587` with an app password; Amazon SES
 credentials; Postmark `smtp.postmarkapp.com:587` with the server token as user and password; Mailgun `smtp.mailgun.org:587`.
 
 The link works once, for 15 minutes, and only for an address on the People page (or in `TR_BOARD_OWNERS`). The answer to "email me
-a link" is the same whether or not the address is known, and requests are limited per address and per caller. Opening the link
-shows a page with a **Sign in** button, so a mail scanner that fetches it uses nothing up. With mail set up, inviting someone by
+a link" is the same whether or not the address is known, and requests are limited per address, per browser and per caller, without locking anyone out (Google and GitHub are never limited). Opening the link
+shows a page with a **Sign in** button, so a mail scanner that fetches it uses nothing up, and it works only in the browser that asked
+for it. With mail set up, inviting someone by
 email sends them a sign-in link that works once, for 24 hours.
 
 Every secret can be given as `<NAME>_FILE` (a file holding it, mode 600) instead of `<NAME>`, so it need not sit in the environment.
 
 ### 5. Moving people who have a personal link
 
-1. On the People page, people still known by a link show **link only: ask them to confirm their email**. Optionally open **Edit**
-   and set the **Email** they should confirm.
-2. The next time they open their link, the board asks them to **confirm it's you** with the methods above. When the verified email
-   matches (or, with none set, any verified email), their row moves to that email: the same name, role, boards, boards they created
-   and history, and their old link stops. The People page then shows **✓ verified email**.
-3. Until they confirm, old links keep working. When everyone has moved, set `TR_AUTH_REQUIRE_VERIFIED=1`: a personal link's cookie
-   then signs no one in (agents' Bearer tokens are unaffected).
+1. On the People page, people still known by a link show **link only: ask them to confirm their email**. Open **Edit** and set the
+   **Email** they use: this is the safe way, because a leaked link then cannot be confirmed with anyone else's address.
+2. The next time they open their link, the board asks them to **confirm it's you**. Signing in with that email moves their row to
+   it: the same name, role, boards, boards they created and history, and their old link stops. The People page then shows
+   **✓ verified email**.
+3. If you set no email, their sign-in only asks: the People page shows "**wants to become** x@y" with **Approve** and **Reject**.
+   Nothing changes until you approve. Approve only an address you recognise as theirs.
+4. Until they confirm, old links keep working. When everyone has moved, set `TR_AUTH_REQUIRE_VERIFIED=1`: a personal link's cookie
+   then signs no one in (agents' Bearer tokens are unaffected). Configure a sign-in method first: it fails closed.
 
 ### Sessions
 
-A sign-in makes a server-side session (only a hash of its id is stored) with a cookie that is `HttpOnly`, `SameSite=Lax` and
-`Secure` on https. It lasts 14 days (`TR_SESSION_DAYS`). **Settings › You** shows the email and how it was verified, with **Sign out**
-and **Sign out everywhere**. Removing a person or changing their role takes effect on their next request.
+A sign-in makes a server-side session (only a hash of its id is stored) with a cookie that is `HttpOnly` and `SameSite=Lax`; on an
+https board it is `__Host-tr_sid` and always `Secure`. It lasts 14 days (`TR_SESSION_DAYS`). **Settings › You** shows the email and
+how it was verified, with **Sign out** and **Sign out everywhere**. Removing a person or changing their role takes effect on their
+next request. An email the board does not know gets no session: once you add it, they sign in again.
+
+**Tailscale and Google/GitHub.** The board does not need to be on the internet for this: the provider sends the *browser* back to
+`<TR_PUBLIC_URL>/auth/.../callback`, and the browser is on your tailnet; the board's code exchange is an outbound call. Keep the board
+tailnet-only (no Funnel).
 
 ## Company sign-in instead of Tailscale
 

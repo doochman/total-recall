@@ -138,8 +138,13 @@ def _b64url(raw: bytes) -> str:
 
 
 # ── storage (the board's SQLite file) ──────────────────────────────────────────────────────────────────────────────────
+_READY: set[str] = set()      # boards whose sign-in tables exist (made once per process, only once sign-in is used)
+
+
 def _db(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, timeout=10, isolation_level=None)
+    if db_path in _READY:
+        return conn
     conn.execute("CREATE TABLE IF NOT EXISTS board_sessions (sid_hash TEXT PRIMARY KEY, login TEXT NOT NULL, email TEXT NOT NULL, via TEXT NOT NULL, "
                  "created_at REAL NOT NULL, expires_at REAL NOT NULL, last_seen REAL)")
     conn.execute("CREATE INDEX IF NOT EXISTS board_sessions_login ON board_sessions(login)")
@@ -150,6 +155,7 @@ def _db(db_path: str) -> sqlite3.Connection:
     # A link-only person who signed in with an email no admin set for them: the move waits for an admin (one claim per row).
     conn.execute("CREATE TABLE IF NOT EXISTS board_people_claims (login TEXT PRIMARY KEY, email TEXT NOT NULL, via TEXT NOT NULL, "
                  "link_hash TEXT NOT NULL, at REAL NOT NULL)")
+    _READY.add(db_path)
     return conn
 
 
@@ -276,15 +282,6 @@ def sessions_of(db_path: str, login: str) -> int:
 def known(db_path: str, email: str, env: Mapping[str, str] | None = None) -> bool:
     """Is this email someone on the board: a login on the People page, or an owner (TR_BOARD_OWNERS)?"""
     return bool(email) and (people.by_login(db_path, email) is not None or email in people.settings(env)["owners"])
-
-
-def admin_name(db_path: str) -> str:
-    """Whom to ask for access, by name: the first admin on the People page."""
-    try:
-        admins = [p["name"] for p in people.list_people(db_path) if p["role"] == people.ADMIN and p["name"]]
-    except sqlite3.Error:
-        admins = []
-    return admins[0] if admins else "the person who runs this board"
 
 
 def adopt(db_path: str, old_login: str, email: str, via: str, link_hash: str) -> dict[str, Any]:
@@ -472,16 +469,20 @@ def decide_claim(db_path: str, login: str, approve: bool) -> dict[str, Any] | No
 
 
 def finish(db_path: str, email: str, via: str, env: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """The last step of every sign-in: a verified email becomes a session. Returns {sid, login, email, person (or None)}."""
+    """The last step of every sign-in: a verified email on the board (or an owner's) becomes a session. Returns {sid, login, email,
+    person}; ``sid`` is None for an email the board does not know: no session is stored for a stranger."""
     cfg = config(env)
     email = people.normal_email(email)
     if not email:
         raise SignInError("The provider did not give a usable email address.")
     person = people.by_login(db_path, email)
+    if not (person or email in people.settings(env)["owners"]):
+        log.info("sign-in: a verified email via %s that the board does not know (no session)", via)
+        return {"sid": None, "login": email, "email": email, "person": None}
     if person:
         note_verified(db_path, email, via)
     sid = start_session(db_path, email, email, via, cfg["session_days"])
-    log.info("sign-in: a session started via %s (%s)", via, "known" if person or email in people.settings(env)["owners"] else "unknown")
+    log.info("sign-in: a session started via %s", via)
     return {"sid": sid, "login": email, "email": email, "person": person}
 
 

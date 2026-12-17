@@ -214,3 +214,27 @@ def test_the_limit_counts_down_from_the_oldest_try(tmp_path):
         assert signin.limit(db, [("pair", "k")], now=1000 + t) == 0
     assert signin.limit(db, [("pair", "k")], now=1300) == 600                       # 1000 + 900 - 1300
     assert signin.limit(db, [("pair", "k")], now=1901) == 0
+
+
+# ── Info items ───────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_off_means_no_sign_in_tables_are_made(tmp_path, monkeypatch):
+    import os
+    import sqlite3
+
+    from starlette.testclient import TestClient
+    for k in list(os.environ):
+        if k.startswith("TR_"):
+            monkeypatch.delenv(k, raising=False)
+    path = str(tmp_path / "t.db")
+    c = TestClient(ts.me.make_app(path, None), follow_redirects=False)
+    assert c.post("/auth/signout", headers={"Cookie": "tr_sid=abc", "Origin": "http://testserver"}).status_code == 303
+    assert c.get("/whoami", headers={"Cookie": "tr_sid=abc"}).status_code == 200
+    tables = {t[0] for t in sqlite3.connect(path).execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert not tables & {"board_sessions", "board_signin_pending", "board_signin_tries", "board_people_claims"}
+
+
+def test_a_new_sign_in_ends_the_browsers_previous_session(board, fake):
+    c, path = board
+    first = sid_of(google(c, fake)[0])
+    second = sid_of(google(c, fake)[0])                                  # the same browser signs in again
+    assert first != second and whoami(c, first).status_code == 403 and whoami(c, second).status_code == 200

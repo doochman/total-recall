@@ -2055,7 +2055,8 @@ class BoardAccess:
         if path == "/signin" or path.startswith("/auth/"):
             return await _signin_web.handle(scope, receive, send, _db_path_global, headers, link_cookie)
         cfg = _signin.config()
-        session = scope["tr_session"] = _signin.session(_db_path_global, sid) if sid else None
+        # Sessions exist only while sign-in is set up; off, a stray cookie is ignored and nothing is read or made.
+        session = scope["tr_session"] = _signin.session(_db_path_global, sid) if sid and cfg["on"] else None
         # Who is calling: an agent's Bearer token first, then a verified-email session, then a personal link's cookie (unless the host
         # requires verified email for people: TR_AUTH_REQUIRE_VERIFIED), then the private network or the desk.
         token = bearer if bearer_ok else (None if session or cfg["require_verified"] else link_cookie)
@@ -2073,7 +2074,7 @@ class BoardAccess:
         if not _people.may(person, method, path):
             if method == "GET" and "text/html" in headers.get("accept", "") and path == "/board" and cfg["on"]:
                 if session:      # a verified email the board does not know: say so, and whom to ask; never a guest, never a join
-                    return await _signin_web.no_access_page(_db_path_global, session["email"])(scope, receive, send)
+                    return await _signin_web.no_access_page(session["email"])(scope, receive, send)
                 return await Response("", status_code=303, headers={"Location": "/signin?next=/board"})(scope, receive, send)
             if method == "GET" and "text/html" in headers.get("accept", "") and path == "/board":
                 return await HTMLResponse(_LINK_PAGE.format(msg="You are not on this board yet. Ask the person who runs it for your link."),

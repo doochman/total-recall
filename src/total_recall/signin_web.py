@@ -28,9 +28,24 @@ from total_recall import people, signin
 SID, STATE, ELINK = "tr_sid", "tr_oauth", "tr_elink"
 
 
+def _https_board() -> bool:
+    return str(signin.config()["public"]).startswith("https://")
+
+
+def cookie_name(base: str) -> str:
+    """On an https board every sign-in cookie is ``__Host-`` prefixed: Secure, Path=/, no Domain, so no sibling host can set it."""
+    return f"__Host-{base}" if _https_board() else base
+
+
 def sid_name() -> str:
     """The session cookie's name."""
-    return SID
+    return cookie_name(SID)
+
+
+def set_cookie(base: str, value: str, max_age: int, path: str, scope, headers: Mapping[str, str]) -> str:
+    if _https_board():
+        return f"__Host-{base}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}; Secure"
+    return f"{base}={value}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={max_age}{_secure(scope, headers)}"
 
 
 def _esc(v: Any) -> str:
@@ -91,12 +106,11 @@ def _secure(scope, headers: Mapping[str, str]) -> str:
     return "; Secure" if headers.get("x-forwarded-proto") == "https" or scope.get("scheme") == "https" or at_public else ""
 
 
-def session_cookie(sid: str, days: float, secure: str) -> str:
-    return f"{SID}={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age={int(days * 86400)}{secure}"
-
-
-def _clear(name: str, path: str = "/") -> str:
-    return f"{name}=; Path={path}; HttpOnly; SameSite=Lax; Max-Age=0"
+def _clear(base: str, path: str = "/") -> str:
+    """Forget a cookie. ``tr_person`` (the personal link's, from before sign-in) is never prefixed."""
+    if base != "tr_person" and _https_board():
+        return f"__Host-{base}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure"
+    return f"{base}=; Path={path}; HttpOnly; SameSite=Lax; Max-Age=0"
 
 
 def methods_html(cfg: Mapping[str, Any], next_path: str, email: str = "") -> str:
@@ -120,11 +134,11 @@ def signin_page(cfg: Mapping[str, Any], next_path: str = "/board", note: str = "
                 "<p class='small foot'>Nothing is posted anywhere; the board only learns your verified email address.</p>", status)
 
 
-def no_access_page(db_path: str, email: str, cookies: list[str] | None = None) -> Response:
+def no_access_page(email: str, cookies: list[str] | None = None) -> Response:
+    """A verified email the board does not know. It names no one on the board (a stranger learns nothing), and leaves no session."""
     return page("No access yet", f"<h1>You don't have access yet</h1><p>Signed in as <b>{_esc(email)}</b>.</p>"
-                f"<p>This board does not know that address yet. Ask <b>{_esc(signin.admin_name(db_path))}</b> to add it on the People page, "
-                "then open the board again.</p><form method=post action=/auth/signout><button class=btn>Sign in with another account</button></form>",
-                403, cookies=cookies)
+                "<p>This board does not know that address yet. Ask the board's owner to add it on the People page, then sign in again.</p>"
+                "<form method=post action=/auth/signout><button class=btn>Sign in with another account</button></form>", 403, cookies=cookies)
 
 
 def confirm_page(cfg: Mapping[str, Any], person: Mapping[str, Any], token: str, require: bool) -> Response:
@@ -183,7 +197,7 @@ async def _form(receive) -> dict[str, str]:
 
 def session_cookie_value(headers: Mapping[str, str]) -> str | None:
     """The session id this browser sent."""
-    return _cookie(headers, SID)
+    return _cookie(headers, cookie_name(SID))
 
 
 def _query(scope) -> dict[str, str]:
@@ -209,12 +223,14 @@ def caller(scope, headers: Mapping[str, str]) -> str:
 
 
 def _signed_in(db_path: str, scope, headers: Mapping[str, str], cfg: Mapping[str, Any], result: Mapping[str, Any]) -> Response:
-    """A session was made: set its cookie, forget an old link's cookie if the person moved, and go on (or say there is no access)."""
-    cookies = [session_cookie(result["sid"], cfg["session_days"], _secure(scope, headers))]
+    """A sign-in finished. The browser's previous session (another account, perhaps) ends either way. A known person gets a session
+    cookie (and an old link's cookie is forgotten if they moved); an unknown email gets the no-access page and no session at all."""
+    signin.end_session(db_path, session_cookie_value(headers))
+    if not result.get("sid"):
+        return no_access_page(result["email"], [_clear(SID)])
+    cookies = [set_cookie(SID, result["sid"], int(cfg["session_days"] * 86400), "/", scope, headers)]
     if result.get("moved"):
         cookies.append(_clear("tr_person"))
-    if not signin.known(db_path, result["email"]):
-        return no_access_page(db_path, result["email"], cookies)
     return _redirect(signin.safe_next(result.get("next") or "/board"), cookies)
 
 
@@ -238,15 +254,14 @@ def _claimed(db_path: str, scope, headers: Mapping[str, str], cfg: Mapping[str, 
 async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_token: str | None) -> Response:
     cfg = signin.config()
     path, method, q = scope["path"], scope["method"], _query(scope)
-    sid = _cookie(headers, SID)
+    sid = session_cookie_value(headers)
 
-    if path == "/auth/signout" and method == "POST":
-        signin.end_session(db_path, sid)
-        return _redirect("/signin" if cfg["on"] else "/board", [_clear(SID), _clear("tr_person")])
-    if path == "/auth/signout/everywhere" and method == "POST":
-        s = signin.session(db_path, sid)
-        if s:
-            signin.end_all(db_path, s["login"])
+    if path in ("/auth/signout", "/auth/signout/everywhere") and method == "POST":
+        if cfg["on"]:                  # off: no sessions exist, and nothing is written (no tables are made)
+            s = signin.session(db_path, sid)
+            if s and path.endswith("/everywhere"):
+                signin.end_all(db_path, s["login"])
+            signin.end_session(db_path, sid)
         return _redirect("/signin" if cfg["on"] else "/board", [_clear(SID), _clear("tr_person")])
     if not cfg["on"]:
         return page("Sign in", "<h1>Not set up</h1><p>This board does not offer sign-in with an email.</p>", 404)
@@ -269,7 +284,7 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
             url, state = signin.begin(db_path, provider, "/board", c)
         except signin.SignInError as exc:
             return error_page(str(exc), 404)
-        return _redirect(url, [f"{STATE}={state}; Path=/auth/; HttpOnly; SameSite=Lax; Max-Age={signin.STATE_SECONDS}{_secure(scope, headers)}"])
+        return _redirect(url, [set_cookie(STATE, state, signin.STATE_SECONDS, "/auth/", scope, headers)])
 
     for provider in ("google", "github"):
         if path == f"/auth/{provider}/start" and method in ("GET", "HEAD"):
@@ -277,7 +292,7 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
                 url, state = signin.begin(db_path, provider, q.get("next", "/board"))      # a plain sign-in: it never moves a row
             except signin.SignInError as exc:
                 return error_page(str(exc), 404)
-            cookie = f"{STATE}={state}; Path=/auth/; HttpOnly; SameSite=Lax; Max-Age={signin.STATE_SECONDS}{_secure(scope, headers)}"
+            cookie = set_cookie(STATE, state, signin.STATE_SECONDS, "/auth/", scope, headers)
             return _redirect(url, [cookie])
         if path == f"/auth/{provider}/callback" and method in ("GET", "HEAD"):
             clear = _clear(STATE, "/auth/")
@@ -285,7 +300,7 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
                 return page("Sign-in cancelled", "<h1>Sign-in cancelled</h1><p>Nothing changed.</p><p><a class='btn' href='/signin'>Back to sign in</a></p>",
                             400, cookies=[clear])
             try:
-                got = signin.complete(db_path, provider, q.get("state", ""), _cookie(headers, STATE), q.get("code", ""), q.get("iss"))
+                got = signin.complete(db_path, provider, q.get("state", ""), _cookie(headers, cookie_name(STATE)), q.get("code", ""), q.get("iss"))
                 if got["claim"]:
                     resp = _claimed(db_path, scope, headers, cfg, got["claim"], got["emails"], got["primary"], provider, got["next"])
                     resp.headers.append("set-cookie", clear)
@@ -327,10 +342,10 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
             return signin_page(cfg, form.get("next", "/board"), "<p class=bad>That is not an email address.</p>", 422)
         ip = caller(scope, headers)
         # This browser's nonce: the link works only where it was asked for. Kept across requests, so every link asked from here works here.
-        nonce = _cookie(headers, ELINK) or ""
+        nonce = _cookie(headers, cookie_name(ELINK)) or ""
         if not (nonce.isascii() and 20 <= len(nonce) <= 64):
             nonce = secrets.token_urlsafe(24)
-        elink = f"{ELINK}={nonce}; Path=/auth/email; HttpOnly; SameSite=Lax; Max-Age={signin.EMAIL_LINK_SECONDS}{_secure(scope, headers)}"
+        elink = set_cookie(ELINK, nonce, signin.EMAIL_LINK_SECONDS, "/auth/email", scope, headers)
         wait = signin.limit(db_path, [("pair", f"{email}|{ip}|{nonce}"), ("ip", ip), ("email", email)])
         if wait:
             minutes = max(1, -(-wait // 60))
@@ -354,7 +369,7 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
         kept = signin.peek_email_link(db_path, q.get("t", ""))
         if not kept:
             return error_page("This sign-in link has expired or was already used. Ask for a new one.", 410)
-        if not signin.browser_matches(kept, _cookie(headers, ELINK)):
+        if not signin.browser_matches(kept, _cookie(headers, cookie_name(ELINK))):
             return other_browser_page(cfg, kept["email"])
         return page("Sign in", f"<h1>Sign in to Total Recall</h1><p>as <b>{_esc(kept['email'])}</b></p><form method=post action=/auth/email/verify>"
                     f"<input type=hidden name=t value='{_esc(q.get('t', ''))}'><button class='btn btn--primary'>Sign in</button></form>"
@@ -362,7 +377,7 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
     if path == "/auth/email/verify" and method == "POST":
         form = await _form(receive)
         seen = signin.peek_email_link(db_path, form.get("t", ""))
-        if seen and not signin.browser_matches(seen, _cookie(headers, ELINK)):
+        if seen and not signin.browser_matches(seen, _cookie(headers, cookie_name(ELINK))):
             return other_browser_page(cfg, seen["email"])          # not used up: the person can still open it where they asked
         kept = signin.use_email_link(db_path, form.get("t", "")) if seen else None
         if not kept:

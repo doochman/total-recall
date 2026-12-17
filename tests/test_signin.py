@@ -105,7 +105,7 @@ def board(tmp_path, env, fake, outbox):
     sqlite3.connect(path).close()
     people.add_person(path, name="Chris", role=people.ADMIN, projects="*", login="chrisducci@gmail.com", link=False)
     people.add_person(path, name="Maya", role=people.MAINTAINER, projects=["alpha"], login="maya@acme.com", link=False)
-    c = TestClient(me.make_app(path, None), follow_redirects=False)
+    c = TestClient(me.make_app(path, None), follow_redirects=False, base_url="https://testserver")   # https: __Host- cookies
     for project in ("alpha", "beta"):
         assert c.post("/tasks", headers={**CHRIS, **ORIGIN}, json={"title": f"A card in {project}", "project": project,
                                                                   "metadata": {"project": project}}).status_code == 200
@@ -127,7 +127,7 @@ def github(c, fake):
 
 def sid_of(r) -> str:
     for v in r.headers.get_list("set-cookie"):
-        if v.startswith("tr_sid=") and "Max-Age=0" not in v:
+        if v.startswith(signin_web.sid_name() + "=") and "Max-Age=0" not in v:
             return v.split(";", 1)[0].split("=", 1)[1]
     return ""
 
@@ -139,7 +139,7 @@ def cookie(sid: str) -> str:
 
 def whoami(c, sid):
     c.cookies.clear()
-    return c.get("/whoami", headers={"Cookie": f"tr_sid={sid}"})
+    return c.get("/whoami", headers={"Cookie": cookie(sid)})
 
 
 # ── nothing changes when it is not set up ──────────────────────────────────────────────────────────────────────────
@@ -177,8 +177,8 @@ def test_google_signs_in_a_person_on_the_people_page(board, fake):
     r, q = google(c, fake)
     assert q["redirect_uri"] == f"{PUBLIC}/auth/google/callback" and q["code_challenge_method"] == "S256" and q["nonce"] and q["state"]
     assert r.status_code == 303 and r.headers["location"] == "/board"
-    cookie = next(v for v in r.headers.get_list("set-cookie") if v.startswith("tr_sid="))
-    assert "HttpOnly" in cookie and "SameSite=Lax" in cookie and "Path=/" in cookie
+    set_ = next(v for v in r.headers.get_list("set-cookie") if v.startswith("__Host-tr_sid="))
+    assert "HttpOnly" in set_ and "SameSite=Lax" in set_ and "Path=/;" in set_ and "Secure" in set_ and "Domain" not in set_
     sid = sid_of(r)
     me_ = whoami(c, sid).json()
     assert (me_["name"], me_["role"], me_["projects"]) == ("Maya", "maintainer", ["alpha"])
@@ -254,10 +254,10 @@ def test_state_must_match_the_cookie_and_is_used_once(board, fake):
     assert c.get(f"/auth/google/callback?code={code}").status_code == 400                         # missing
     r = c.get("/auth/google/start")
     code, state, _ = fake.authorize(r.headers["location"])
-    c.cookies.set("tr_oauth", state, path="/auth/")
+    c.cookies.set("__Host-tr_oauth", state, path="/")
     first = c.get(f"/auth/google/callback?state={state}&code={code}")
     assert first.status_code == 303
-    c.cookies.set("tr_oauth", state, path="/auth/")
+    c.cookies.set("__Host-tr_oauth", state, path="/")
     replay = c.get(f"/auth/google/callback?state={state}&code={code}")                # the same callback again
     assert replay.status_code == 400 and "already used" in replay.text and not sid_of(replay)
 
@@ -305,21 +305,28 @@ def test_next_keeps_a_path_on_the_board(board, fake):
 
 
 # ── who a verified email is ─────────────────────────────────────────────────────────────────────────────────────────
-def test_an_unknown_verified_email_is_nobody(board, fake):
+def test_an_unknown_verified_email_is_nobody_and_gets_no_session(board, fake):
     c, path = board
     fake.google_claims = {"email": "stranger@else.example", "email_verified": True}
     r, _ = google(c, fake)
-    assert r.status_code == 403 and "Signed in as" in r.text and "stranger@else.example" in r.text and "Chris" in r.text
-    sid = sid_of(r)
-    assert sid                                                                          # signed in, with no access
+    assert r.status_code == 403 and "Signed in as" in r.text and "stranger@else.example" in r.text
+    assert "Chris" not in r.text and "board's owner" in r.text                           # names no one to a stranger
+    assert not sid_of(r)
+    assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM board_sessions").fetchone()[0] == 0
+    assert people.by_login(path, "stranger@else.example") is None                      # no automatic join
+    people.add_person(path, name="Stranger", role=people.VIEWER, projects=["beta"], login="stranger@else.example", link=False)
+    r, _ = google(c, fake)                                                               # once an admin adds them, they sign in
+    assert whoami(c, sid_of(r)).json()["role"] == "viewer"
+
+
+def test_a_session_whose_person_is_gone_is_nobody(board):
+    c, path = board
+    sid = signin.start_session(path, "gone@else.example", "gone@else.example", "google")      # e.g. an owner taken off TR_BOARD_OWNERS
     c.cookies.clear()
-    h = {"Cookie": f"tr_sid={sid}"}
+    h = {"Cookie": cookie(sid)}
     assert c.get("/whoami", headers=h).status_code == 403 and c.get("/tasks", headers=h).status_code == 403
     page = c.get("/board", headers={**h, "Accept": "text/html"})
     assert page.status_code == 403 and "don't have access" in page.text
-    assert people.by_login(path, "stranger@else.example") is None                      # no automatic join
-    people.add_person(path, name="Stranger", role=people.VIEWER, projects=["beta"], login="stranger@else.example", link=False)
-    assert c.get("/whoami", headers=h).json()["role"] == "viewer"                        # once an admin adds them, they are in
 
 
 def test_an_owner_email_is_an_admin(board, fake, env):
@@ -338,20 +345,21 @@ def test_tailscale_logins_keep_working(board):
 
 def test_a_stale_unknown_session_does_not_hide_a_tailscale_login(board, fake):
     c, _ = board
-    fake.google_claims = {"email": "stranger@else.example", "email_verified": True}
-    sid = sid_of(google(c, fake)[0])
+    sid = signin.start_session(board[1], "stranger@else.example", "stranger@else.example", "google")
     c.cookies.clear()
-    assert c.get("/whoami", headers={**CHRIS, "Cookie": f"tr_sid={sid}"}).json()["role"] == "admin"
+    assert c.get("/whoami", headers={**CHRIS, "Cookie": cookie(sid)}).json()["role"] == "admin"
 
 
-def test_the_session_cookie_is_secure_at_the_https_public_address(board, fake):
+def test_cookies_are_host_prefixed_and_secure_on_an_https_board(board, fake):
     c, _ = board
-    r = c.get("/auth/google/start", headers={"Host": "board.example"})
+    r = c.get("/auth/google/start", headers={"Host": "plain.example"})      # whatever the request says, the board is https
+    assert r.headers["set-cookie"].startswith("__Host-tr_oauth=") and "Secure" in r.headers["set-cookie"]
     code, state, _ = fake.authorize(r.headers["location"])
-    assert "Secure" in r.headers["set-cookie"]
-    r = c.get(f"/auth/google/callback?state={state}&code={code}", headers={"Host": "board.example", "Cookie": f"tr_oauth={state}"})
-    cookie = next(v for v in r.headers.get_list("set-cookie") if v.startswith("tr_sid="))
-    assert "Secure" in cookie
+    r = c.get(f"/auth/google/callback?state={state}&code={code}", headers={"Cookie": f"__Host-tr_oauth={state}"})
+    set_ = next(v for v in r.headers.get_list("set-cookie") if v.startswith("__Host-tr_sid="))
+    assert "Secure" in set_ and "Path=/;" in set_
+    c.cookies.clear()
+    assert c.get("/whoami", headers={"Cookie": f"tr_sid={sid_of(r)}"}).status_code == 403    # the unprefixed name is not read
 
 
 def test_a_nobody_is_sent_to_sign_in(board):
@@ -463,15 +471,17 @@ def test_a_session_expires(board, fake):
 
 def test_sign_out_and_sign_out_everywhere(board, fake):
     c, path = board
-    a, b = sid_of(google(c, fake)[0]), sid_of(google(c, fake)[0])
+    a = sid_of(google(c, fake)[0])
+    c.cookies.clear()                                                    # another browser
+    b = sid_of(google(c, fake)[0])
     c.cookies.clear()
-    r = c.post("/auth/signout", headers={**ORIGIN, "Cookie": f"tr_sid={a}"})
-    assert r.status_code == 303 and any(v.startswith("tr_sid=;") for v in r.headers.get_list("set-cookie"))
+    r = c.post("/auth/signout", headers={**ORIGIN, "Cookie": cookie(a)})
+    assert r.status_code == 303 and any(v.startswith("__Host-tr_sid=;") for v in r.headers.get_list("set-cookie"))
     assert whoami(c, a).status_code == 403 and whoami(c, b).status_code == 200
     c2 = sid_of(google(c, fake)[0])
     assert whoami(c, c2).json()["signin"]["sessions"] == 2
     c.cookies.clear()
-    c.post("/auth/signout/everywhere", headers={**ORIGIN, "Cookie": f"tr_sid={b}"})
+    c.post("/auth/signout/everywhere", headers={**ORIGIN, "Cookie": cookie(b)})
     assert whoami(c, b).status_code == 403 and whoami(c, c2).status_code == 403
 
 
@@ -491,7 +501,7 @@ def test_a_write_riding_on_a_cookie_must_come_from_this_board(board, fake):
     sid = sid_of(google(c, fake)[0])
     c.cookies.clear()
     body = {"title": "x", "project": "alpha", "metadata": {"project": "alpha"}}
-    jar = {"Cookie": f"tr_sid={sid}"}
+    jar = {"Cookie": cookie(sid)}
     assert c.post("/tasks", json=body, headers=jar).status_code == 403                                   # no Origin, Referer or Fetch header
     assert c.post("/tasks", json=body, headers={**jar, "Origin": "https://evil.example"}).status_code == 403
     assert c.post("/tasks", json=body, headers={**jar, "Origin": "null"}).status_code == 403

@@ -93,34 +93,59 @@ script, an agent with its Bearer token).
 ### Sign-in with a verified email (`signin.py`, `signin_web.py`)
 
 Off until `TR_PUBLIC_URL` and a provider (Google, GitHub) or SMTP are configured ([HOSTING.md](HOSTING.md#sign-in-with-verified-email)).
-Decisions, each tested in `tests/test_signin.py`:
+Decisions, each tested in `tests/test_signin.py` and, for the findings of the security review of 17 Dec 2026,
+`tests/test_signin_security.py`:
 
-- **Who.** A session names an email that a provider verified, or that received the emailed link. That email is a People row's login
-  (case-insensitive: emails are trimmed and lower-cased), an owner, or nobody. Nobody is never a guest and never joins by itself.
+- **Who.** A session names an email that a provider verified, or that received the emailed link. That email is a People row's login,
+  an owner, or nobody. Nobody is never a guest, never joins by itself, and gets **no session**: the no-access page is shown and
+  nothing is stored, so adding that email later needs a fresh sign-in. The page names no one on the board ("ask the board's owner").
   An email from the browser is never believed. Tailscale logins and a trusted sign-in proxy keep working as before.
+- **One form per address.** Emails are trimmed and lower-cased, but Unicode is never folded into ASCII (the Kelvin sign is not
+  "k"): the local part must be ASCII, and a domain with other characters must be in NFKC form, must not mix Latin letters with
+  another script's in a label (a Cyrillic "a" in "acme"), and is kept in its IDNA (`xn--`) form.
 - **The round trip.** Authorization code flow. `state` is random, kept server-side (hashed, ten minutes, single use) and bound to an
-  `HttpOnly` cookie scoped to `/auth/`; the callback must present both, so a forged, missing, mismatched or replayed callback is
+  `HttpOnly` cookie; the callback must present both (compared as ASCII bytes), so a forged, missing, mismatched or replayed callback is
   refused before any code is exchanged. PKCE (S256) for Google and GitHub, and a `nonce` for Google. The redirect URI comes from
-  `TR_PUBLIC_URL` only, never the `Host` header, and is the same in the request and the exchange. `next` is a path on the board
-  only (`//`, `\`, a scheme, control characters and `/auth/` become `/board`).
+  `TR_PUBLIC_URL` only, never the `Host` header, and is the same in the request and the exchange. `next` is an ASCII path on the
+  board only (`//`, `\`, a scheme, control characters, non-ASCII and `/auth/` become `/board`).
 - **Google.** The ID token is read from the token endpoint's answer, received over TLS in direct exchange for the code with the client
   secret; per OpenID Connect Core 3.1.3.7 its issuer, audience (`aud`, `azp`), expiry and nonce are checked instead of its signature,
   which keeps a JWT library out of the dependencies. `email_verified` must be true. An `iss` on the callback must be Google's.
 - **GitHub.** Only addresses `/user/emails` marks verified are used: the primary when it is on the board, else the one verified
   address that is, else the person picks among those on the board (the choice is kept server-side and checked against the list).
 - **The emailed link.** 32 random bytes, stored as a hash, bound to the address, single use (deleted in the same transaction that
-  reads it), 15 minutes. Opening it shows a page with a POST button, so a mail scanner that prefetches it uses nothing. "Email me a
-  link" answers the same page, in the same time (the email goes out after the answer), whether or not the address is known; it is
-  limited to 3 per address and 10 per caller address per 15 minutes (counts keyed by a hash).
+  reads it), 15 minutes. It works only in the browser that asked for it: asking sets an `HttpOnly` nonce cookie whose hash the link
+  keeps; elsewhere it signs nobody in, is not used up, and says "open it in the browser you asked from". (An invitation, which no
+  browser asked for, opens anywhere, for 24 hours.) Opening it shows a page with a POST button, so a mail scanner that prefetches it
+  uses nothing. "Email me a link" answers the same page, in the same time (the email goes out after the answer), whether or not the
+  address is known.
+- **Limits that lock no one out.** Sign-in emails: 3 per address per requester (browser and caller address) per 15 minutes, 10 per
+  caller address per 15 minutes, and 10 per address per hour from everyone. A refused try is not counted, the page says how many
+  minutes are left (`Retry-After` agrees), and Google and GitHub, which are never limited, are offered instead.
 - **Sessions.** 32 random bytes in the cookie, a hash in `board_sessions`, 14 days (`TR_SESSION_DAYS`), "last seen" noted at most
-  every five minutes. Each request reads the person's row, so a role change applies at once; removing a person deletes their
-  sessions. Sign out ends this session; sign out everywhere ends all of the person's.
-- **Moving link-only people.** A person known by `link:<hex>` who opens their link is asked to confirm an email; the link's cookie is
-  the proof it is them. If an admin set an email, only that address moves them. The row's login becomes the email, the link token
-  is cleared, and every place that keeps a login follows in one transaction (boards they created, inbox time, sessions); comments
-  and decisions keep names, so history still shows theirs; `board_people_moves` records old to new, and `people.by_login` follows
-  it (a bridge configured with the old login keeps working). An email already on the board is simply that person: nothing moves.
-- **`TR_AUTH_REQUIRE_VERIFIED=1`** refuses a personal link's cookie for people; Bearer tokens (agents, scripts) are unaffected.
+  every five minutes. On an https board every sign-in cookie is `__Host-` prefixed (`Secure`, `Path=/`, no `Domain`), so no sibling
+  host can plant one. A new sign-in ends the browser's previous session. Each request reads the person's row, so a role change
+  applies at once; removing a person deletes their sessions. Sign out ends this session; sign out everywhere ends all of theirs.
+- **The CSRF rule follows the credential that won.** A valid Bearer token (an agent) needs no origin proof; a write authenticated by a
+  cookie needs one, even when an invalid `Authorization: Bearer` header came with it.
+- **Moving link-only people.** A person known by `link:<hex>` who opens their link sees a confirmation page. Every button on it is a
+  same-origin POST (`/auth/claim`) carrying a value derived from the link, so another site cannot start one; a plain sign-in
+  (`GET /auth/{provider}/start`) never moves anyone. A leaked link must not become someone else's account, so:
+  - with an email an admin set on the row, signing in with that address moves the row; another address is refused. The emailed
+    link is offered only to that address, so a link holder cannot make the board mail anyone else;
+  - with no email set, the sign-in records a **pending claim** and changes nothing: no session, no move, the link keeps working. An
+    admin sees "wants to become x@y" on the People page and approves (the row moves) or rejects (`POST /people/{login}/claim`);
+  - the claim keeps the hash of the link that made it, and the move checks inside its transaction that the row still has that link:
+    a new link or a removal stops a move in flight (a provider round trip, an email link, an approval).
+
+  A move changes the row's login to the email and clears the link token, and every place that keeps a login follows in one
+  transaction (boards they created, inbox time, sessions); comments and decisions keep names, so history still shows theirs;
+  `board_people_moves` records old to new, and `people.by_login` follows it (a bridge configured with the old login keeps working).
+  An email already on the board is simply that person: nothing moves.
+- **`TR_AUTH_REQUIRE_VERIFIED=1`** refuses a personal link's cookie for people; Bearer tokens (agents, scripts) are unaffected. It
+  fails closed: with no sign-in method configured, nobody can sign in with a link either, so configure a method first.
+- **Off means off.** With nothing configured, `/signin` and `/auth/*` answer 404, a stray session cookie is ignored, and no sign-in
+  table is created.
 - **Never logged:** codes, tokens, session ids, link tokens, client secrets, the SMTP password; failures log only an exception's type.
 
 Removing a person, or making them a new link, changes the stored hash: their old token, and therefore their agent, stops at once.
@@ -238,6 +263,12 @@ Be clear about these before you put sensitive work on a board.
   deploy files set none; the board then uses a local model or a person's own key.
 - **No outside audit yet.** The design and code have been reviewed by the maintainers only. An outside security review is on the
   roadmap for the organisation stage.
+- **On a desk, the Tailscale headers are trusted from any client** (pre-existing, unchanged). Without `TR_SERVER_MODE`,
+  `Tailscale-User-Login` names the caller whoever sends it; it is not limited to `TR_TRUSTED_PROXIES` as the sign-in proxy's header
+  is, and a session whose person is gone falls through to it. That is safe only while the board listens on 127.0.0.1 behind
+  `tailscale serve`. Google and GitHub sign-in does not need the board on the internet: the provider redirects the browser, and the
+  code exchange is outbound, so a tailnet-only `https://<host>.ts.net` redirect URI works. If the board is ever exposed (Funnel, a
+  tunnel), `TR_SERVER_MODE=1` is mandatory.
 - **Desk mode trusts the desk.** On a desk with sharing off, every caller is the owner. That is safe only because the board and Hive
   listen on `127.0.0.1`; do not publish a desk board on a network without server mode, people, or a proxy that names callers.
 - **A mailbox is the key for the emailed link.** Whoever reads a person's email can sign in as them for 15 minutes per link.
