@@ -848,7 +848,9 @@ async def route_people(request: Request) -> JSONResponse:
     carries their personal link once (only a hash of it is kept)."""
     cfg = _signin.config()
     if request.method == "GET":
-        return JSONResponse({"people": _people.list_people(_db_path_global), "roles": list(_people.ROLES), "role_info": _people.role_info(),
+        waiting = _signin.claims(_db_path_global) if cfg["on"] else {}
+        rows = [{**p, "claim": waiting.get(p["login"])} for p in _people.list_people(_db_path_global)]
+        return JSONResponse({"people": rows, "roles": list(_people.ROLES), "role_info": _people.role_info(),
                              "signin": {"on": cfg["on"], "methods": cfg["methods"], "mail": bool(cfg["smtp"]), "url": cfg["public"] or None}})
     try:
         data = await request.json()
@@ -882,11 +884,22 @@ async def route_people(request: Request) -> JSONResponse:
 
 
 async def route_person(request: Request) -> JSONResponse:
-    """PATCH /people/{login} {role?, projects?, name?}; DELETE /people/{login}; POST /people/{login}/link — a new link (the old one stops)."""
+    """PATCH /people/{login} {role?, projects?, name?, email?}; DELETE /people/{login}; POST /people/{login}/link: a new link (the old one
+    stops); POST /people/{login}/claim {approve}: approve or reject a link-only person's request to move to a verified email."""
     login = request.path_params["login"]
     try:
         if request.method == "DELETE":
             return JSONResponse({"removed": _people.remove_person(_db_path_global, login)})
+        if request.url.path.endswith("/claim"):
+            # A link-only person asked to move to a verified email no admin had set: approve (the row moves) or reject.
+            data = await request.json()
+            if not isinstance(data, dict) or not isinstance(data.get("approve"), bool):
+                raise ValueError("send {approve: true} or {approve: false}")
+            try:
+                moved = _signin.decide_claim(_db_path_global, login, data["approve"])
+            except _signin.SignInError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=409)
+            return JSONResponse({"person": moved, "approved": data["approve"]})
         if request.url.path.endswith("/link"):
             link = _join_link(request, _people.new_link(_db_path_global, login))
             who = _people.by_login(_db_path_global, login) or {}
@@ -2018,7 +2031,7 @@ class BoardAccess:
             if cfg["on"] and _people.is_link_login(person["login"]):
                 # Sign-in with a verified email is set up: ask a link-only person to confirm theirs. The cookie is still set, as the proof
                 # that this browser holds the link (and, unless TR_AUTH_REQUIRE_VERIFIED, so the link keeps working until they do).
-                resp = _signin_web.confirm_page(cfg, person, cfg["require_verified"])
+                resp = _signin_web.confirm_page(cfg, person, token, cfg["require_verified"])
                 resp.headers.append("set-cookie", cookie)
                 return await resp(scope, receive, send)
             if cfg["require_verified"]:
@@ -2040,8 +2053,7 @@ class BoardAccess:
         if path == "/health" and method in ("GET", "HEAD"):
             return await self.app(scope, receive, send)   # liveness only: a container's health check carries no identity
         if path == "/signin" or path.startswith("/auth/"):
-            link_person = _people.by_token(_db_path_global, link_cookie) if link_cookie else None
-            return await _signin_web.handle(scope, receive, send, _db_path_global, headers, link_person)
+            return await _signin_web.handle(scope, receive, send, _db_path_global, headers, link_cookie)
         cfg = _signin.config()
         session = scope["tr_session"] = _signin.session(_db_path_global, sid) if sid else None
         # Who is calling: an agent's Bearer token first, then a verified-email session, then a personal link's cookie (unless the host
@@ -2201,6 +2213,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/people",          route_people, methods=["GET", "POST"]),
             Route("/people/{login}",  route_person, methods=["PATCH", "DELETE"]),
             Route("/people/{login}/link", route_person, methods=["POST"]),
+            Route("/people/{login}/claim", route_person, methods=["POST"]),
             Route("/ladder",          route_ladder),
             Route("/proposals/{name}", route_proposal),
             Route("/groom",           route_groom),

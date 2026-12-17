@@ -123,6 +123,7 @@
   .signed { display: grid; gap: .2rem; margin: .2rem 0 .8rem; } .signed b { overflow-wrap: anywhere; }
   .signout { display: flex; flex-wrap: wrap; gap: .5rem; } .signout form { margin: 0; }
   .signout .btn { min-height: 44px; }
+  .claimact { display: inline-flex; gap: .4rem; margin-top: .3rem; } .claimact .btn { min-height: 36px; padding: .3rem .8rem; }
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; } .sec-head h3 { margin: 0; }
   .roles-dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: .3rem 0 0; } .roles-dl dt { font-weight: 700; } .roles-dl dd { margin: 0; color: var(--ink-2); }
   /* the first open for someone invited: which boards they have and what they can do */
@@ -1078,6 +1079,8 @@ const personLine = (p) => `${roleName(p.role)} · ${boardsSentence(p.projects)}`
 /* How a person is known: a verified email (Google, GitHub, an email link, Tailscale), an email not signed in with yet, or a link only. */
 const SIGNIN_VIA = { google: 'Google', github: 'GitHub', email: 'an email link', tailscale: 'Tailscale', proxy: 'company sign-in' };
 function verifiedLine(p) {
+  if (p.kind === 'link' && p.claim) return `<span class="vchip vchip--link">link only</span> · wants to become <b>${esc(p.claim.email)}</b> (verified via ${esc(SIGNIN_VIA[p.claim.via] || p.claim.via)})
+    <span class="claimact"><button type="button" class="btn btn--primary" data-pclaim="yes">Approve</button><button type="button" class="btn" data-pclaim="no">Reject</button></span>`;
   if (p.kind === 'link') return `<span class="vchip vchip--link">link only: ask them to confirm their email</span>${p.email ? ` (${esc(p.email)})` : ''}`;
   if (p.verified_at) return `${esc(p.login)} · <span class="vchip">✓ verified email</span>${SIGNIN_VIA[p.verified_via] ? ' via ' + esc(SIGNIN_VIA[p.verified_via]) : ''}`;
   return `${esc(p.login)} · <span class="vchip vchip--wait">not signed in yet</span>`;
@@ -2052,7 +2055,7 @@ function signedInHtml(me) {
   if (si.session) return `<div class="signed"><span>Signed in as <b>${esc(si.email || me.login)}</b></span><span class="vchip">✓ verified via ${esc(si.verified_label || 'email')}</span></div>
     ${outs(true)}${si.sessions > 1 ? `<p class="muted">You are signed in on ${si.sessions} browsers. Sign out everywhere ends all of them.</p>` : ''}`;
   if (si.verified_via === 'tailscale' || si.verified_via === 'proxy') return `<div class="signed"><span>Signed in as <b>${esc(si.email || me.login)}</b></span><span class="vchip">✓ verified via ${esc(si.verified_label)}</span></div>`;
-  if (me.login && me.login.startsWith('link:')) return `${si.on ? '<p class="note">This board now signs people in with a verified email. <a href="/signin">Confirm yours</a> once: your role, boards and history stay, and your personal link stops.</p>' : ''}<p><a class="btn" href="/leave">Sign out on this browser</a></p>`;
+  if (me.login && me.login.startsWith('link:')) return `${si.on ? '<p class="note">This board now signs people in with a verified email. <a href="/auth/claim">Confirm yours</a> once: your role, boards and history stay, and your personal link stops.</p>' : ''}<p><a class="btn" href="/leave">Sign out on this browser</a></p>`;
   return '';
 }
 
@@ -2236,6 +2239,14 @@ $('settings').addEventListener('click', async (ev) => {
   try {
     if (t.closest('[data-pnew]')) return personSheet(null);
     if (t.closest('[data-pedit]')) return personSheet((S.people || []).find((p) => p.login === tr.dataset.login));
+    const cl = t.closest('[data-pclaim]');
+    if (cl) {          // a link-only person asked to move to a verified email: the admin approves or rejects it
+      const p = (S.people || []).find((x) => x.login === tr.dataset.login) || {}, yes = cl.dataset.pclaim === 'yes';
+      cl.disabled = true;
+      try { await api('POST', `/people/${encodeURIComponent(p.login)}/claim`, { approve: yes }); toast(yes ? `${p.name} now signs in as ${p.claim.email}` : `Rejected: ${p.name} stays on their link`); }
+      catch (x) { toast(x.message, true); }
+      return teamAgain();
+    }
     const lb = t.closest('[data-loop]');
     if (lb) {
       const b = $('set-body'); const act = lb.dataset.loop; lb.disabled = true;

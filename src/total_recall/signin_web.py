@@ -126,14 +126,36 @@ def no_access_page(db_path: str, email: str, cookies: list[str] | None = None) -
                 403, cookies=cookies)
 
 
-def confirm_page(cfg: Mapping[str, Any], person: Mapping[str, Any], require: bool) -> Response:
-    """A link-only person opened their old link: ask them to confirm their email once, gently."""
-    want = person.get("email")
-    who = f"sign in as <b>{_esc(want)}</b>" if want else "sign in with the email address you use"
+def confirm_page(cfg: Mapping[str, Any], person: Mapping[str, Any], token: str, require: bool) -> Response:
+    """A link-only person opened their old link: ask them to confirm their email once, gently. Every button is a POST carrying a
+    value derived from the link (``signin.claim_from_link``), so another site cannot start a confirmation in their name. With an
+    email an admin set, signing in with it moves them at once; without one, an admin approves the move first."""
+    want, csrf = person.get("email"), signin.claim_csrf(token)
+    hidden = f'<input type="hidden" name="csrf" value="{_esc(csrf)}">'
+    buttons = "".join(f'<button class="btn" name="provider" value="{m}">{_ICON[m]}<span>Continue with {signin.PROVIDERS[m]["label"]}</span></button>'
+                      for m in ("google", "github") if cfg.get(m))
+    parts = [f'<form method="post" action="/auth/claim">{hidden}{buttons}</form>'] if buttons else []
+    if cfg.get("smtp") and want:     # the email link only to the address an admin set: never to one the link holder types
+        if parts:
+            parts.append('<div class="or">or</div>')
+        parts.append(f'<form method="post" action="/auth/email"><input type="hidden" name="claim" value="{_esc(csrf)}">'
+                     f'<input type="hidden" name="email" value="{_esc(want)}"><button class="btn btn--primary">Email a sign-in link to {_esc(want)}</button></form>')
+    if want:
+        what = f"sign in as <b>{_esc(want)}</b>. Your role, your boards and your history stay as they are, and your old link stops working."
+    else:
+        what = ("sign in with the email address you use. The board's owner then approves the change; until then nothing changes, and your "
+                "role, boards and history stay as they are.")
     later = "" if require else "<p class='foot'><a href='/board'>Not now, open the board</a> (your link keeps working for the moment)</p>"
+    if not parts:
+        parts = ["<p>Ask the board's owner to set the email you use on the People page, then open your link again.</p>"]
     return page("Confirm it's you", f"<h1>Confirm it's you, {_esc(person.get('name'))}</h1><p>This board now signs people in with a verified "
-                f"email instead of a personal link. Confirm once: {who}. Your role, your boards and your history stay as they are, and your old "
-                f"link stops working.</p>{methods_html(cfg, '/board', want or '')}{later}")
+                f"email instead of a personal link. Confirm once: {what}</p>{''.join(parts)}{later}")
+
+
+def pending_page(email: str, require: bool) -> Response:
+    later = "" if require else " Until then, your personal link keeps working."
+    return page("Waiting for approval", f"<h1>Almost there</h1><p>You confirmed <b>{_esc(email)}</b>. The board's owner approves the change on "
+                f"the People page; after that, sign in with that address.{later}</p><p><a class=btn href='/board'>Open the board</a></p>")
 
 
 def error_page(msg: str, status: int = 400) -> Response:
@@ -188,17 +210,26 @@ def _signed_in(db_path: str, scope, headers: Mapping[str, str], cfg: Mapping[str
     return _redirect(signin.safe_next(result.get("next") or "/board"), cookies)
 
 
-async def handle(scope, receive, send, db_path: str, headers: Mapping[str, str], link_person: Mapping[str, Any] | None) -> None:
-    """Answer one /signin or /auth/... request. ``link_person`` is the person behind a personal link's cookie in this browser, the
-    proof that a link-only person is confirming their email."""
-    resp = await _route(scope, receive, db_path, headers, link_person)
+async def handle(scope, receive, send, db_path: str, headers: Mapping[str, str], link_token: str | None) -> None:
+    """Answer one /signin or /auth/... request. ``link_token`` is a personal link's cookie in this browser: with the CSRF value of the
+    confirmation page's forms, the proof that a link-only person is confirming their email."""
+    resp = await _route(scope, receive, db_path, headers, link_token)
     await resp(scope, receive, send)
 
 
-async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_person: Mapping[str, Any] | None) -> Response:
+def _claimed(db_path: str, scope, headers: Mapping[str, str], cfg: Mapping[str, Any], c: Mapping[str, Any], emails: list[str],
+             primary: str | None, via: str, next_path: str) -> Response:
+    """A link-only person signed in from their confirmation page: moved (signed in), known (signed in as that person), or pending."""
+    out = signin.claim(db_path, c, emails, primary, via)
+    if out["outcome"] == "pending":
+        return pending_page(out["email"], cfg["require_verified"])
+    result = signin.finish(db_path, out["email"], via)
+    return _signed_in(db_path, scope, headers, cfg, {**result, "next": next_path, "moved": out["outcome"] == "moved"})
+
+
+async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_token: str | None) -> Response:
     cfg = signin.config()
     path, method, q = scope["path"], scope["method"], _query(scope)
-    migrate = link_person["login"] if link_person and people.is_link_login(link_person.get("login")) else None
     sid = _cookie(headers, SID)
 
     if path == "/auth/signout" and method == "POST":
@@ -215,10 +246,27 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
     if path == "/signin" and method in ("GET", "HEAD"):
         return signin_page(cfg, q.get("next", "/board"))
 
+    if path == "/auth/claim" and method in ("GET", "HEAD"):        # the confirmation page again (Settings > You links here)
+        person = people.by_token(db_path, link_token) if link_token else None
+        if not person or not people.is_link_login(person["login"]):
+            return _redirect("/signin")
+        return confirm_page(cfg, person, link_token or "", cfg["require_verified"])
+    if path == "/auth/claim" and method == "POST":
+        form = await _form(receive)
+        c = signin.claim_from_link(db_path, link_token, form.get("csrf"))
+        provider = form.get("provider", "")
+        if not c:
+            return error_page("This confirmation did not come from your link's page. Open your personal link again.", 403)
+        try:
+            url, state = signin.begin(db_path, provider, "/board", c)
+        except signin.SignInError as exc:
+            return error_page(str(exc), 404)
+        return _redirect(url, [f"{STATE}={state}; Path=/auth/; HttpOnly; SameSite=Lax; Max-Age={signin.STATE_SECONDS}{_secure(scope, headers)}"])
+
     for provider in ("google", "github"):
         if path == f"/auth/{provider}/start" and method in ("GET", "HEAD"):
             try:
-                url, state = signin.begin(db_path, provider, q.get("next", "/board"), migrate)
+                url, state = signin.begin(db_path, provider, q.get("next", "/board"))      # a plain sign-in: it never moves a row
             except signin.SignInError as exc:
                 return error_page(str(exc), 404)
             cookie = f"{STATE}={state}; Path=/auth/; HttpOnly; SameSite=Lax; Max-Age={signin.STATE_SECONDS}{_secure(scope, headers)}"
@@ -230,14 +278,18 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
                             400, cookies=[clear])
             try:
                 got = signin.complete(db_path, provider, q.get("state", ""), _cookie(headers, STATE), q.get("code", ""), q.get("iss"))
-                emails = signin.choose(db_path, got["emails"], got["primary"], got["migrate"])
+                if got["claim"]:
+                    resp = _claimed(db_path, scope, headers, cfg, got["claim"], got["emails"], got["primary"], provider, got["next"])
+                    resp.headers.append("set-cookie", clear)
+                    return resp
+                emails = signin.choose(db_path, got["emails"], got["primary"])
                 if len(emails) > 1:
-                    key = signin.keep_choice(db_path, emails, provider, got["next"], got["migrate"])
+                    key = signin.keep_choice(db_path, emails, provider, got["next"])
                     buttons = "".join(f'<button class="btn" name="email" value="{_esc(e)}">{_esc(e)}</button>' for e in emails)
                     return page("Which email?", f"<h1>Which email is you here?</h1><p>Your {signin.PROVIDERS[provider]['label']} account has "
                                 f"several verified addresses this board knows.</p><form method=post action=/auth/pick><input type=hidden name=k "
                                 f"value='{_esc(key)}'>{buttons}</form>", cookies=[clear])
-                result = signin.finish(db_path, emails[0], provider, got["migrate"])
+                result = signin.finish(db_path, emails[0], provider)
             except signin.SignInError as exc:
                 resp = error_page(str(exc))
                 resp.headers.append("set-cookie", clear)
@@ -253,7 +305,7 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
         if not kept or chosen not in kept["emails"]:
             return error_page("This choice has expired. Start again.")
         try:
-            result = signin.finish(db_path, chosen, kept["via"], kept.get("migrate"))
+            result = signin.finish(db_path, chosen, kept["via"])
         except signin.SignInError as exc:
             return error_page(str(exc))
         return _signed_in(db_path, scope, headers, cfg, {**result, "next": kept["next"]})
@@ -269,8 +321,12 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
         if not signin.allowed(db_path, "ip", ip) or not signin.allowed(db_path, "email", email):
             return page("Slow down", "<h1>Too many sign-in emails</h1><p>Wait a few minutes, then ask again.</p>", 429, headers={"Retry-After": "900"})
         nxt = form.get("next", "/board")
+        # Only the confirmation page's form (with its CSRF value) makes this a link-only person's confirmation, and then the link goes
+        # only to the email an admin set for them (signin.send_link).
+        c = signin.claim_from_link(db_path, link_token, form.get("claim")) if form.get("claim") else None
+
         def send() -> None:
-            signin.send_link(db_path, email, nxt, migrate)
+            signin.send_link(db_path, email, nxt, c)
         signin.background(send)
         return page("Check your email", f"<h1>Check your email</h1><p>If <b>{_esc(email)}</b> can sign in to this board, a sign-in link is on "
                     "its way. It works once, for 15 minutes.</p><p class=small>Nothing arrived? Check the address and your spam folder, or ask the "
@@ -289,7 +345,9 @@ async def _route(scope, receive, db_path: str, headers: Mapping[str, str], link_
         if not kept:
             return error_page("This sign-in link has expired or was already used. Ask for a new one.", 410)
         try:
-            result = signin.finish(db_path, kept["email"], "email", kept.get("migrate"))
+            if kept.get("claim"):
+                return _claimed(db_path, scope, headers, cfg, kept["claim"], [kept["email"]], kept["email"], "email", kept.get("next") or "/board")
+            result = signin.finish(db_path, kept["email"], "email")
         except signin.SignInError as exc:
             return error_page(str(exc))
         return _signed_in(db_path, scope, headers, cfg, {**result, "next": kept.get("next")})

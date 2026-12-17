@@ -549,16 +549,31 @@ def linked(board):
     return c, path, lee, tok, card
 
 
-def test_a_link_person_is_asked_to_confirm_and_moves_to_their_email(linked, fake):
+def csrf_of(page: str) -> str:
+    return page.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+
+
+def confirm(c, fake, tok, provider="google"):
+    """A link-only person opens their link and presses a provider on the confirmation page (a same-origin POST with its CSRF value)."""
+    c.cookies.clear()
+    page = c.get(f"/join?t={tok}")
+    assert page.status_code == 200 and "Confirm it" in page.text
+    c.cookies.set("tr_person", tok)
+    r = c.post("/auth/claim", data={"csrf": csrf_of(page.text), "provider": provider}, headers=ORIGIN)
+    assert r.status_code == 303, r.text
+    code, state, _ = fake.authorize(r.headers["location"])
+    return c.get(f"/auth/{provider}/callback?state={state}&code={code}")
+
+
+def test_a_link_person_with_an_admin_set_email_moves_to_it(linked, fake):
     c, path, lee, tok, card = linked
     assert c.patch(f"/people/{lee['login']}", json={"email": "Lee@Acme.com"}, headers={**CHRIS, **ORIGIN}).status_code == 200
     c.cookies.clear()
     r = c.get(f"/join?t={tok}")
-    assert r.status_code == 200 and "Confirm it" in r.text and "lee@acme.com" in r.text and "Not now" in r.text
+    assert r.status_code == 200 and "lee@acme.com" in r.text and "Not now" in r.text
     assert any(v.startswith(f"tr_person={tok}") for v in r.headers.get_list("set-cookie"))
-    c.cookies.set("tr_person", tok)
     fake.google_claims = {"email": "lee@acme.com", "email_verified": True}
-    r, _ = google(c, fake)
+    r = confirm(c, fake, tok)
     assert r.status_code == 303 and any(v.startswith("tr_person=;") for v in r.headers.get_list("set-cookie"))
     moved = people.by_login(path, "lee@acme.com")
     assert (moved["name"], moved["role"], moved["projects"], moved["has_link"]) == ("Lee", "maintainer", ["alpha", "lee-board"], False)
@@ -569,40 +584,57 @@ def test_a_link_person_is_asked_to_confirm_and_moves_to_their_email(linked, fake
     assert c.get("/whoami", headers={"Authorization": f"Bearer {tok}"}).status_code == 403             # the old link is revoked
     me_ = whoami(c, sid_of(r)).json()
     assert (me_["name"], me_["role"]) == ("Lee", "maintainer")
-    comments = c.get(f"/tasks/{card}/comments", headers={"Cookie": f"tr_sid={sid_of(r)}"}).json()
+    comments = c.get(f"/tasks/{card}/comments", headers={"Cookie": cookie(sid_of(r))}).json()
     assert any(x.get("author") == "Lee" and x.get("body") == "my note" for x in comments["results"])   # history keeps the name
-    access = c.get("/boards/lee-board/access", headers={"Cookie": f"tr_sid={sid_of(r)}"}).json()
+    access = c.get("/boards/lee-board/access", headers={"Cookie": cookie(sid_of(r))}).json()
     assert access["can_manage"]                                                         # still the board's creator
 
 
 def test_the_wrong_email_does_not_move_anyone(linked, fake):
     c, path, lee, tok, _ = linked
     c.patch(f"/people/{lee['login']}", json={"email": "lee@acme.com"}, headers={**CHRIS, **ORIGIN})
-    c.cookies.clear()
-    c.cookies.set("tr_person", tok)
     fake.google_claims = {"email": "lee@gmail.example", "email_verified": True}
-    r, _ = google(c, fake)
+    r = confirm(c, fake, tok)
     assert r.status_code == 400 and "lee@acme.com" in r.text
     assert people.by_login(path, lee["login"])["login"] == lee["login"] and people.by_token(path, tok)
 
 
-def test_with_no_email_set_any_verified_email_moves_them_and_the_admin_sees_it(linked, fake):
+def test_with_no_email_set_the_move_waits_for_an_admin(linked, fake):
     c, path, lee, tok, _ = linked
-    c.cookies.clear()
-    c.cookies.set("tr_person", tok)
     fake.github_emails = [{"email": "lee@home.example", "primary": True, "verified": True}]
-    r, _ = github(c, fake)
-    assert r.status_code == 303
+    r = confirm(c, fake, tok, "github")
+    assert r.status_code == 200 and "approves" in r.text and not sid_of(r)                # pending: no session, no access
+    assert people.by_login(path, lee["login"])["login"] == lee["login"] and people.by_token(path, tok)
     c.cookies.clear()
-    row = next(p for p in c.get("/people", headers={**CHRIS}).json()["people"] if p["name"] == "Lee")
-    assert row["login"] == "lee@home.example" and row["verified_via"] == "github" and row["kind"] == "email"
+    row = next(p for p in c.get("/people", headers=CHRIS).json()["people"] if p["name"] == "Lee")
+    assert row["kind"] == "link" and row["claim"]["email"] == "lee@home.example" and row["claim"]["via"] == "github"
+    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True}, headers={**CHRIS, **ORIGIN})
+    assert r.status_code == 200 and r.json()["person"]["login"] == "lee@home.example"
+    row = next(p for p in c.get("/people", headers=CHRIS).json()["people"] if p["name"] == "Lee")
+    assert row["login"] == "lee@home.example" and row["verified_via"] == "github" and row["kind"] == "email" and not row["claim"]
 
 
-def test_a_link_person_confirms_by_email_link(linked, outbox):
+def test_an_admin_rejects_a_claim(linked, fake):
     c, path, lee, tok, _ = linked
+    fake.google_claims = {"email": "who@else.example", "email_verified": True}
+    confirm(c, fake, tok)
     c.cookies.clear()
+    assert c.post(f"/people/{lee['login']}/claim", json={"approve": False}, headers={**CHRIS, **ORIGIN}).json()["approved"] is False
+    assert people.by_login(path, lee["login"])["login"] == lee["login"]
+    assert c.post(f"/people/{lee['login']}/claim", json={"approve": True}, headers={**CHRIS, **ORIGIN}).status_code == 404
+    _, guest_tok = people.add_person(path, name="G", role=people.GUEST, projects=["alpha"])
+    assert c.post(f"/people/{lee['login']}/claim", json={"approve": True},
+                  headers={"Authorization": f"Bearer {guest_tok}", **ORIGIN}).status_code == 403            # admins only
+
+
+def test_a_link_person_confirms_by_email_link_to_the_admin_set_address(linked, outbox):
+    c, path, lee, tok, _ = linked
+    c.patch(f"/people/{lee['login']}", json={"email": "lee@mail.example"}, headers={**CHRIS, **ORIGIN})
+    c.cookies.clear()
+    page = c.get(f"/join?t={tok}")
+    assert "Email a sign-in link to lee@mail.example" in page.text
     c.cookies.set("tr_person", tok)
-    c.post("/auth/email", data={"email": "lee@mail.example"}, headers=ORIGIN)
+    c.post("/auth/email", data={"email": "lee@mail.example", "claim": csrf_of(page.text)}, headers=ORIGIN)
     assert outbox and outbox[-1]["to"] == "lee@mail.example"
     r = c.post("/auth/email/verify", data={"t": _link(outbox[-1])}, headers=ORIGIN)
     assert r.status_code == 303 and people.by_login(path, "lee@mail.example")["name"] == "Lee"

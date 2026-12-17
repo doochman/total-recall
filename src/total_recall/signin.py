@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -144,6 +145,9 @@ def _db(db_path: str) -> sqlite3.Connection:
                  "created_at REAL NOT NULL, expires_at REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS board_signin_tries (kind TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS board_people_moves (old_login TEXT PRIMARY KEY, new_login TEXT NOT NULL, at REAL NOT NULL, via TEXT)")
+    # A link-only person who signed in with an email no admin set for them: the move waits for an admin (one claim per row).
+    conn.execute("CREATE TABLE IF NOT EXISTS board_people_claims (login TEXT PRIMARY KEY, email TEXT NOT NULL, via TEXT NOT NULL, "
+                 "link_hash TEXT NOT NULL, at REAL NOT NULL)")
     return conn
 
 
@@ -273,14 +277,13 @@ def admin_name(db_path: str) -> str:
     return admins[0] if admins else "the person who runs this board"
 
 
-class Moved(SignInError):
-    pass
-
-
-def adopt(db_path: str, old_login: str, email: str, via: str) -> dict[str, Any]:
+def adopt(db_path: str, old_login: str, email: str, via: str, link_hash: str) -> dict[str, Any]:
     """Move a link-only person to their verified email: the row's login becomes the email, their old link stops, and every place that
     keeps a login follows (boards they created, inbox time, sessions). Their name, role and boards stay, so history, which names people,
-    still shows them. The move is recorded in ``board_people_moves`` (old to new), which ``people.by_login`` follows."""
+    still shows them. The move is recorded in ``board_people_moves`` (old to new), which ``people.by_login`` follows.
+
+    Called only for an email an admin set on the row (``claim``) or approved (``approve_claim``). ``link_hash`` is the hash of the link
+    that started it: inside the transaction the row must still have that link, so a link replaced or revoked meanwhile stops the move."""
     email = people.normal_email(email)
     if not email or not people.is_link_login(old_login):
         raise SignInError("Only someone known by a personal link can confirm an email.")
@@ -290,13 +293,15 @@ def adopt(db_path: str, old_login: str, email: str, via: str) -> dict[str, Any]:
     try:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            row = conn.execute("SELECT email FROM board_people WHERE login = ?", (old_login,)).fetchone()
+            row = conn.execute("SELECT email, token_hash FROM board_people WHERE login = ?", (old_login,)).fetchone()
             if row is None:
                 raise SignInError("This personal link's person is no longer on the board.")
+            if not row[1] or not link_hash or not hmac.compare_digest(row[1].encode(), link_hash.encode()):
+                raise SignInError("This personal link was replaced or removed, so nothing was changed. Ask the board's owner for a new one.")
             if row[0] and row[0] != email:
-                raise SignInError(f"This link is for {row[0]}. Sign in with that address, or ask {admin_name(db_path)} to change it.")
+                raise SignInError(f"This link is for {row[0]}. Sign in with that address, or ask the board's owner to change it.")
             if conn.execute("SELECT 1 FROM board_people WHERE login = ?", (email,)).fetchone():
-                raise SignInError(f"{email} is already on this board as someone else. Ask {admin_name(db_path)} to sort it out.")
+                raise SignInError(f"{email} is already on this board as someone else. Ask the board's owner to sort it out.")
             now = time.time()
             conn.execute("UPDATE board_people SET login = ?, email = ?, token_hash = NULL, token_expires = NULL, verified_via = ?, verified_at = ? "
                          "WHERE login = ?", (email, email, via, now, old_login))
@@ -310,6 +315,7 @@ def adopt(db_path: str, old_login: str, email: str, via: str) -> dict[str, Any]:
                 conn.execute("DELETE FROM board_presence WHERE person = ?", (old_login,))
             conn.execute("UPDATE board_sessions SET login = ? WHERE login = ?", (email, old_login))
             conn.execute("INSERT OR REPLACE INTO board_people_moves VALUES (?,?,?,?)", (old_login, email, now, via))
+            conn.execute("DELETE FROM board_people_claims WHERE login = ?", (old_login,))
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -333,17 +339,11 @@ def note_verified(db_path: str, login: str, via: str) -> None:
         conn.close()
 
 
-def choose(db_path: str, verified: list[str], primary: str | None, migrate: str | None, env: Mapping[str, str] | None = None) -> list[str]:
-    """Which of a provider's verified emails is this person. One email: decided. Several: the person picks among them (GitHub).
-    A link-only person confirming: the email an admin set, if one was, else the primary. Anyone else: the primary when it is on the
-    board, else the one verified email on the board, else the choice among those on the board, else the primary (who is then nobody)."""
-    verified = list(dict.fromkeys(e for e in (people.normal_email(v) for v in verified) if e))
-    primary = people.normal_email(primary or "") or None
-    if not verified:
-        raise SignInError("Your account has no verified email address. Verify one with the provider, then try again.")
-    expected = _expected(db_path, migrate)
-    if expected and expected in verified:
-        return [expected]
+def choose(db_path: str, verified: list[str], primary: str | None, env: Mapping[str, str] | None = None) -> list[str]:
+    """Which of a provider's verified emails is this person. One email: decided. Several: the person picks among them (GitHub):
+    the primary when it is on the board, else the one verified email on the board, else the choice among those on the board, else the
+    primary (who is then nobody)."""
+    verified, primary = _clean_list(verified, primary)
     on_board = [e for e in verified if known(db_path, e, env)]
     if primary in on_board:
         return [primary]
@@ -352,33 +352,127 @@ def choose(db_path: str, verified: list[str], primary: str | None, migrate: str 
     return [primary if primary in verified else verified[0]]
 
 
-def _still_link(db_path: str, login: str | None) -> bool:
-    """Is ``login`` a link-only person still on the board (not yet moved)?"""
-    return bool(login) and people.is_link_login(login) and (people.by_login(db_path, login or "") or {}).get("login") == login
+def _clean_list(verified: list[str], primary: str | None) -> tuple[list[str], str | None]:
+    out = list(dict.fromkeys(e for e in (people.normal_email(v) for v in verified) if e))
+    if not out:
+        raise SignInError("Your account has no verified email address. Verify one with the provider, then try again.")
+    return out, people.normal_email(primary or "") or None
 
 
-def _expected(db_path: str, login: str | None) -> str | None:
-    """The email an admin set for a link-only person to confirm, if any."""
-    return (people.by_login(db_path, login or "") or {}).get("email") if _still_link(db_path, login) else None
+# ── link-only people confirming an email ───────────────────────────────────────────────────────────────────────────────
+def link_hash(token: str) -> str:
+    """The hash a People row keeps for its personal link (``token_hash``)."""
+    return people._hash(token)
 
 
-def finish(db_path: str, email: str, via: str, migrate: str | None, env: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """The last step of every sign-in: a verified email becomes a session. Returns {sid, login, email, person (or None), moved}."""
+def claim_csrf(token: str) -> str:
+    """The value the confirmation page's forms carry: derived from the link itself, so another site cannot know it."""
+    return hmac.new(token.encode(), b"tr-signin-claim", hashlib.sha256).hexdigest()[:32]
+
+
+def claim_from_link(db_path: str, token: str | None, csrf: str | None) -> dict[str, str] | None:
+    """A claim may start only from the confirmation page: the browser holds a live link of a link-only person, and the form carries
+    that link's CSRF value. Returns {login, link_hash}, or None."""
+    if not token or not csrf or not csrf.isascii() or not token.isascii():
+        return None
+    person = people.by_token(db_path, token)
+    if not person or not people.is_link_login(person["login"]) or not hmac.compare_digest(claim_csrf(token).encode(), csrf.encode()):
+        return None
+    return {"login": person["login"], "link_hash": link_hash(token)}
+
+
+def _link_row(db_path: str, c: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The link-only row a claim is about, if it still has the link the claim started with."""
+    login, lh = (c or {}).get("login") or "", (c or {}).get("link_hash") or ""
+    conn = people._db(db_path)
+    try:
+        r = conn.execute("SELECT login, name, role, email, token_hash FROM board_people WHERE login = ?", (login,)).fetchone()
+    finally:
+        conn.close()
+    if not r or not people.is_link_login(r[0]) or not r[4] or not lh or not hmac.compare_digest(r[4].encode(), lh.encode()):
+        raise SignInError("This personal link was replaced or removed, so nothing was changed. Ask the board's owner for a new one.")
+    return {"login": r[0], "name": r[1], "role": r[2], "email": r[3]}
+
+
+def claim(db_path: str, c: Mapping[str, Any], verified: list[str], primary: str | None, via: str,
+          env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """A link-only person signed in from their confirmation page. Outcomes:
+
+    * ``moved``: an admin set an email on the row and it is among the verified ones: the row moves to it (``adopt``);
+    * ``known``: one of the verified emails is already someone on the board: they are simply that person, nothing moves;
+    * ``pending``: no email was set: a claim waits for an admin on the People page. Nothing changes and no access is given.
+
+    A set email that is not among the verified ones is refused."""
+    row = _link_row(db_path, c)
+    verified, primary = _clean_list(verified, primary)
+    if row["email"]:
+        if row["email"] not in verified:
+            raise SignInError(f"This link is for {row['email']}, and that address is not verified on this account. Sign in with the "
+                              "account that has it, or ask the board's owner to change it.")
+        adopt(db_path, row["login"], row["email"], via, c["link_hash"])
+        return {"outcome": "moved", "email": row["email"], "name": row["name"]}
+    on_board = [e for e in verified if known(db_path, e, env)]
+    if on_board:
+        return {"outcome": "known", "email": primary if primary in on_board else on_board[0], "name": row["name"]}
+    email = primary if primary in verified else verified[0]
+    conn = _db(db_path)
+    try:
+        conn.execute("INSERT OR REPLACE INTO board_people_claims VALUES (?,?,?,?,?)", (row["login"], email, via, c["link_hash"], time.time()))
+    finally:
+        conn.close()
+    log.info("sign-in: a link-only person asked to move to a verified email via %s (waits for an admin)", via)
+    return {"outcome": "pending", "email": email, "name": row["name"]}
+
+
+def claims(db_path: str) -> dict[str, dict[str, Any]]:
+    """Claims waiting for an admin, by login: {email, via, at}. Reads only; nothing is created on a board that never had one."""
+    try:
+        conn = sqlite3.connect(db_path, timeout=10)
+        try:
+            rows = conn.execute("SELECT login, email, via, at FROM board_people_claims").fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}
+    return {r[0]: {"email": r[1], "via": r[2], "at": r[3]} for r in rows}
+
+
+def decide_claim(db_path: str, login: str, approve: bool) -> dict[str, Any] | None:
+    """An admin approves (the row moves, if it still has the link the claim was made with) or rejects a claim. Returns the person
+    after an approval, None after a rejection; KeyError when there is no claim."""
+    conn = _db(db_path)
+    try:
+        r = conn.execute("SELECT email, via, link_hash FROM board_people_claims WHERE login = ?", (login,)).fetchone()
+        if not r:
+            raise KeyError(login)
+        if not approve:
+            conn.execute("DELETE FROM board_people_claims WHERE login = ?", (login,))
+            return None
+    finally:
+        conn.close()
+    try:
+        return adopt(db_path, login, r[0], r[1], r[2])
+    except SignInError:
+        conn = _db(db_path)
+        try:
+            conn.execute("DELETE FROM board_people_claims WHERE login = ?", (login,))   # stale (a new link, a taken email): drop it
+        finally:
+            conn.close()
+        raise
+
+
+def finish(db_path: str, email: str, via: str, env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The last step of every sign-in: a verified email becomes a session. Returns {sid, login, email, person (or None)}."""
     cfg = config(env)
     email = people.normal_email(email)
     if not email:
         raise SignInError("The provider did not give a usable email address.")
-    moved = False
-    if _still_link(db_path, migrate) and not known(db_path, email, env):
-        # A link-only person confirming: their row moves to this email. (An email already on the board is simply that person.)
-        adopt(db_path, migrate or "", email, via)
-        moved = True
     person = people.by_login(db_path, email)
     if person:
         note_verified(db_path, email, via)
     sid = start_session(db_path, email, email, via, cfg["session_days"])
     log.info("sign-in: a session started via %s (%s)", via, "known" if person or email in people.settings(env)["owners"] else "unknown")
-    return {"sid": sid, "login": email, "email": email, "person": person, "moved": moved}
+    return {"sid": sid, "login": email, "email": email, "person": person}
 
 
 # ── the providers ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -391,15 +485,17 @@ def redirect_uri(cfg: Mapping[str, Any], provider: str) -> str:
     return f"{cfg['public']}/auth/{provider}/callback"
 
 
-def begin(db_path: str, provider: str, next_path: str, migrate: str | None, env: Mapping[str, str] | None = None) -> tuple[str, str]:
-    """Start a provider round trip. Returns (the provider's URL to send the browser to, the state for the cookie)."""
+def begin(db_path: str, provider: str, next_path: str, claim_of: Mapping[str, str] | None = None,
+          env: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """Start a provider round trip. Returns (the provider's URL to send the browser to, the state for the cookie). ``claim_of``
+    ({login, link_hash}, from ``claim_from_link``) makes it a link-only person's confirmation; a plain sign-in never moves a row."""
     cfg = config(env)
     app = cfg.get(provider)
     if provider not in PROVIDERS or not app:
         raise SignInError("That way of signing in is not set up on this board.")
     verifier, nonce = secrets.token_urlsafe(48), secrets.token_urlsafe(24)
     state = _put(db_path, "oauth", {"provider": provider, "verifier": verifier, "nonce": nonce, "next": safe_next(next_path),
-                                    "migrate": migrate}, STATE_SECONDS)
+                                    "claim": dict(claim_of) if claim_of else None}, STATE_SECONDS)
     q = {"client_id": app["id"], "redirect_uri": redirect_uri(cfg, provider), "response_type": "code", "scope": PROVIDERS[provider]["scope"],
          "state": state, "code_challenge": _b64url(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method": "S256"}
     if provider == "google":
@@ -412,8 +508,7 @@ def begin(db_path: str, provider: str, next_path: str, migrate: str | None, env:
 def complete(db_path: str, provider: str, state: str, cookie_state: str | None, code: str, iss: str | None = None,
              env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """The provider sent the browser back. Check the state against the cookie and the stored round trip (used up here, so a replayed
-    callback fails), exchange the code, and return {emails (verified), primary, next, migrate, via}."""
-    import hmac
+    callback fails), exchange the code, and return {emails (verified), primary, next, claim, via}."""
     cfg = config(env)
     app = cfg.get(provider)
     if provider not in PROVIDERS or not app:
@@ -443,7 +538,7 @@ def complete(db_path: str, provider: str, state: str, cookie_state: str | None, 
             emails, primary = _google_email(tokens, app["id"], kept["nonce"])
         else:
             emails, primary = _github_emails(http, tokens["access_token"])
-    return {"emails": emails, "primary": primary, "next": kept.get("next") or "/board", "migrate": kept.get("migrate"), "via": provider}
+    return {"emails": emails, "primary": primary, "next": kept.get("next") or "/board", "claim": kept.get("claim"), "via": provider}
 
 
 def _claims(id_token: str) -> dict[str, Any]:
@@ -492,9 +587,9 @@ def _github_emails(http, access_token: str) -> tuple[list[str], str | None]:
     return verified, primary
 
 
-def keep_choice(db_path: str, emails: list[str], via: str, next_path: str, migrate: str | None) -> str:
+def keep_choice(db_path: str, emails: list[str], via: str, next_path: str) -> str:
     """Several verified emails could be this person: keep them for the page where they pick one. Returns the key for that page."""
-    return _put(db_path, "pick", {"emails": emails, "via": via, "next": next_path, "migrate": migrate}, STATE_SECONDS)
+    return _put(db_path, "pick", {"emails": emails, "via": via, "next": next_path}, STATE_SECONDS)
 
 
 def take_choice(db_path: str, key: str) -> dict[str, Any] | None:
@@ -539,18 +634,24 @@ def email_link_text(cfg: Mapping[str, Any], link: str, minutes: int, name: str |
             f"It works once, for {minutes} minutes. If you did not ask for it, ignore this message: nothing happens without the link.\n")
 
 
-def send_link(db_path: str, email: str, next_path: str = "/board", migrate: str | None = None, env: Mapping[str, str] | None = None) -> bool:
-    """Email a one-time sign-in link to ``email`` if it is on the board (or a link-only person confirming it). Returns whether one
-    was sent. Called after the answer is sent (``background``), so the caller learns nothing from the timing."""
+def send_link(db_path: str, email: str, next_path: str = "/board", claim_of: Mapping[str, str] | None = None,
+              env: Mapping[str, str] | None = None) -> bool:
+    """Email a one-time sign-in link to ``email`` if it is on the board, or if it is the email an admin set for the link-only person
+    confirming (``claim_of``). Never to any other address. Returns whether one was sent. Called after the answer is sent
+    (``background``), so the caller learns nothing from the timing."""
     cfg = config(env)
     email = people.normal_email(email)
     if not (cfg["smtp"] and email):
         return False
-    expected = _expected(db_path, migrate)
-    confirming = _still_link(db_path, migrate) and (not expected or expected == email)
-    if not (known(db_path, email, env) or confirming):
+    confirming = None
+    if claim_of:
+        try:
+            confirming = dict(claim_of) if _link_row(db_path, claim_of)["email"] == email else None
+        except SignInError:
+            confirming = None
+    if not (confirming or known(db_path, email, env)):
         return False
-    token = _put(db_path, "email", {"email": email, "next": safe_next(next_path), "migrate": migrate}, EMAIL_LINK_SECONDS)
+    token = _put(db_path, "email", {"email": email, "next": safe_next(next_path), "claim": confirming}, EMAIL_LINK_SECONDS)
     link = f"{cfg['public']}/auth/email/verify?t={token}"
     try:
         mailer(cfg["smtp"], email, "Your sign-in link for Total Recall", email_link_text(cfg, link, EMAIL_LINK_SECONDS // 60))
@@ -565,7 +666,7 @@ def send_invite(db_path: str, email: str, name: str, inviter: str, env: Mapping[
     cfg = config(env)
     if not cfg["smtp"]:
         return False
-    token = _put(db_path, "email", {"email": email, "next": "/board", "migrate": None}, INVITE_SECONDS)
+    token = _put(db_path, "email", {"email": email, "next": "/board", "claim": None}, INVITE_SECONDS)
     body = (f"Hi {name or 'there'},\n\n{inviter or 'Someone'} invited you to their Total Recall board, the backlog their coding agents and "
             f"people work from.\n\nOpen this link to sign in (it works once, for 24 hours):\n\n{cfg['public']}/auth/email/verify?t={token}\n\n"
             f"Later, open {cfg['public']} and sign in as {email} with {invite_methods(cfg)}.\n")
@@ -594,5 +695,5 @@ def peek_email_link(db_path: str, token: str) -> dict[str, Any] | None:
 
 
 def use_email_link(db_path: str, token: str) -> dict[str, Any] | None:
-    """Use an emailed link up: {email, next, migrate}, or None when unknown, used or expired."""
+    """Use an emailed link up: {email, next, claim}, or None when unknown, used or expired."""
     return _take(db_path, "email", token)

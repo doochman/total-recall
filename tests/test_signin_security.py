@@ -54,3 +54,112 @@ def test_an_invalid_bearer_does_not_switch_off_the_origin_check(board, fake):
     _, tok = people.add_person(path, name="Bot", role=people.MAINTAINER, projects=["alpha"])
     r = c.post("/tasks", headers={"Cookie": ts.cookie(sid), "Authorization": f"Bearer {tok}"}, json=body)
     assert r.status_code == 200                                  # a valid agent token: no browser, no origin proof needed
+
+
+# ── H1: a leaked link never becomes an account under someone else's email ────────────────────────────────────────────
+def _link_admin(path, name="Lee"):
+    return people.add_person(path, name=name, role=people.ADMIN, projects="*")
+
+
+def test_a_leaked_link_cannot_bind_an_admin_row_to_the_attackers_email(board, fake):
+    c, path = board
+    lee, tok = _link_admin(path)
+    fake.google_claims = {"email": "attacker@evil.example", "email_verified": True}
+    r = ts.confirm(c, fake, tok)                                   # the attacker holds the leaked link and confirms with their address
+    assert r.status_code == 200 and not sid_of(r)                   # a pending claim: no session, no access
+    assert people.by_login(path, "attacker@evil.example") is None
+    assert people.by_token(path, tok)["login"] == lee["login"]       # the real Lee keeps their link
+    c.cookies.clear()
+    assert c.get("/whoami", headers={"Cookie": "tr_person=" + tok}).json()["login"] == lee["login"]   # no extra access from the claim
+
+
+def test_plain_sign_in_with_a_link_cookie_moves_nobody(board, fake):
+    c, path = board
+    lee, tok = _link_admin(path)
+    c.cookies.clear()
+    c.cookies.set("tr_person", tok)
+    fake.google_claims = {"email": "attacker@evil.example", "email_verified": True}
+    r, _ = google(c, fake)                                          # GET /auth/google/start: never a confirmation
+    assert r.status_code == 403 and people.by_token(path, tok)["login"] == lee["login"]
+    assert not signin.claims(path)
+
+
+# ── M1: replacing the link stops a move in flight ────────────────────────────────────────────────────────────────────
+def test_a_new_link_stops_an_in_flight_provider_move(board, fake):
+    c, path = board
+    lee, tok = _link_admin(path)
+    people.update_person(path, lee["login"], email="lee@acme.com")
+    c.cookies.clear()
+    page = c.get(f"/join?t={tok}")
+    c.cookies.set("tr_person", tok)
+    r = c.post("/auth/claim", data={"csrf": ts.csrf_of(page.text), "provider": "google"}, headers=ORIGIN)
+    code, state, _ = fake.authorize(r.headers["location"])
+    people.new_link(path, lee["login"])                             # the admin replaces the leaked link
+    fake.google_claims = {"email": "lee@acme.com", "email_verified": True}
+    r = c.get(f"/auth/google/callback?state={state}&code={code}")
+    assert r.status_code == 400 and "replaced" in r.text and not sid_of(r)
+    assert people.by_login(path, lee["login"])["login"] == lee["login"]
+
+
+def test_a_new_link_stops_an_in_flight_email_move(board, outbox):
+    c, path = board
+    lee, tok = _link_admin(path)
+    people.update_person(path, lee["login"], email="lee@acme.com")
+    c.cookies.clear()
+    page = c.get(f"/join?t={tok}")
+    c.cookies.set("tr_person", tok)
+    c.post("/auth/email", data={"email": "lee@acme.com", "claim": ts.csrf_of(page.text)}, headers=ORIGIN)
+    t = ts._link(outbox[-1])
+    people.new_link(path, lee["login"])
+    r = c.post("/auth/email/verify", data={"t": t}, headers=ORIGIN)
+    assert r.status_code == 400 and "replaced" in r.text
+    assert people.by_login(path, lee["login"])["login"] == lee["login"]
+
+
+def test_a_claim_made_before_a_new_link_cannot_be_approved(board, fake):
+    c, path = board
+    lee, tok = _link_admin(path)
+    fake.google_claims = {"email": "who@else.example", "email_verified": True}
+    ts.confirm(c, fake, tok)
+    people.new_link(path, lee["login"])
+    c.cookies.clear()
+    r = c.post(f"/people/{lee['login']}/claim", json={"approve": True}, headers={**ts.CHRIS, **ORIGIN})
+    assert r.status_code == 409 and people.by_login(path, lee["login"])["login"] == lee["login"] and not signin.claims(path)
+
+
+# ── L1: no cross-site GET starts a confirmation ──────────────────────────────────────────────────────────────────────
+def test_a_cross_site_get_never_starts_a_confirmation(board):
+    c, path = board
+    _, tok = _link_admin(path)
+    c.cookies.clear()
+    c.cookies.set("tr_person", tok)
+    r = c.get("/auth/github/start", headers={"Sec-Fetch-Site": "cross-site", "Referer": "https://evil.example/"})
+    assert r.status_code == 303
+    import sqlite3
+    data = [d[0] for d in sqlite3.connect(path).execute("SELECT data FROM board_signin_pending WHERE kind='oauth'")]
+    assert data and all('"claim": null' in d for d in data)
+
+
+def test_a_confirmation_needs_the_pages_csrf_value_and_the_same_origin(board):
+    c, path = board
+    _, tok = _link_admin(path)
+    c.cookies.clear()
+    c.cookies.set("tr_person", tok)
+    assert c.post("/auth/claim", data={"provider": "google"}, headers=ORIGIN).status_code == 403
+    assert c.post("/auth/claim", data={"provider": "google", "csrf": "0" * 32}, headers=ORIGIN).status_code == 403
+    good = signin.claim_csrf(tok)
+    assert c.post("/auth/claim", data={"provider": "google", "csrf": good}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert c.post("/auth/claim", data={"provider": "google", "csrf": good}, headers=ORIGIN).status_code == 303
+
+
+# ── L3: a link holder cannot have the board mail any address ────────────────────────────────────────────────────────
+def test_a_link_holder_cannot_send_sign_in_mail_to_any_address(board, outbox):
+    c, path = board
+    _, tok = people.add_person(path, name="V", role=people.VIEWER, projects=["alpha"])
+    c.cookies.clear()
+    page = c.get(f"/join?t={tok}")
+    assert "Email a sign-in link" not in page.text                 # no admin-set email: only Google or GitHub are offered
+    c.cookies.set("tr_person", tok)
+    for data in ({"email": "stranger@victim.example"}, {"email": "stranger@victim.example", "claim": signin.claim_csrf(tok)}):
+        c.post("/auth/email", data=data, headers=ORIGIN)
+    assert not outbox
