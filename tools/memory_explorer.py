@@ -2028,9 +2028,13 @@ class BoardAccess:
             return await Response("", status_code=303, headers={"Location": "/board", "Set-Cookie": cookie})(scope, receive, send)
         if path == "/leave":
             return await Response("", status_code=303, headers={"Location": "/board", "Set-Cookie": "tr_person=; Path=/; Max-Age=0"})(scope, receive, send)
-        bearer = headers.get("authorization", "").startswith("Bearer ")
-        sid, link_cookie = self._cookie(headers, _signin_web.SID), self._cookie(headers, "tr_person")
-        if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers, cookie_auth=bool((sid or link_cookie) and not bearer)):
+        # The credential that will name the caller decides the CSRF rule: a valid Bearer token (an agent, a script) needs no origin
+        # proof; anything that falls through to a cookie does, even when an invalid Bearer header came with it.
+        auth = headers.get("authorization", "")
+        bearer = auth[7:].strip() if auth.startswith("Bearer ") else ""
+        bearer_ok = bool(bearer) and _people.by_token(_db_path_global, bearer) is not None
+        sid, link_cookie = _signin_web.session_cookie_value(headers), self._cookie(headers, "tr_person")
+        if method not in ("GET", "HEAD", "OPTIONS") and not self._same_origin(headers, cookie_auth=bool((sid or link_cookie) and not bearer_ok)):
             # A page on another site may post a form here (the desk is the admin without a password): a write must come from this board.
             return await JSONResponse({"error": "A change must come from this board's own page."}, status_code=403)(scope, receive, send)
         if path == "/health" and method in ("GET", "HEAD"):
@@ -2042,7 +2046,7 @@ class BoardAccess:
         session = scope["tr_session"] = _signin.session(_db_path_global, sid) if sid else None
         # Who is calling: an agent's Bearer token first, then a verified-email session, then a personal link's cookie (unless the host
         # requires verified email for people: TR_AUTH_REQUIRE_VERIFIED), then the private network or the desk.
-        token = self._token(headers, "") if bearer else (None if session or cfg["require_verified"] else link_cookie)
+        token = bearer if bearer_ok else (None if session or cfg["require_verified"] else link_cookie)
         person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=token,
                                                   client=(scope.get("client") or ("",))[0], session=session)
         if person["role"] == _people.ADMIN:

@@ -41,3 +41,16 @@ def test_a_non_latin1_next_is_dropped_before_any_session(board, fake):
     r, _ = google(c, fake, next_path="/%E2%82%AC")
     assert r.status_code == 303 and r.headers["location"] == "/board" and sid_of(r)
     assert signin.safe_next("/€") == "/board"
+
+
+# ── M2: the CSRF rule follows the credential that authenticated the request ──────────────────────────────────────────
+def test_an_invalid_bearer_does_not_switch_off_the_origin_check(board, fake):
+    c, path = board
+    sid = sid_of(google(c, fake)[0])
+    c.cookies.clear()
+    body = {"title": "x", "project": "alpha", "metadata": {"project": "alpha"}}
+    r = c.post("/tasks", headers={"Cookie": ts.cookie(sid), "Authorization": "Bearer junk"}, json=body)
+    assert r.status_code == 403
+    _, tok = people.add_person(path, name="Bot", role=people.MAINTAINER, projects=["alpha"])
+    r = c.post("/tasks", headers={"Cookie": ts.cookie(sid), "Authorization": f"Bearer {tok}"}, json=body)
+    assert r.status_code == 200                                  # a valid agent token: no browser, no origin proof needed

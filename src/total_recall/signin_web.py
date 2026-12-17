@@ -27,6 +27,11 @@ from total_recall import people, signin
 SID, STATE = "tr_sid", "tr_oauth"
 
 
+def sid_name() -> str:
+    """The session cookie's name."""
+    return SID
+
+
 def _esc(v: Any) -> str:
     return html.escape(str(v or ""), quote=True)
 
@@ -144,6 +149,11 @@ async def _form(receive) -> dict[str, str]:
         if len(body) > 8192:
             break
     return {k: v[0] for k, v in parse_qs(body[:8192].decode("utf-8", "replace")).items()}
+
+
+def session_cookie_value(headers: Mapping[str, str]) -> str | None:
+    """The session id this browser sent."""
+    return _cookie(headers, SID)
 
 
 def _query(scope) -> dict[str, str]:

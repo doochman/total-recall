@@ -17,7 +17,7 @@ import httpx
 import pytest
 from starlette.testclient import TestClient
 
-from total_recall import boards, people, signin
+from total_recall import boards, people, signin, signin_web
 
 _spec = importlib.util.spec_from_file_location("memory_explorer_signin", Path(__file__).resolve().parent.parent / "tools" / "memory_explorer.py")
 me = importlib.util.module_from_spec(_spec)
@@ -130,6 +130,11 @@ def sid_of(r) -> str:
         if v.startswith("tr_sid=") and "Max-Age=0" not in v:
             return v.split(";", 1)[0].split("=", 1)[1]
     return ""
+
+
+def cookie(sid: str) -> str:
+    """The Cookie header that carries a session (named __Host-tr_sid on an https board)."""
+    return f"{signin_web.sid_name()}={sid}"
 
 
 def whoami(c, sid):
