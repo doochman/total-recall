@@ -388,9 +388,9 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|sw\.js|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|pilot|ladder|export"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
     ("POST", re.compile(r"^/presence$"), "read"),
-    ("GET", re.compile(r"^/(boards|roles|boards/[a-z0-9-]+/access)$"), "read"),   # the boards a person sees, who sees one, the roles
-    ("PATCH", re.compile(r"^/boards/[a-z0-9-]+/access$"), "edit"),                # share a board: its creator or an admin (boards.py)
-    ("PUT", re.compile(r"^/boards/[a-z0-9-]+/access$"), "edit"),
+    ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),   # the boards a person sees, who sees one, the roles
+    ("PATCH", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),                # share a board: its creator or an admin (boards.py)
+    ("PUT", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),
     ("PUT", re.compile(r"^/settings/links/[A-Za-z0-9._-]+$"), "edit"),           # a board's links: its creator or an admin (boards.py)
     ("POST", re.compile(r"^/boards$"), "edit"),                                    # create one (boards.py: share_with is an admin's)
     ("PATCH", re.compile(r"^/boards/[a-z0-9-]+$"), "edit"),                        # its creator or an admin (checked in boards.py)

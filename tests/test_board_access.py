@@ -305,3 +305,13 @@ def test_the_hive_shares_a_board_within_the_persons_scope(hive):
     assert h.get("/api/tasks?project=ops", headers=vic).status_code == 200
     assert h.patch("/api/boards/ops/access", headers=op, json={"remove": ["vic@x.com"]}).status_code == 200
     assert h.get("/api/tasks?project=ops", headers=vic).status_code == 404
+
+
+def test_a_board_known_only_by_its_cards_with_any_name_answers_too(team):
+    c, _, h, _ = team
+    assert c.post("/tasks", json={"title": "Old", "project": "Legacy.App"}).status_code == 200
+    assert c.patch("/people/vic@x.com", json={"projects": ["alpha", "Legacy.App"]}).status_code == 200
+    j = c.get("/boards/Legacy.App/access", headers=h["vic"])
+    assert j.status_code == 200 and j.json()["can_manage"] is False
+    assert c.patch("/boards/Legacy.App/access", json={"add": ["gus@x.com"]}).status_code == 200   # the host (an admin) shares it
+    assert c.get("/boards/Legacy.App/access", headers=h["gus"]).status_code == 200
