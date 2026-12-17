@@ -51,6 +51,33 @@ CAPS = {
 
 REFUSAL = "Your role on this board does not allow that. Ask the host to change it on the People page."
 
+# What each role means, in one line a person reads where they choose it. The board page shows these words; it never invents its own.
+ROLE_INFO = (
+    {"id": VIEWER, "name": "Viewer", "can": "Can read the cards on their boards."},
+    {"id": GUEST, "name": "Guest", "can": "Can read, comment, attach files and suggest an answer to a decision."},
+    {"id": MAINTAINER, "name": "Maintainer", "can": "Can also create and edit cards, answer decisions, make boards and share their own boards."},
+    {"id": ADMIN, "name": "Admin", "can": "Can do everything: invite people, set roles, delete cards and run the loop on this computer."},
+)
+SCOPES = {"all": "Every board, including boards made later.", "some": "Only the boards chosen."}
+
+
+def role_info() -> list[dict[str, Any]]:
+    """The roles, lowest first, each with its id, its name, one plain line of what it can do, and its capabilities."""
+    return [{**r, "caps": sorted(CAPS[r["id"]])} for r in ROLE_INFO]
+
+
+def role_name(role: str | None) -> str:
+    return next((r["name"] for r in ROLE_INFO if r["id"] == role), (role or "").title())
+
+
+def scope_of(person: Mapping[str, Any]) -> str:
+    """"all" when a person sees every board (``projects`` is None), "some" when they see a list (perhaps empty)."""
+    return "all" if person.get("projects") is None else "some"
+
+
+class LastAdmin(Exception):
+    """The change would leave a server-mode board with no admin who can manage people (409)."""
+
 
 def _list(value: str | None) -> list[str]:
     return [p.strip() for p in (value or "").split(",") if p.strip()]
@@ -156,7 +183,8 @@ _COLS = "login, name, role, projects, token_hash, created_at, added_by, token_ex
 
 def _row(r) -> dict[str, Any]:
     projects = json.loads(r[3]) if r[3] else []
-    return {"login": r[0], "name": r[1], "role": r[2], "projects": None if projects == ["*"] else projects, "has_link": bool(r[4]),
+    return {"login": r[0], "name": r[1], "role": r[2], "projects": None if projects == ["*"] else projects,
+            "scope": "all" if projects == ["*"] else "some", "has_link": bool(r[4]),
             "created_at": r[5], "added_by": r[6], "link_expires": r[7], "link_used_at": r[8], "link_made_at": r[9] or r[5]}
 
 
@@ -190,7 +218,23 @@ def _check(role: str, projects: Any) -> list[str]:
         projects = _list(projects)
     if not isinstance(projects, list) or not all(isinstance(p, str) and p for p in projects):
         raise ValueError("projects is a list of project names, or '*' for all of them")
+    if "*" in projects:
+        # ["a", "*"] would be stored as a list and mean "a, and a board called *", never "every board": say so instead.
+        raise ValueError("Choose every board (\"*\") or a list of boards, not both.")
     return sorted(set(projects))
+
+
+def _guard_last_admin(conn: sqlite3.Connection, login: str, new_role: str | None) -> None:
+    """In server mode with no TR_BOARD_OWNERS, the People page's admins are the only people who can manage people: never leave none."""
+    s = settings()
+    if not s["server"] or s["owners"]:
+        return
+    r = conn.execute("SELECT role FROM board_people WHERE login = ?", (login,)).fetchone()
+    if not r or r[0] != ADMIN or new_role == ADMIN:
+        return
+    admins = conn.execute("SELECT COUNT(*) FROM board_people WHERE role = ?", (ADMIN,)).fetchone()[0]
+    if admins <= 1:
+        raise LastAdmin("This is the board's last admin: make someone else an admin first, or nobody could manage people any more.")
 
 
 def add_person(db_path: str, name: str, role: str, projects: Any = None, login: str | None = None, by: str = "host") -> tuple[dict[str, Any], str]:
@@ -221,6 +265,8 @@ def update_person(db_path: str, login: str, role: str | None = None, projects: A
         if r is None:
             raise KeyError(login)
         new_role = role or r[2]
+        if new_role != r[2]:
+            _guard_last_admin(conn, login, new_role)
         projs = json.loads(r[3]) if projects == "keep" else _check(new_role, projects)
         _check(new_role, projs)
         conn.execute("UPDATE board_people SET role = ?, projects = ?, name = ? WHERE login = ?", (new_role, json.dumps(projs), _clean(name or r[1]), login))
@@ -233,6 +279,7 @@ def update_person(db_path: str, login: str, role: str | None = None, projects: A
 def remove_person(db_path: str, login: str) -> bool:
     conn = _db(db_path)
     try:
+        _guard_last_admin(conn, login, None)
         n = conn.execute("DELETE FROM board_people WHERE login = ?", (login,)).rowcount
         conn.commit()
         return n > 0
@@ -295,8 +342,15 @@ def by_login(db_path: str | None, login: str) -> dict[str, Any] | None:
 def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_path: str | None = None, token: str | None = None,
         client: str | None = None) -> dict[str, Any]:
     """The person behind a request. ``headers`` has lower-case names; ``token`` is the personal link's token (cookie or Bearer);
-    ``client`` is the address the request came from (a sign-in proxy is trusted only from its own). Returns name, login, role and
-    projects (None: every project)."""
+    ``client`` is the address the request came from (a sign-in proxy is trusted only from its own). Returns name, login, role,
+    projects (None: every project) and scope ("all" or "some", the same fact in words)."""
+    person = _who(headers, env, db_path, token, client)
+    person["scope"] = scope_of(person)
+    return person
+
+
+def _who(headers: Mapping[str, str], env: Mapping[str, str] | None, db_path: str | None, token: str | None,
+         client: str | None) -> dict[str, Any]:
     s = settings(env)
     login = (headers.get("tailscale-user-login") or "").strip().lower() if s["trust_tailscale"] else ""
     name = _clean(_decoded(headers.get("tailscale-user-name") or "")) if s["trust_tailscale"] else ""
@@ -334,9 +388,12 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|sw\.js|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|pilot|ladder|export"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
     ("POST", re.compile(r"^/presence$"), "read"),
-    ("GET", re.compile(r"^/boards$"), "read"),                                     # the boards a person sees
+    ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),   # the boards a person sees, who sees one, the roles
+    ("PATCH", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),                # share a board: its creator or an admin (boards.py)
+    ("PUT", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),
+    ("PUT", re.compile(r"^/settings/links/[A-Za-z0-9._-]+$"), "edit"),           # a board's links: its creator or an admin (boards.py)
     ("POST", re.compile(r"^/boards$"), "edit"),                                    # create one (boards.py: share_with is an admin's)
-    ("PATCH", re.compile(r"^/boards/[a-z0-9-]+$"), "edit"),                        # its creator or an admin (checked in boards.py)                                    # the pilot report's inbox minutes
+    ("PATCH", re.compile(r"^/boards/[a-z0-9-]+$"), "edit"),                        # its creator or an admin (checked in boards.py)
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
     ("POST", re.compile(r"^/tasks/[^/]+/act$"), "edit"),                 # a person's choice on a card: back, later, done, trash

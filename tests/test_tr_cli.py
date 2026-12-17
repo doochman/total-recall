@@ -471,6 +471,23 @@ def test_boards_new_list_and_archive(env):
     assert code == 1 and "tr board new" in msg
 
 
+def test_board_access_share_and_unshare(env):
+    from total_recall import people
+    name = f"{env.p}-shared"
+    assert env.run("board", "new", name)[0] == 0
+    people.add_person(env.db, "Vic Viewer", people.VIEWER, ["elsewhere"], login="vic@x.com")
+    code, out, _ = env.run("board", "access", name)
+    assert code == 0 and name in out and "vic@x.com" in out.split("could add:", 1)[1]
+    code, out, _ = env.run("board", "share", name, "vic@x.com")
+    assert code == 0 and "shared with vic@x.com" in out and "Shared with this board" in out
+    assert name in people.by_login(env.db, "vic@x.com")["projects"]
+    code, out, _ = env.run("board", "unshare", name, "vic@x.com")
+    assert code == 0 and "no longer shared with vic@x.com" in out
+    assert people.by_login(env.db, "vic@x.com")["projects"] == ["elsewhere"]
+    code, _, msg = env.run("board", "share", name, "nobody@x.com")
+    assert code == 1 and "422" in msg and "People page" in msg
+
+
 def test_attach_uploads_the_file(env, tmp_path):
     t = env.card("Attach here")
     f = tmp_path / "notes.txt"

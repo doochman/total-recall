@@ -848,6 +848,39 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise _board_error(exc) from None
         return {"board": board}
 
+    @app.get("/api/roles", dependencies=[Depends(require_read)])
+    async def api_roles():
+        """Each role's name and one plain line of what it can do (people.py), and what "every board" means."""
+        from . import people as _people
+        return {"roles": _people.role_info(), "scopes": _people.SCOPES}
+
+    @app.get("/api/boards/{name}/access", dependencies=[Depends(require_read)])
+    async def api_board_access(name: str, request: Request):
+        """Who sees this board and why (logins only for its managers)."""
+        from . import boards as _boards
+        person = request.scope.get("state", {}).get("tr_person")
+        try:
+            return await wq.run_read(_boards.access, db_path, person, name)
+        except KeyError as exc:
+            raise _board_error(exc) from None
+
+    @app.api_route("/api/boards/{name}/access", methods=["PATCH", "PUT"], dependencies=[Depends(require_write)])
+    async def api_board_share(name: str, request: Request, body: dict):
+        """Share a board with people already on the People page: PATCH {add?, remove?} or PUT {people}. Its creator or an admin."""
+        from . import boards as _boards
+        from . import people as _people
+        person = request.scope.get("state", {}).get("tr_person")
+        try:
+            if request.method == "PUT":
+                if "people" not in body:
+                    raise ValueError("send {people: [login, ...]}: the people this board is shared with")
+                return await wq.submit(_boards.set_access, db_path, person, name, None, None, body.get("people") or [])
+            return await wq.submit(_boards.set_access, db_path, person, name, body.get("add"), body.get("remove"))
+        except _people.LastAdmin as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        except (_boards.Refused, _boards.Conflict, KeyError, ValueError, TypeError) as exc:
+            raise _board_error(exc) from None
+
     @app.get("/api/export", dependencies=[Depends(require_read)])
     async def api_export(project: str | None = None, fmt: str = "json", ledger: bool = True):
         """A board's whole record to take anywhere (board_export.py): cards, comments, attachments listed, decisions, the ledger.
