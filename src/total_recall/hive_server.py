@@ -1210,6 +1210,26 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         from . import task_clock
         return {"stopped": task_clock.stop(db_path, name)}
 
+    # ── What a runner tried: one row per attempt at a card, so the three-times rule has data (task_attempts.py).
+
+    @app.post("/api/attempts", dependencies=[Depends(require_write)])
+    async def api_attempt_record(body: dict):
+        from . import task_attempts
+        try:
+            return task_attempts.record(db_path, body)
+        except task_attempts.AttemptError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/attempts", dependencies=[Depends(require_read)])
+    async def api_attempts(model: str | None = None, card: str | None = None, limit: int = 200):
+        from . import task_attempts
+        return {"results": task_attempts.rows(db_path, model, card, limit)}
+
+    @app.get("/api/attempts/summary", dependencies=[Depends(require_read)])
+    async def api_attempts_summary(model: str | None = None):
+        from . import task_attempts
+        return {"results": task_attempts.summary(db_path, model)}
+
     @app.post("/api/bulk-store", dependencies=[Depends(require_write)])
     async def api_bulk_store(items: list[BulkStoreItem]):
         """Store multiple memories in a single request."""
