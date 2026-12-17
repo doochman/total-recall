@@ -106,6 +106,18 @@ def test_doctor_without_a_squad_says_how_to_join(place):
     assert any("total-recall join" in ln for ln in lines)
 
 
+def test_doctor_flags_a_repos_json_that_disagrees_with_the_squad(place, tmp_path, monkeypatch):
+    sq = {"boards": {"total-recall": {"repos": {"tr": {"path": str(tmp_path / "new")}}}, "ok": {"repos": {"x": {"path": str(tmp_path / "same")}}}}}
+    f = tmp_path / "repos.json"
+    f.write_text(json.dumps({"total-recall": str(tmp_path / "old"), "ok": {"path": str(tmp_path / "same")}, "unjoined": "/z"}))
+    monkeypatch.setenv("TR_REPOS_FILE", str(f))
+    assert squad.repos_json_disagreements(sq) == {"total-recall": (str(tmp_path / "old"), str(tmp_path / "new"))}
+    f.write_text(json.dumps({"total-recall": str(tmp_path / "new")}))
+    assert squad.repos_json_disagreements(sq) == {}
+    monkeypatch.setenv("TR_REPOS_FILE", str(tmp_path / "missing.json"))
+    assert squad.repos_json_disagreements(sq) == {}
+
+
 def test_the_whole_journey_from_a_link_to_a_worktree_of_your_own_clone(place, tmp_path, monkeypatch):
     pytest.importorskip("fastapi")
     # The squad's code: a repository with a main branch, served as a remote.
