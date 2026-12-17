@@ -12,6 +12,19 @@ All notable changes to **total-recall** are documented here.
   sees it. The creator or an admin edits or archives it (no delete: its cards stay). `GET/POST /boards`, `PATCH /boards/<name>`
   on the board and `/api/boards` on the Hive; `tr boards`, `tr board new|archive|unarchive`. Every *Project* select now lists
   empty boards too.
+- **Share a board from the board.** `GET /boards/<name>/access` says who sees a board and why (shared, every board, owner, host),
+  with *only you* for a new one. Its creator (maintainer or admin) and admins add or remove people already on the People page:
+  `PATCH {add, remove}` or `PUT {people}`, at once. The Hive has the same under `/api/boards/<name>/access`; `tr board access`,
+  `tr board share`, `tr board unshare`. A board's creator now sets its links too. `GET /roles` (Hive: `/api/roles`) gives each
+  role's name and one plain line of what it can do; people, `/whoami` and board lists say `scope: "all" | "some"`, `can_manage`
+  and the board's `audience`.
+
+### Security
+- An invite (`POST /people`) must say which boards: a list, `scope: "all"` or `projects: null`. A missing field used to mean every board.
+- A board list that mixes `"*"` with names is refused (it never meant every board).
+- An admin given some boards no longer opens single cards of other boards on the board (404, as the Hive already did).
+- In server mode with no `TR_BOARD_OWNERS`, the last admin cannot be demoted or removed (409).
+- A maintainer cannot create a board whose name an admin already gave other people, so it never appears to them unasked.
 
 ## 0.5.2 — security fixes from the first full code scan _(2026-12-15)_
 

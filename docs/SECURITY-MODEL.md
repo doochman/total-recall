@@ -86,6 +86,32 @@ another board, and a same-origin check on every write so a page on another site 
 
 Removing a person, or making them a new link, changes the stored hash: their old token, and therefore their agent, stops at once.
 
+### Board access, from the board
+
+Who sees a board is one fact: the person's board list (`projects`, `null` for every board; answers also say `scope: "all" | "some"`).
+`boards.access` reads it from the board's side; `boards.set_access` changes it, for a board's **managers** only: its creator while
+they may edit (maintainer or admin), and admins. The rules (`src/total_recall/boards.py`, tested in `tests/test_board_access.py`):
+
+- only people already on the People page can be added; inviting someone new, roles and *every board* stay with admins;
+- a manager never removes an every-board person from one board (409: change it on the People page), and a non-admin never removes
+  themselves (they would lose the board); a full list (`PUT`) never drops its creator by omission;
+- logins (often e-mail addresses) and the people who could be added are shown only to the board's managers; everyone who sees the
+  board sees the names, roles and the reason each person sees it;
+- a board's links are set by admins and its managers (`may_set_links`), no one else;
+- an archived board keeps its people and can still be shared; a demoted creator stops managing at once;
+- a maintainer cannot create a board whose name an admin already gave other people (or `TR_BOARD_GUEST_PROJECTS` names): it would
+  appear to them unasked (409). An admin, who gave the name, may.
+
+**No per-board roles (a decision).** A role is per person, the same on every board they see. Per-board roles would make every check
+(the board's middleware, the Hive's `PersonScope`, the token's tier, every list route) depend on the card's board before deciding
+*what* someone may do, which is where a forgotten path widens access. If it is ever needed, it is a separate map (board to a lower
+role, the person's role the ceiling), never a change to `projects`.
+
+**Fixed in the access review (17 Dec 2026).** An invite without boards used to see every board (now refused unless it says
+`scope: "all"` or `projects: null`); a list mixing `"*"` with names is refused; an admin limited to some boards could open single
+cards of other boards on the board (now 404, as on the Hive); in server mode with no `TR_BOARD_OWNERS`, the last admin can no
+longer be demoted or removed (409), so the People page always has someone to manage it.
+
 ## Server mode
 
 `TR_SERVER_MODE=1` (set in `deploy/gcp/compose.yaml`) is for a board that does not run on its owner's desk. It changes four things:

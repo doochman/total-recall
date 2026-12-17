@@ -148,7 +148,7 @@ the tab bar or the menu). What a role may not use is not shown, and the server r
 | **Team & access** | admins | *Who can open which board*: tick a box or change a role and it is saved. *Invite someone* makes a personal link, shown once |
 | **AI model** | maintainers and admins | the model that drafts and grooms your cards: the board's own, or your own key for Claude, OpenAI or OpenRouter, with a *Test* button |
 | **Epics** | admins | the board's epics: a short code and what each delivers. The board filters by them and shows their progress |
-| **Board links** | admins | each board's own places: its architecture page, the running target UI/UX, docs, README, repository and deployed environments. They show under the board's name, in every card and at the top of every agent's context pack |
+| **Board links** | admins, and each board's creator for their own board | each board's own places: its architecture page, the running target UI/UX, docs, README, repository and deployed environments. They show under the board's name, in every card and at the top of every agent's context pack |
 | **Loop** | admins | what runs now and today's minutes; one run, pause, and *Keep working* (until you stop it, within the daily minutes) |
 | **Backups** | admins | the copies kept (the newest five plus a weekly one), the next nightly run, *Back up now* |
 | **Links** | everyone | the plan, the host's other tools, the memory explorer and the loop page |
@@ -168,8 +168,8 @@ add cards to it. Its title and description show at the top of the board.
 
 - **Who may create one:** maintainers and admins (on your own desk, you). A maintainer who sees only some boards sees the new
   one too, automatically. Viewers and guests do not get the button, and the server refuses them anyway.
-- **Who sees it:** an admin chooses when creating it: *just me*, *everyone on the People page*, or *these people*. Admins see
-  every board. Anyone else can be given it later in **Settings › Team & access**.
+- **Who sees it:** at first, you (and everyone who sees every board). An admin may choose people when creating it. Then
+  **share it from the board itself** (below), or an admin ticks it in **Settings › Team & access**.
 - **Changing it:** the person who created it, or an admin, can edit its title and description, or **archive** it. There is no
   delete: an archived board leaves the switcher (*Show archived* brings it back) and its cards stay where they are.
 - **From a shell or an agent:** `tr boards` lists them with their cards, `tr board new <name> --title "..." --description
@@ -178,15 +178,32 @@ add cards to it. Its title and description show at the top of the board.
 
 A board that only exists because its cards name it (any `project`) works as before and is listed with the rest.
 
+**Share a board, from the board.** Every board answers *who can see this, and why*: the people it is shared with, the people
+who see every board, owners the server names (`TR_BOARD_OWNERS`) and, on a desk, you the host. Each line says why, and a new
+board says *Only you can see this board* until you share it.
+
+- **Who shares it:** its creator (while they are a maintainer or an admin) and admins: they add people who are already on the
+  People page, or take them off. It works at once: the person's next click sees the board, or no longer does.
+- **What stays with admins:** inviting someone new (a personal link), changing anyone's role, and *every board*. Someone who
+  sees every board is changed on the People page, not from one board; the board says so instead of failing silently.
+- **One role per person.** A role is the same on every board a person sees (there are no per-board roles: see
+  [SECURITY-MODEL](SECURITY-MODEL.md#board-access-from-the-board)). The words for each role come from `GET /roles`, so the board
+  and the docs never disagree.
+- **An admin given some boards** sees only those, on the board and through their agent. It is a view, not a wall: an admin can
+  widen their own list on the People page.
+- **An invite must say which boards:** a list, or *every board* (`scope: "all"`). It no longer defaults to every board.
+- **From a shell:** `tr board access <name>`, `tr board share <name> <login>...`, `tr board unshare <name> <login>...`.
+  Over HTTP: `GET`, `PATCH {add, remove}` or `PUT {people}` on `/boards/<name>/access` (the Hive: `/api/boards/<name>/access`).
+
 The four roles:
 
 | | Viewer | Guest | Maintainer | Admin |
 |---|:-:|:-:|:-:|:-:|
-| Read the cards of their boards | ✓ | ✓ | ✓ | every board |
+| Read the cards of their boards | ✓ | ✓ | ✓ | ✓ (usually every board) |
 | Comment, attach files | | ✓ | ✓ | ✓ |
 | Answer a decision | | a suggestion | ✓ | ✓ |
 | Add, edit and move cards; ask a model to draft or groom | | | ✓ | ✓ |
-| Create a board; edit or archive their own | | | ✓ | ✓ (any board) |
+| Create a board; edit, archive, share and set the links of their own | | | ✓ | ✓ (any board) |
 | Delete cards, invite people, run the loop and prompts, back up | | | | ✓ |
 
 **Navigating.** The header has one row: *Inbox* or *Board*, the **board switcher** (each board with its open cards and

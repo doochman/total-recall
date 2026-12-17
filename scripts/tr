@@ -30,6 +30,9 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr boards [--archived]                  the boards you see, with their cards (a board can exist before its first card)
     tr board new <name> [--title T] [--description D]   create an empty board (maintainers and admins); name: a-z, 0-9, hyphens
     tr board archive <name> | unarchive <name>         take a board out of the picker, or bring it back (its cards stay)
+    tr board access <name>                  who sees a board, with their role and why (shared, every board, owner, host)
+    tr board share <name> <login>...        share your board with people already on the People page (its creator or an admin)
+    tr board unshare <name> <login>...      take people off your board (people who see every board change on the People page)
     tr start <id> [--headless] [--model M] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there with the context pack
     tr where <id>                           the card's worktree, if it has one
     tr clean [--dry-run]                    remove the worktrees of done or in-review cards whose branch is merged
@@ -257,6 +260,19 @@ def clean(dry=False):
                     git(repo, 'branch', '-d', branch, check=False)
     print(('would remove ' if dry else 'removed ') + str(len(removed)) + ' worktree(s)' + ''.join('\n  ' + r for r in removed))
     return removed
+
+
+def print_access(r):
+    """Who sees a board (GET /api/boards/<name>/access), one line each."""
+    b = r['board']
+    print(f"{b['name']}{' (archived)' if b.get('archived') else ''}: {'only you' if r.get('only_you') else str(len(r['people'])) + ' with access'}")
+    for p in r['people']:
+        who = p['name'] + (f" <{p['login']}>" if p.get('login') else '') + (' (you)' if p.get('is_you') else '')
+        print(f"  {who:<40} {p['role_name']:<11} {p['why']}{', made this board' if p.get('is_creator') else ''}")
+    if r.get('network_guests'):
+        print('  anyone on the private network      Guest       TR_BOARD_GUEST_PROJECTS names this board')
+    if r.get('candidates'):
+        print('  could add: ' + ', '.join(c['login'] for c in r['candidates']))
 
 
 def opts(args):
@@ -516,6 +532,13 @@ def main():
         elif sub in ('archive', 'unarchive') and len(a) == 2:
             b = call('PATCH', f"/api/boards/{urllib.parse.quote(a[1], safe='')}", {'archived': sub == 'archive'})['board']
             print(f"{b['name']} {'archived: it leaves the picker, its cards stay' if b['archived'] else 'is back in the picker'}")
+        elif sub == 'access' and len(a) == 2:
+            print_access(call('GET', f"/api/boards/{urllib.parse.quote(a[1], safe='')}/access"))
+        elif sub in ('share', 'unshare') and len(a) >= 3:
+            r = call('PATCH', f"/api/boards/{urllib.parse.quote(a[1], safe='')}/access", {'add' if sub == 'share' else 'remove': a[2:]})
+            done = r['changed']['added' if sub == 'share' else 'removed']
+            print(f"{a[1]}: {'shared with' if sub == 'share' else 'no longer shared with'} {', '.join(done) if done else 'nobody new (no change)'}")
+            print_access(r)
         else:
             sys.exit(usage_for(cmd))
     elif cmd == 'context':
