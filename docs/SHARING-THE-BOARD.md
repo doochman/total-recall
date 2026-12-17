@@ -80,7 +80,8 @@ publish the Explorer or the Hive on the public internet.
 3. Open the board address you were given, for example `https://<machine>.<tailnet>.ts.net:8443/board`.
    The top of the page shows your name and "guest: read, comment, suggest".
 4. Click a card to read it. Write in **Add to the timeline** to comment; paste or drop a screenshot to attach it.
-   On a decision card, pick an option and press **Decide**: your pick is recorded as a suggestion for the owner.
+   On a decision card, pick an option and press **Decide**: your pick is recorded as a suggestion for the owner. Whoever decides
+   sees it in their inbox, on the option you picked ("Suggested by …"), and the decision records what had been suggested.
 
 If the page does not load: Tailscale must be running and signed in on the device you are using. If you see a card list but
 not the project you expected, ask the owner to add it to the shared projects.
