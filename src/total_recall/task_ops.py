@@ -77,11 +77,15 @@ def add(conn: sqlite3.Connection, title: str, description: str = "", priority: i
         raise ValueError("priority starts at 1 (lower is sooner)")
     task_id, now = str(uuid.uuid4()), time.time()
     meta = clean_metadata(conn, dict(metadata or {}))
+    from .redact import redact
+    title, title_found = redact(str(title).strip())
+    description, text_found = redact(description or "")
     conn.execute("INSERT INTO tasks(id, title, description, status, priority, branch, created_at, updated_at, metadata_json) VALUES (?, ?, ?, 'todo', ?, '', ?, ?, ?)",
-                 (task_id, str(title).strip(), description, int(priority), now, now, json.dumps(meta)))
+                 (task_id, title, description, int(priority), now, now, json.dumps(meta)))
     from . import task_events
     task_events.record(conn, "created", task_id, str(meta.get("created_by") or "api"),
                        {"project": meta.get("project"), "kind": meta.get("kind"), "priority": int(priority)}, at=now)
+    _record_redaction(conn, task_id, str(meta.get("created_by") or "api"), title_found, text_found, now)
     conn.commit()
     return task_id
 
@@ -126,6 +130,13 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
     row = conn.execute("SELECT title, description, status, updated_at, metadata_json, priority FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if row is None:
         return None
+    from .redact import redact
+    title_found: list[str] = []
+    text_found: list[str] = []
+    if title is not None:
+        title, title_found = redact(title)
+    if description is not None:
+        description, text_found = redact(description)
     if expected_updated_at is not None and abs(float(expected_updated_at) - float(row[3])) > 1e-3:
         raise Conflict({"title": row[0], "description": row[1], "updated_at": row[3]})
     sets: list[str] = []
@@ -177,8 +188,18 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
     for kind, data in task_events.changes(before, after, row[2], status, row[5], int(priority) if priority is not None else None, text_changed):
         actor = (after.get("claimed_by") if kind == "claimed" else (data.get("by") if kind in ("released", "lease_expired") else None)) or editor
         task_events.record(conn, kind, task_id, actor, data, at=now)
+    _record_redaction(conn, task_id, editor, title_found, text_found, now)
     conn.commit()
     return {"updated_at": now, "changed_status": status if status is not None and status != row[2] else None}
+
+
+def _record_redaction(conn: sqlite3.Connection, task_id: str, actor: str, title_found: list[str], text_found: list[str], at: float) -> None:
+    """Note in the ledger that a secret was taken out of a card's title or description: which field and what kind, never the value."""
+    if not (title_found or text_found):
+        return
+    from . import task_events
+    fields = (["title"] if title_found else []) + (["description"] if text_found else [])
+    task_events.record(conn, "redacted", task_id, actor, {"fields": fields, "kinds": list(dict.fromkeys(title_found + text_found))}, at=at)
 
 
 def delete(conn: sqlite3.Connection, task_id: str, actor: str = "api") -> bool:

@@ -6,6 +6,13 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### Security
+- **Secrets never enter the record.** A key, token, private key or password pasted into a card's title or description, a comment
+  (including an agent's evidence that echoes tool output) or a decision's words is replaced by `[redacted: <kind>]` before it is
+  saved, so it never reaches the revision history, an export, a webhook or a compiled AGENTS.md. The ledger gets a `redacted`
+  event with the field and the kind, never the value (`src/total_recall/redact.py`; one write path each: `task_ops`, `task_notes`,
+  `task_decisions`). Records written before this change are not rewritten.
+
 ### Added
 - **Create your own boards.** *+ New board* in the board switcher (maintainers and admins) makes an empty board with a title,
   a short name and a description; it opens with *Add your first card*, *Add links* and the agent's command. Admins choose who
