@@ -973,3 +973,31 @@ def test_start_dry_run_changes_nothing(env, repo):
     assert not tree.exists() and env.get(t)["status"] == "todo" and not env.get(t).get("branch")
     branches = subprocess.run(["git", "-C", str(repo), "branch", "--list", "tr/*"], capture_output=True, text=True).stdout
     assert branches.strip() == ""
+
+
+# ── many teams: ask, teams, portfolio ──────────────────────────────────────────────────────────────────────────────
+
+
+def test_ask_teams_and_portfolio(env):
+    from total_recall import people
+    other = env.p + "-pay"
+    env.card("a card on the other board", project=other)
+    login = f"{env.p}@x.com"
+    people.add_person(env.db, "Pat " + env.p, "maintainer", [], login)
+    code, out, _ = env.run("teams", "create", "Pay " + env.p, "--boards", other, "--members", login, "--leads", login)
+    assert code == 0 and "made team" in out and other in out
+    team = out.split("made team ", 1)[1].split(":", 1)[0]
+    code, out, _ = env.run("teams")
+    assert code == 0 and other in out and "(lead)" in out
+    mine = env.card("checkout shows refunds")
+    assert env.run("ask", mine[:8], other)[2].startswith("usage:")                     # no title, no Accept line
+    code, out, _ = env.run("ask", mine[:8], other, "Expose", "refund", "status", "--accept", "GET /refunds/1 answers")
+    assert code == 0 and f"asked {other}" in out and "waits on it" in out
+    rid = env.get(mine)["metadata"]["blocked_by"][-1]
+    req = env.get(rid)
+    assert req["title"] == "Expose refund status" and req["metadata"]["request"]["state"] == "waiting"
+    assert "**Accept.** GET /refunds/1 answers" in req["description"]
+    code, out, _ = env.run("portfolio")
+    assert code == 0 and other in out and f"{env.p} -> {other}" in out
+    code, out, _ = env.run("teams", "remove", team, login)
+    assert code == 0 and "Pat" not in out

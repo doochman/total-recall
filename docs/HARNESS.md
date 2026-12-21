@@ -213,7 +213,7 @@ says what did not fit. Read it before step 3 of the loop; it replaces gathering 
 
 ## The work MCP: the loop without shell rules
 
-`total-recall mcp --work` is a stdio MCP server with nine tools over the Hive: `inbox`, `claim` (the next card or a named one, with its context pack), `context`, `find` (look through a backlog), `propose` (file a finding or raise a decision), `evidence` (also renews your lease), `release`, `done` (hands it in for review), `attach`. The Hive serves the same tools over HTTP at `/mcp/work`, without `attach`. There is no decide tool: agents never answer decisions. Register it with `claude mcp add total-recall-work -- total-recall mcp --work`. See `docs/WORK-MCP.md`.
+`total-recall mcp --work` is a stdio MCP server with ten tools over the Hive: `inbox`, `claim` (the next card or a named one, with its context pack), `context`, `find` (look through a backlog), `propose` (file a finding or raise a decision), `ask_team` (a request on another team's board that your card waits on), `evidence` (also renews your lease), `release`, `done` (hands it in for review), `attach`. The Hive serves the same tools over HTTP at `/mcp/work`, without `attach`. There is no decide tool: agents never answer decisions. Register it with `claude mcp add total-recall-work -- total-recall mcp --work`. See `docs/WORK-MCP.md`.
 
 ## One worktree per card: tr start
 

@@ -653,6 +653,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 task_decisions.check_options(metadata.get("options"), metadata.get("recommended"))
             except task_decisions.DecisionError as exc:
                 raise HTTPException(status_code=422, detail=str(exc))
+        if metadata.get("blocked_by"):
+            from . import teams as _teams
+            if not isinstance(metadata["blocked_by"], list):
+                raise HTTPException(status_code=422, detail="metadata.blocked_by is a list of card ids")
+            problem = await wq.run_read(_teams.check_blockers, db_path, request.scope.get("state", {}).get("tr_person"), metadata["blocked_by"])
+            if problem:
+                raise HTTPException(status_code=422, detail=problem)
         try:
             task_id = await wq.submit(store.add_task, body.title, body.description, body.priority, metadata)
         except ValueError as exc:
@@ -684,12 +691,16 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return out
 
     @app.get("/api/tasks/{task_id}", dependencies=[Depends(require_read)])
-    async def api_task_get(task_id: str):
-        """One card, by its id or a prefix of 6 or more characters, with its links: open_blockers and the cards it blocks."""
+    async def api_task_get(task_id: str, request: Request):
+        """One card, by its id or a prefix of 6 or more characters, with its links: open_blockers and the cards it blocks, and
+        blockers: what the caller may know of each card it waits on (its board and status; its title only when they may read it)."""
+        from . import teams as _teams
         task = await wq.run_read(store.get_task, task_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
-        task.update(await wq.run_read(store.task_links, task_id))
+        task.update(await wq.run_read(store.task_links, task["id"]))
+        task["blockers"] = await wq.run_read(_teams.blocker_faces, db_path, request.scope.get("state", {}).get("tr_person"),
+                                             (task.get("metadata") or {}).get("blocked_by") or [])
         return task
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
@@ -706,6 +717,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 raise HTTPException(status_code=403, detail=(
                     "A decision is a person's: it waits in their inbox. It is answered on the board (or POST /decide from a "
                     "bridge); it cannot be closed by moving it to " + body.status + "."))
+        if body.status is not None or "request" in (body.metadata or {}):
+            from . import teams as _teams
+            current = await wq.run_read(store.get_task, task_id)
+            problem = current and _teams.update_problem(current.get("metadata"), body.status, body.metadata)
+            if problem:
+                raise HTTPException(status_code=409, detail=problem)
         if (body.metadata or {}).get("kind") is not None:
             from . import task_schema
             if body.metadata["kind"] not in task_schema.KINDS:
@@ -723,6 +740,15 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 touched = bool({"options", "recommended", "kind"} & set(body.metadata or {})) or body.title is not None
                 if problem and (touched or not task_decisions.person_card_problem(was.get("title"), was.get("metadata") or {})):
                     raise HTTPException(status_code=422, detail=problem)
+        if (body.metadata or {}).get("blocked_by"):
+            from . import teams as _teams
+            if not isinstance(body.metadata["blocked_by"], list):
+                raise HTTPException(status_code=422, detail="metadata.blocked_by is a list of card ids")
+            had = (await wq.run_read(store.get_task, task_id) or {}).get("metadata") or {}
+            new = [b for b in body.metadata["blocked_by"] if b not in (had.get("blocked_by") or [])]
+            problem = await wq.run_read(_teams.check_blockers, db_path, request.scope.get("state", {}).get("tr_person"), new) if new else None
+            if problem:
+                raise HTTPException(status_code=422, detail=problem)
         if os.environ.get("HIVE_STRICT_CARDS"):
             before = await wq.run_read(store.get_task, task_id)
             if before:
@@ -748,6 +774,9 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             task_notes.event(db_path, task_id, f"Moved to **{body.status}**{note}.")
             if waiting:
                 task = {**task, "closed_with_open_blockers": waiting}
+            if body.status == "done":
+                from . import teams as _teams
+                await wq.submit(_teams.on_closed, db_path, task, _who_wrote(request))
         bus.publish("task_update", {"id": task_id, "status": body.status})
         return task
 
@@ -1029,6 +1058,120 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         except (_boards.Refused, _boards.Conflict, KeyError, ValueError, TypeError) as exc:
             raise _board_error(exc) from None
 
+    # ── Many teams on one server (teams.py): teams, requests between teams, the portfolio ─────────────────────────────
+
+    def _team_error(exc: Exception) -> HTTPException:
+        from . import teams as _teams
+        if isinstance(exc, _teams.Refused):
+            return HTTPException(status_code=403, detail=str(exc))
+        if isinstance(exc, _teams.Conflict):
+            return HTTPException(status_code=409, detail=str(exc))
+        if isinstance(exc, KeyError):
+            return HTTPException(status_code=404, detail="Not found")
+        return HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/teams", dependencies=[Depends(require_read)])
+    async def api_teams(request: Request):
+        """The teams the caller sees (one they are on, or one with a board they see), with their boards and members."""
+        from . import teams as _teams
+        person = request.scope.get("state", {}).get("tr_person")
+        return {"teams": await wq.run_read(_teams.list_teams, db_path, person)}
+
+    @app.post("/api/teams", dependencies=[Depends(require_write)])
+    async def api_team_create(request: Request, body: dict):
+        """Make a team (admins): {title, name?, description?, boards?, members?, leads?}. Members see the team's boards."""
+        from . import teams as _teams
+        person = request.scope.get("state", {}).get("tr_person")
+        try:
+            team = await wq.submit(_teams.create_team, db_path, person, str(body.get("title") or ""), body.get("name") or None,
+                                   body.get("description") or "", body.get("boards"), body.get("members"), body.get("leads"))
+        except (_teams.Refused, _teams.Conflict, KeyError, ValueError, TypeError) as exc:
+            raise _team_error(exc) from None
+        bus.publish("team_changed", {"name": team["name"]})
+        return {"team": team}
+
+    @app.get("/api/teams/{name}", dependencies=[Depends(require_read)])
+    async def api_team(name: str, request: Request):
+        """One team: its boards, its members (logins only for those who manage it) and what the caller may change."""
+        from . import teams as _teams
+        try:
+            return {"team": await wq.run_read(_teams.team_view, db_path, request.scope.get("state", {}).get("tr_person"), name)}
+        except KeyError as exc:
+            raise _team_error(exc) from None
+
+    @app.patch("/api/teams/{name}", dependencies=[Depends(require_write)])
+    async def api_team_change(name: str, request: Request, body: dict):
+        """Change a team: {add_members?, remove_members?} (admins and its leads); {title?, description?, add_boards?,
+        remove_boards?, add_leads?, remove_leads?} (admins). A member who leaves loses the boards no other team of theirs gives."""
+        from . import teams as _teams
+        person = request.scope.get("state", {}).get("tr_person")
+        try:
+            team = await wq.submit(_teams.change_team, db_path, person, name, body.get("title"), body.get("description"),
+                                   body.get("add_boards"), body.get("remove_boards"), body.get("add_members"),
+                                   body.get("remove_members"), body.get("add_leads"), body.get("remove_leads"))
+        except (_teams.Refused, _teams.Conflict, KeyError, ValueError, TypeError) as exc:
+            raise _team_error(exc) from None
+        bus.publish("team_changed", {"name": name})
+        return {"team": team}
+
+    @app.delete("/api/teams/{name}", dependencies=[Depends(require_write)])
+    async def api_team_delete(name: str, request: Request):
+        """Remove a team (admins). Boards and cards stay; members lose the boards only this team gave them."""
+        from . import teams as _teams
+        try:
+            ok = await wq.submit(_teams.delete_team, db_path, request.scope.get("state", {}).get("tr_person"), name)
+        except _teams.Refused as exc:
+            raise _team_error(exc) from None
+        if not ok:
+            raise HTTPException(status_code=404, detail="Not found")
+        bus.publish("team_changed", {"name": name})
+        return {"deleted": name}
+
+    @app.get("/api/request-boards", dependencies=[Depends(require_read)])
+    async def api_request_boards(request: Request, exclude: str = ""):
+        """Where the caller may ask for work: every open board that belongs to a team, with its title and its team's title (names
+        only; the cards stay that team's). Ask one with POST /api/tasks/{id}/ask."""
+        from . import teams as _teams
+        person = request.scope.get("state", {}).get("tr_person")
+        return {"boards": await wq.run_read(_teams.request_targets, db_path, person, exclude)}
+
+    @app.get("/api/portfolio", dependencies=[Depends(require_read)])
+    async def api_portfolio(request: Request):
+        """Every board and team the caller sees, side by side: open work, decisions waiting (and the oldest), requests in and out,
+        what waits on another board, what closed this week, and the open dependencies between boards."""
+        from . import teams as _teams
+        return await wq.run_read(_teams.portfolio, db_path, request.scope.get("state", {}).get("tr_person"))
+
+    @app.post("/api/tasks/{task_id}/ask", dependencies=[Depends(require_write)])
+    async def api_task_ask(task_id: str, request: Request, body: dict):
+        """Ask another team for work this card needs: {board, title, description (with an **Accept.** line), priority?}. Files a
+        request card on their board, shared with this card's board (read and comment only), and this card waits on it. It
+        becomes work for their agents once a person on their team accepts it; declined, the reason comes back here as a question."""
+        from . import task_notes
+        from . import teams as _teams
+        task = await wq.run_read(store.get_task, task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        board = str(body.get("board") or "").strip().lower()
+        title, description = " ".join(str(body.get("title") or "").split())[:200], str(body.get("description") or "")
+        problem = await wq.run_read(_teams.request_problem, db_path, task, board, title, description)
+        if problem:
+            raise HTTPException(status_code=422, detail=problem)
+        by = _who_wrote(request)
+        try:
+            priority = int(body.get("priority", 10))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="priority is a whole number (lower is sooner)") from None
+        rid = await wq.submit(store.add_task, title, _teams.request_description(task, description, by), priority,
+                              _teams.request_metadata(task, board, by))
+        meta = task.get("metadata") or {}
+        await wq.submit(store.update_task, task["id"], None, None, None, None, None,
+                        {"blocked_by": [*(meta.get("blocked_by") or []), rid]}, by)
+        task_notes.add(db_path, task["id"], f"**Asked {board}** for {rid[:8]} ({title[:120]}). This card waits until they finish it.", by, "note")
+        bus.publish("task_create", {"id": rid})
+        bus.publish("task_update", {"id": task["id"]})
+        return {"request": await wq.run_read(store.get_task, rid), "waiting": task["id"]}
+
     @app.get("/api/export", dependencies=[Depends(require_read)])
     async def api_export(project: str | None = None, fmt: str = "json", ledger: bool = True):
         """A board's whole record to take anywhere (board_export.py): cards, comments, attachments listed, decisions, the ledger.
@@ -1243,12 +1386,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return {"queue": await wq.run_read(task_inbox.groom_queue, db_path, project, None, limit), "lenses": task_inbox.LENSES}
 
     @app.get("/api/tasks/{task_id}/context", dependencies=[Depends(require_read)])
-    async def api_task_context(task_id: str, budget: int = 16000):
-        """The context pack: what an agent should read before it starts this card, inside a character budget (task_context.py)."""
+    async def api_task_context(task_id: str, request: Request, budget: int = 16000):
+        """The context pack: what an agent should read before it starts this card, inside a character budget (task_context.py).
+        A card it waits on that the caller may not read appears as its board and status only."""
         from . import task_context
         if not 1000 <= budget <= 200_000:
             raise HTTPException(status_code=422, detail="budget must be between 1000 and 200000 characters")
-        got = await wq.run_read(task_context.pack, db_path, task_id, budget)
+        got = await wq.run_read(task_context.pack, db_path, task_id, budget, request.scope.get("state", {}).get("tr_person"))
         if got is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return got

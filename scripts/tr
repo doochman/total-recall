@@ -36,6 +36,12 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr board access <name>                  who sees a board, with their role and why (shared, every board, owner, host)
     tr board share <name> <login>...        share your board with people already on the People page (its creator or an admin)
     tr board unshare <name> <login>...      take people off your board (people who see every board change on the People page)
+    tr ask <id> <board> <title> --accept "how both teams will know it is done" [--description D]
+                                            ask another team for work this card needs: a request on their board; this card waits on it
+    tr teams                                the teams you see, with their boards and members
+    tr teams create <title> --boards a,b --members x,y [--leads x] [--name N]   make a team (admins): its members see its boards
+    tr teams add <team> <login>... | remove <team> <login>...   who is on a team (admins and the team's leads)
+    tr portfolio                            every team and board you see, side by side, and which board waits on which
     tr start <id> [--headless] [--model M] [--no-open] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there
                                             with the context pack (--no-open: all but Claude; --dry-run: say what, change nothing)
     tr where <id>                           the card's worktree, if it has one
@@ -591,6 +597,50 @@ def main():
             print_access(r)
         else:
             sys.exit(usage_for(cmd))
+    elif cmd == 'ask':
+        if len(a) < 3 or not isinstance(flags.get('accept'), str):
+            sys.exit(usage_for(cmd))
+        desc = (flags['description'] + '\n\n' if isinstance(flags.get('description'), str) else '') + '**Accept.** ' + flags['accept']
+        r = call('POST', f"/api/tasks/{resolve(a[0])}/ask", {'board': a[1], 'title': ' '.join(a[2:]), 'description': desc})
+        q = r['request']
+        print(f"asked {a[1]}: {q['id'][:8]} {q['title']}\n  {r['waiting'][:8]} waits on it. It is work for their agents once a person "
+              f"there accepts it; a decline comes back here as a question.")
+    elif cmd == 'teams':
+        sub = a[0] if a else ''
+        if sub == 'create' and len(a) >= 2:
+            body = {'title': ' '.join(a[1:])}
+            for k in ('boards', 'members', 'leads'):
+                if isinstance(flags.get(k), str):
+                    body[k] = [x for x in re.split(r'[,\s]+', flags[k]) if x]
+            if isinstance(flags.get('name'), str):
+                body['name'] = flags['name']
+            t = call('POST', '/api/teams', body)['team']
+            print(f"made team {t['name']}: {t['title']} · boards {', '.join(t['boards']) or 'none'} · {len(t['members'])} people")
+        elif sub in ('add', 'remove') and len(a) >= 3:
+            t = call('PATCH', f"/api/teams/{urllib.parse.quote(a[1], safe='')}", {f'{sub}_members': a[2:]})['team']
+            print(f"{t['name']}: " + ', '.join(m['name'] + (' (lead)' if m['lead'] else '') for m in t['members']))
+        elif not sub:
+            rows = call('GET', '/api/teams')['teams']
+            if not rows:
+                print('no teams yet: an admin makes one with tr-board teams create "<title>" --boards a,b --members x,y')
+            for t in rows:
+                people_ = ', '.join(m['name'] + (' (lead)' if m['lead'] else '') for m in t['members'])
+                print(f"{t['name']:<20} {t['title']}\n  boards: {', '.join(t['boards']) or '(none you see)'}\n  people: {people_ or 'nobody yet'}")
+        else:
+            sys.exit(usage_for(cmd))
+    elif cmd == 'portfolio':
+        p = call('GET', '/api/portfolio')
+        def h(x):
+            return '-' if x is None else (f'{x:.0f}h' if x < 48 else f'{x / 24:.0f}d')
+        print(f"{'board':<22} {'open':>5} {'doing':>6} {'review':>7} {'decide':>7} {'oldest':>7} {'triage':>7} {'waits':>6} {'7d':>4}")
+        for b in p['boards']:
+            print(f"{b['name']:<22} {b['open']:>5} {b['in_progress']:>6} {b['needs_review']:>7} {b['decisions']:>7} "
+                  f"{h(b['oldest_decision_hours']):>7} {b['requests_waiting']:>7} {b['waits_on_other_boards']:>6} {b['closed_7d']:>4}")
+        if p['dependencies']:
+            print('\nwho waits on whom:')
+            for d in p['dependencies']:
+                print(f"  {d['from']} -> {d['to']}: {d['open']} card{'' if d['open'] == 1 else 's'}")
+        print('\ntriage: requests from other teams no one here has accepted yet; waits: cards waiting on another board')
     elif cmd == 'context':
         if not a:
             sys.exit(usage_for(cmd))

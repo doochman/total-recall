@@ -18,7 +18,7 @@ COPY pyproject.toml README.md ./
 ARG EXTRAS=neural
 RUN --mount=type=cache,target=/root/.cache/pip \
     mkdir -p src/total_recall && echo '__version__ = "0"' > src/total_recall/__init__.py && \
-    mkdir -p tools/static tools/proposals && touch tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html && \
+    mkdir -p tools/static tools/proposals && touch tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html tools/portfolio.html && \
     mkdir -p scripts skills/tr-harness skills/tr-groom && touch scripts/tr skills/tr-harness/SKILL.md skills/tr-groom/SKILL.md && \
     pip install --upgrade pip && \
     pip install --prefix=/deps \
@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # Then the code itself: only the package, without touching the dependencies.
 COPY src/ ./src/
 # The wheel carries the board (pyproject force-include), so the package build needs these files; the stubs above stood in for them.
-COPY tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html ./tools/
+COPY tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html tools/portfolio.html ./tools/
 COPY tools/static/ ./tools/static/
 COPY tools/proposals/ ./tools/proposals/
 # tr-board and the squad skills are packaged too (pyproject force-include).
@@ -65,7 +65,7 @@ COPY --from=builder /build/src ./src
 # of guessing the Python version's path, and place only the two files the
 # explorer needs there (everything else under tools/ stays excluded from
 # the image — see .dockerignore).
-COPY tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html /tmp/explorer-tools/
+COPY tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html tools/portfolio.html /tmp/explorer-tools/
 # The Explorer's graph view loads /static/force-graph.min.js from tools/static/; without it the image answered 404 and the graph tab was empty.
 COPY tools/static/ /tmp/explorer-tools/static/
 COPY tools/proposals/ /tmp/explorer-tools/proposals/
@@ -77,6 +77,7 @@ RUN python3 -c "import sysconfig, shutil, pathlib; \
     shutil.copy('/tmp/explorer-tools/memory_explorer.html', tools_dir); \
     shutil.copy('/tmp/explorer-tools/board.html', tools_dir); \
     shutil.copy('/tmp/explorer-tools/vision.html', tools_dir); \
+    shutil.copy('/tmp/explorer-tools/portfolio.html', tools_dir); \
     shutil.copytree('/tmp/explorer-tools/static', tools_dir / 'static', dirs_exist_ok=True); \
     shutil.copytree('/tmp/explorer-tools/proposals', tools_dir / 'proposals', dirs_exist_ok=True); \
     print('Explorer files placed at', tools_dir)" && \

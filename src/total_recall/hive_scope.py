@@ -25,7 +25,7 @@ from . import people
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access)?)?|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
+    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
 # Board-wide views: they must name one of the person's boards.
 _NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
@@ -63,6 +63,24 @@ def project_of_card(db_path: str, ref: str) -> tuple[bool, str | None]:
         return True, (json.loads(rows[0][0] or "{}") or {}).get("project")
     except ValueError:
         return True, None
+
+
+def card_meta(db_path: str, ref: str) -> tuple[bool, dict[str, Any]]:
+    """(found, metadata) for a card id or its short form."""
+    conn = sqlite3.connect(db_path, timeout=5)
+    try:
+        rows = conn.execute("SELECT metadata_json FROM tasks WHERE id = ? OR id LIKE ? LIMIT 2", (ref, ref + "%")).fetchall()
+    except sqlite3.Error:
+        return False, {}
+    finally:
+        conn.close()
+    if len(rows) != 1:
+        return False, {}
+    try:
+        meta = json.loads(rows[0][0] or "{}") or {}
+    except ValueError:
+        meta = {}
+    return True, meta if isinstance(meta, dict) else {}
 
 
 def project_of_attachment(db_path: str, att_id: str) -> tuple[bool, str | None]:
@@ -192,8 +210,16 @@ class PersonScope:
             return 403, "Reordering and shelving many cards at once is for the board's admins."
         m = _CARD.match(path)
         if m:
-            found, project = project_of_card(self.db_path, m.group(1))
-            return None if found and people.sees(person, project) else (404, "Task not found")
+            from . import teams
+            found, meta = card_meta(self.db_path, m.group(1))
+            if found and people.sees(person, meta.get("project")):
+                return None
+            if found and teams.sees_card(person, meta):
+                # A request from their board to another team's: they read it and comment on it; its own team works it.
+                if method in ("GET", "HEAD") or (method == "POST" and (m.group(2) or "") == "/comments"):
+                    return None
+                return 403, (f"This card is {meta.get('project')}'s: their team works it. You can read it and comment on it.")
+            return 404, "Task not found"
         m = _ATTACHMENT.match(path)
         if m:
             found, project = project_of_attachment(self.db_path, m.group(1))

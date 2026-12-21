@@ -685,7 +685,7 @@ function norm(t) {
   t.metadata = m; t.title = String(t.title ?? ''); return t;
 }
 const isDecide = (t) => meta(t).kind === 'decide' || /^DECIDE/.test(t.title);  // capitals only: "Decide, step 1: ..." is work (card 397cab61)
-const byId = () => new Map(S.tasks.map((t) => [t.id, t]));
+const byId = () => new Map([...(S.shared || []), ...S.tasks].map((t) => [t.id, t]));
 const openBlockers = (t, m = byId()) => (meta(t).blocked_by || []).map((id) => m.get(id)).filter((b) => b && b.status !== 'done' && b.status !== 'rejected');
 
 function undoToast(msg, undo) {
@@ -1459,8 +1459,73 @@ function decisionHtml(t) {
     <textarea id="d-dtext" placeholder="Anything to add, or what you want instead" aria-label="Your note"></textarea>
     ${isPhone() ? '' : '<div style="margin-top:.6rem"><button class="btn btn--primary" id="d-dgo">Decide</button></div>'}</div>`;
 }
+// A request from another team (teams.py): who asks, for what, and the person's two choices while it waits.
+function requestHtml(t, asker) {
+  const r = meta(t).request; if (!r || typeof r !== 'object') return '';
+  const head = `<b>${esc(r.from_board)}</b> asked for this${r.by ? ` (${esc(r.by)})` : ''}, for their card <i>${esc(r.from_title || '')}</i>.`;
+  if (r.state === 'waiting' && asker) return `<p class="muted" style="margin:0 0 1rem">${head} It waits for a person on ${esc(meta(t).project)} to accept it; until then no agent works it.</p>`;
+  if (r.state === 'waiting') return `<div class="decide" id="d-request"><h3>A request from another team</h3><p style="margin:0 0 .5rem">${head} It is not work for agents until someone here accepts it.</p>
+    ${can('edit') ? `<textarea id="d-rq-text" placeholder="Declining? Say why: ${esc(r.from_board)} reads it" aria-label="Your note"></textarea>
+    <div style="margin-top:.6rem;display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn--primary" data-rq="accept">Accept: it is our work</button><button class="btn" data-rq="decline">Decline, with the reason</button></div>` : '<p class="muted">A maintainer on this board accepts or declines it.</p>'}</div>`;
+  const said = { accepted: 'Accepted', declined: 'Declined', delivered: 'Delivered' }[r.state] || r.state;
+  return `<p class="muted" style="margin:0 0 1rem">${head} ${esc(said)}${r.triaged_by ? ` by ${esc(r.triaged_by)}` : ''}${r.reason ? `: ${esc(r.reason)}` : ''}.</p>`;
+}
+// Blockers on boards this person cannot open: the board and that it waits, never the title.
+function hiddenWaits(mt, m) {
+  const gone = (mt.blocked_by || []).filter((b) => !m.has(b)); if (!gone.length) return '';
+  return `<p class="muted" style="margin:.5rem 0 .2rem">Also waits for ${gone.length === 1 ? 'a card' : gone.length + ' cards'} you cannot open (${gone.map((g) => esc(g.slice(0, 8))).join(', ')}). Ask that team through a request to follow their work here.</p>`;
+}
+// A request this person's board made of another team: theirs to read and comment on; the other team works it.
+function openShared(t) {
+  const mt = meta(t); S.open = t.id; S.editing = false;
+  const waiting = S.tasks.filter((x) => (meta(x).blocked_by || []).includes(t.id));
+  $('overlay').innerHTML = `<div class="scrim" data-close></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="Shared card">
+    <div class="drawer__bar"><button type="button" data-close>‹ Back</button><span>${esc(mt.project)} · ${esc(t.status)} · shared with you</span></div>
+    <div class="drawer__head"><h2 class="title-in" style="margin:0">${esc(t.title)}</h2></div>
+    <div class="drawer__body" id="d-body">
+      <p class="shelfbar"><span>This is <b>${esc(mt.project)}</b>'s card: their team works it. You see it because your board asked for it. Read it, and comment to them below.</span></p>
+      ${requestHtml(t, true)}
+      <div class="sec"><h3>What and why</h3><div class="md">${md(t.description) || ''}</div></div>
+      <div class="sec"><h3>Timeline</h3><div id="d-notes"><p class="muted">Loading…</p></div>
+        ${can('comment') ? `<div class="addrow"><select id="d-nkind" aria-label="Kind of comment"><option value="note">Note</option><option value="question">Question</option></select><input id="d-nbody" placeholder="A comment for ${esc(mt.project)}" aria-label="Comment"><button class="btn" id="d-nadd">Add</button></div>` : ''}</div>
+      ${waiting.length ? `<div class="sec"><h3>Waiting on it here</h3><ul class="links">${waiting.map((b) => `<li><span class="dot dot--open"></span><a href="#" class="t" data-goto="${esc(b.id)}">${esc(b.title)}</a><span class="muted">${esc(b.status)}</span></li>`).join('')}</ul></div>` : ''}
+      <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
+    </div>
+    <div class="drawer__foot"><button class="btn" data-close>Close</button></div>
+  </aside>`;
+  history.replaceState(null, '', '#card=' + t.id.slice(0, 8));
+  if (isPhone()) document.body.style.overflow = 'hidden';
+  loadNotes(t.id);
+}
+// Ask another team: pick their board, say what you need and how both teams will know it is done.
+async function askDialog(t) {
+  let targets = [];
+  try { targets = (await api('GET', `/request-boards?exclude=${encodeURIComponent(meta(t).project || '')}`)).boards || []; } catch { /* type the name instead */ }
+  const d = document.createElement('div');
+  d.innerHTML = `<div class="scrim" style="z-index:49" data-akx></div><form class="modal nb" role="dialog" aria-modal="true" aria-labelledby="ak-h"><h2 id="ak-h">Ask another team</h2>
+    <p class="hint" style="margin-top:0">The request goes on their board for a person there to accept. This card waits on it, and you can read it and comment on it from here.</p>
+    <div class="field"><label for="ak-board">Their board</label>${targets.length ? `<select id="ak-board">${targets.map((b) => `<option value="${esc(b.name)}">${esc(b.title)} · ${esc(b.team)}</option>`).join('')}</select>` : '<input type="text" id="ak-board" placeholder="their-board" autocapitalize="off" spellcheck="false">'}</div>
+    <div class="field"><label for="ak-title">What you need</label><input type="text" id="ak-title" maxlength="200" required placeholder="Expose the refund status on the payments API"></div>
+    <div class="field"><label for="ak-desc">Why, and what you know <small>(optional)</small></label><textarea id="ak-desc" rows="3" placeholder="Who needs it, by when, links"></textarea></div>
+    <div class="field"><label for="ak-accept">Accept line</label><input type="text" id="ak-accept" required placeholder="GET /refunds/{id} returns its status; our checkout test passes against it"><p class="hint">How both teams will know it is done. Agents work to it.</p></div>
+    <p class="err" id="ak-err" role="alert"></p>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn--primary" type="submit">Send the request</button><button class="btn" type="button" data-akx>Cancel</button></div></form>`;
+  document.body.appendChild(d); d.querySelector('#ak-title').focus();
+  const close = () => d.remove();
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-akx]')) close(); });
+  d.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  d.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); const err = d.querySelector('#ak-err'); err.textContent = '';
+    const body = { board: d.querySelector('#ak-board').value.trim(), title: d.querySelector('#ak-title').value.trim(), accept: d.querySelector('#ak-accept').value.trim(), description: d.querySelector('#ak-desc').value.trim() };
+    if (!body.board || !body.title || !body.accept) { err.textContent = 'Their board, what you need and the Accept line, please.'; return; }
+    try { const r = await api('POST', `/tasks/${t.id}/ask`, body); close(); toast(`Asked ${body.board}: ${r.request.id.slice(0, 8)}. This card waits on it.`); await load(); openDrawer(t.id); }
+    catch (x) { err.textContent = x.message; }
+  };
+}
 async function openDrawer(id) {
-  const t = S.tasks.find((x) => x.id === id); if (!t) return;
+  const t = S.tasks.find((x) => x.id === id);
+  if (!t) { const sh = (S.shared || []).find((x) => x.id === id); return sh ? openShared(sh) : undefined; }
   S.open = id; S.editing = false;
   const mt = meta(t); const m = byId();
   const blockers = (mt.blocked_by || []).map((b) => m.get(b)).filter(Boolean);
@@ -1468,7 +1533,7 @@ async function openDrawer(id) {
   const links = (mt.vision || []).slice();
   const stageLink = STAGE_VISION[mt.stage];
   const projects = liveBoards([mt.project]);
-  const linkRow = (b) => `<li><span class="dot dot--${b.status === 'done' || b.status === 'rejected' ? 'done' : 'open'}"></span><a href="#" class="t" data-goto="${esc(b.id)}">${esc(b.title)}</a><span class="muted">${esc(b.status)}</span></li>`;
+  const linkRow = (b, other) => `<li><span class="dot dot--${b.status === 'done' || b.status === 'rejected' ? 'done' : 'open'}"></span><a href="#" class="t" data-goto="${esc(b.id)}">${esc(b.title)}</a>${other ? `<span class="chip">${esc(other)}</span>` : ''}<span class="muted">${esc(b.status)}</span></li>`;
   $('overlay').innerHTML = `<div class="scrim" data-close></div>
   <aside class="drawer" role="dialog" aria-modal="true" aria-label="Card">
     <div class="drawer__bar"><button type="button" data-close>‹ Back</button><span>${esc([mt.project, '#' + t.priority, t.status === 'todo' ? '' : t.status].filter(Boolean).join(' · '))}</span></div>
@@ -1489,6 +1554,7 @@ async function openDrawer(id) {
     </div>
     <div class="drawer__body" id="d-body">
       ${mt.shelf === 'later' ? `<div class="shelfbar"><span>On the later shelf since ${esc(new Date((mt.shelved_at || t.updated_at) * 1000).toLocaleDateString())}. It stays out of the board and the inbox until it comes back.</span><button type="button" class="btn" data-unshelve="${esc(t.id)}">Bring it back</button></div>` : ''}
+      ${requestHtml(t)}
       ${decisionHtml(t)}
       ${mt.model_why ? `<p class="muted" style="margin:0 0 1rem">${tierHtml(t)} <span>${esc(mt.model_why)}</span></p>` : ''}
       <div class="sec sec--groom" style="margin-top:0"><h3>Groom</h3><div class="groom"><button class="btn" data-groom="duplicates">Find look-alikes</button><button class="btn" data-groom="accept">Suggest an Accept line</button><button class="btn" data-groom="split">Split into smaller cards</button></div><div id="d-groom"></div></div>
@@ -1512,9 +1578,11 @@ async function openDrawer(id) {
       <div class="sec"><h3>Timeline</h3><div id="d-notes"><p class="muted">Loading…</p></div>
         <div class="addrow"><select id="d-nkind" aria-label="Kind of comment"><option value="note">Note</option><option value="decision">Decision</option><option value="question">Question</option><option value="evidence">Evidence</option><option value="opinion">Opinion (start with "Lens: ux")</option></select>
         <input id="d-nbody" placeholder="Add to the timeline (markdown)" aria-label="Comment"><button class="btn" id="d-nadd">Add</button></div></div>
-      ${blockers.length || blocks.length ? `<div class="sec"><h3>Order of work</h3>
-        ${blockers.length ? `<p class="muted" style="margin:.2rem 0">Waits for</p><ul class="links">${blockers.map(linkRow).join('')}</ul>` : ''}
-        ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}</div>` : ''}
+      ${blockers.length || blocks.length || (can('edit') && t.status !== 'done') ? `<div class="sec"><h3>Order of work${can('edit') && t.status !== 'done' && t.status !== 'rejected' ? ' <button class="btn" id="d-ask" title="File a request on another team\'s board; this card waits on it">Ask another team…</button>' : ''}</h3>
+        ${blockers.length ? `<p class="muted" style="margin:.2rem 0">Waits for</p><ul class="links">${blockers.map((b) => linkRow(b, meta(b).project !== mt.project && meta(b).project)).join('')}</ul>` : ''}
+        ${hiddenWaits(mt, m)}
+        ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}
+        ${!blockers.length && !blocks.length ? '<p class="muted" style="margin:.2rem 0">Nothing waits here. When this card needs another team\'s work, ask them: the request goes on their board, and this card waits until they deliver.</p>' : ''}</div>` : ''}
       <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
     </div>
     <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button>${mt.trashed ? `<button class="btn btn--quiet" data-restore="${esc(t.id)}">Restore from the trash</button>` : `<button class="btn btn--quiet btn--trash" data-trash="${esc(t.id)}">Trash</button>`}<span class="spacer"></span><span class="muted" id="d-state"></span></div>
@@ -1720,11 +1788,11 @@ document.addEventListener('click', async (e) => {
     }
     if (key === 'other' && !words) { const box = art.querySelector('.else'); box.hidden = false; box.querySelector('textarea').focus(); return toast('Write what should happen', true); }
     // An option the card brought itself (an agent's question with choices) is an answer: written down, and back to the agents.
-    const own = !['back', 'later', 'done', 'other'].includes(key);
+    const own = !['back', 'later', 'done', 'other', 'accept', 'decline'].includes(key);
     const label = own ? art.querySelector('input[type=radio]:checked').closest('.opt').querySelector('b').textContent : '';
     ac.disabled = true;
     try { await api('POST', `/tasks/${id}/act`, own ? { action: 'other', text: `Chose: ${label}` } : { action: key, text: words });
-      toast({ back: 'Back to the agents', later: 'On the later shelf', done: 'Done', other: 'Noted' }[key] || 'Done'); await load(); }
+      toast({ back: 'Back to the agents', later: 'On the later shelf', done: 'Done', other: 'Noted', accept: 'Accepted: it is work for your agents now', decline: 'Declined: the asking team gets your reason' }[key] || 'Done'); await load(); }
     catch (err) { ac.disabled = false; toast(err.message, true); }
     return;
   }
@@ -1795,6 +1863,13 @@ document.addEventListener('click', async (e) => {
   const lit = el.closest('[data-light]'); if (lit) return viewer(lit.dataset.light);
   if (el.dataset.delAtt) { await api('DELETE', `/attachments/${el.dataset.delAtt}`); await load(); return loadShots(S.open); }
   if (el.dataset.unlink !== undefined) { const t = S.tasks.find((x) => x.id === S.open); const v = (meta(t).vision || []).slice(); v.splice(Number(el.dataset.unlink), 1); await patchMeta(t.id, { vision: v.length ? v : null }); return openDrawer(t.id); }
+  if (el.id === 'd-ask') { const t = S.tasks.find((x) => x.id === S.open); if (t) askDialog(t); return; }
+  if (el.dataset.rq) {
+    const text = ($('d-rq-text') || {}).value || '';
+    if (el.dataset.rq === 'decline' && !text.trim()) { toast('Say why you decline it: the asking team reads it', true); return $('d-rq-text').focus(); }
+    try { await api('POST', `/tasks/${S.open}/act`, { action: el.dataset.rq, text }); toast(el.dataset.rq === 'accept' ? 'Accepted: it is work for this board now' : 'Declined: the asking team gets your reason'); await load(); return openDrawer(S.open); }
+    catch (err) { return toast(err.message, true); }
+  }
   if (el.id === 'd-nadd') { const body = $('d-nbody').value.trim(); if (!body) return; await api('POST', `/tasks/${S.open}/comments`, { body, kind: $('d-nkind').value }); $('d-nbody').value = ''; await load(); return loadNotes(S.open); }
   if (el.id === 'd-vadd') {
     const url = $('d-vurl').value.trim(); if (!/^https?:\/\//.test(url)) return toast('A link starts with http:// or https://', true);
@@ -1916,6 +1991,7 @@ async function load() {
     const j = await api('GET', '/tasks');
     if (!Array.isArray(j.tasks)) throw new Error('the backlog answered, but not with a list of cards');
     tasks = j.tasks.filter((t) => t && typeof t === 'object' && t.id).map(norm);
+    S.shared = (Array.isArray(j.shared) ? j.shared : []).filter((t) => t && t.id).map(norm);  // requests your boards made of other teams: read and comment
     timers = (await api('GET', '/clock').catch(() => ({}))).timers;
     const [ib, gr, pq] = await Promise.all([api('GET', '/inbox').catch(() => null), api('GET', '/groom').catch(() => null), api('GET', '/prs').catch(() => null)]);
     S.prs = pq && Array.isArray(pq.queue) ? pq.queue : [];
@@ -2237,6 +2313,7 @@ async function backupsHtml() {
 /* Links */
 async function linksHtml() {
   return `<section class="set__sec"><h3>Open</h3><ul class="set__list">
+      <li><a href="/portfolio">Teams and portfolio</a><span class="muted">every team's boards side by side, and which team waits on which</span></li>
       <li><a href="/vision" target="_blank" rel="noopener">Plan</a><span class="muted">Total Recall's own vision, architecture and plan</span></li>
       ${linkRows(can('edit') ? S.me.links : [])}
       ${can('memory') ? '<li><a href="/memory">Memory explorer</a><span class="muted">the memory store, its graph and search</span></li>' : ''}

@@ -10,7 +10,7 @@ There are four ways in. Pick the first one that fits:
 | You want to | Use | Page |
 |---|---|---|
 | React when something changes (a card claimed, a decision taken) | **Webhooks out**: a signed POST to your URL for every change | [WEBHOOKS.md](WEBHOOKS.md) |
-| Let an AI agent work the backlog | **The work MCP**: nine tools, over stdio or HTTP | [WORK-MCP.md](WORK-MCP.md) |
+| Let an AI agent work the backlog | **The work MCP**: ten tools, over stdio or HTTP | [WORK-MCP.md](WORK-MCP.md) |
 | Read or write cards from a script, CI or another app | **The REST API**, below | this page |
 | Mirror a Trello board | **The Trello bridge** | [TRELLO.md](TRELLO.md) |
 

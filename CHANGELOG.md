@@ -6,6 +6,19 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### Many teams on one server
+- **Teams.** An admin makes a team (its boards, members and leads); a lead adds and removes members. Joining gives the team's
+  boards, leaving takes away those no other team gives. `tr-board teams`, `/api/teams`.
+- **Requests between teams.** A card that needs another team's work asks them, from the board (**Ask another team…**), the work
+  MCP's new `ask_team` tool, `tr-board ask` or `POST /api/tasks/{id}/ask`. The request goes on their board for a person to accept
+  or decline with a reason; agents leave it alone until then. The asking board reads it and comments on it, and is told when it
+  is accepted, declined (as a question) or delivered, with the hand-in in its card's context.
+- **The portfolio** (`/portfolio`, `tr-board portfolio`, `/api/portfolio`): every team and board you see, side by side, and who
+  waits on whom.
+- **A card can wait only on cards you can open.** `blocked_by` with a personal token refuses a card on a board you cannot see,
+  and says to ask that team; a hidden blocker shows its board and status, never its title.
+- `scripts/team-rehearsal` runs two teams through all of it on a real Hive and board in server mode, in CI.
+
 ### For agents and the tools you build
 - **The work MCP signs with your `X-TR-Agent` header**, says when a board name is misspelt (and refuses to file a card on a
   likely typo), refuses `done` without evidence and never hands in twice, explains a refused `release` in words, sends a claimed

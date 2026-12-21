@@ -1,4 +1,4 @@
-"""The work MCP: nine tools over the Hive's REST API, so any agent host can do the backlog loop without shell rules.
+"""The work MCP: ten tools over the Hive's REST API, so any agent host can do the backlog loop without shell rules.
 
     total-recall mcp --work          stdio MCP server
     total-recall mcp --work --list   print the tool names and exit
@@ -138,6 +138,20 @@ TOOLS: list[dict[str, Any]] = [
             "recommended": {**_STR, "description": "For a decision: the key of the option you recommend, and say why in what."},
             "new_board": {"type": "boolean", "description": "Only to start a board whose name is close to one that exists (a "
                           "likely typo is refused otherwise)."},
+            "agent": _AGENT}},
+    },
+    {
+        "name": "ask_team",
+        "description": "Your card needs another team's work: file a request on their board, and your card waits on it. A person "
+                       "on their team accepts it (then it is work for their agents) or declines it (the reason comes back to your "
+                       "card as a question). You can read the request and comment on it; you cannot work it. Without board it lists "
+                       "the boards you may ask. Use it instead of waiting on a card id from a board you cannot open (refused). " + RULES,
+        "inputSchema": {"type": "object", "required": ["card"], "properties": {
+            "card": {**_CARD, "description": "Your card that needs it."},
+            "board": {**_STR, "description": "Their board's name. Leave it out to list the boards you may ask."},
+            "title": {**_STR, "description": "What you need from them, as an outcome."},
+            "what": {**_STR, "description": "Why your card needs it, and what you know (file, endpoint, error)."},
+            "accept": {**_STR, "description": "How both teams will know it is done: a command, a test, a thing to see."},
             "agent": _AGENT}},
     },
     {
@@ -428,6 +442,20 @@ def call_tool(name: str, args: dict) -> Any:
                         "run `total-recall mcp --work` locally to attach files")
     if name == "find":
         return _find(args)
+    if name == "ask_team":
+        card = _card(args)
+        board = str(args.get("board") or "").strip()
+        if not board:
+            return http("GET", "/api/request-boards")
+        title, accept = str(args.get("title") or "").strip(), str(args.get("accept") or "").strip()
+        if not title or not accept:
+            raise WorkError("title and accept are required: say what you need and how both teams will know it is done")
+        what = str(args.get("what") or "").strip()
+        got = http("POST", f"/api/tasks/{card}/ask", {"board": board, "title": title,
+                                                        "description": (what + "\n\n" if what else "") + "**Accept.** " + accept})
+        req = got.get("request") or {}
+        return {"request": brief(req) if req else None, "waiting": got.get("waiting"),
+                "next": "Your card waits on it. Release it, or work on what does not need it; its delivery is noted on your card."}
     if name == "propose":
         return _propose(args)
     if name == "inbox":

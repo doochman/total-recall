@@ -37,6 +37,7 @@ KINDS = {
     "returned": (3, "Unblock", "An agent gave the card back"),
     "stalled": (4, "Stalled", "The agent holding it went quiet: its lease ran out"),
     "you": (5, "Do", "A step only a person can do"),
+    "request": (1, "Triage", "Another team asks this board for work: accept it or decline it"),
     "red": (6, "Fix", "A pull request on this card is red or has a conflict"),
 }
 SHELF_DAYS = 30
@@ -208,7 +209,7 @@ def for_person(box: dict[str, Any], person: dict[str, Any], only: bool = False) 
 def _minutes(items: list[dict[str, Any]]) -> int:
     """A person's minutes for these items: a decision two, a review five (none once its kind of work earned level 2), and so on."""
     return sum((1 if i["kind"] == "merge" and i.get("trust_level", 1) >= 2 else
-                {"decide": 2, "merge": 5, "question": 3, "returned": 4, "stalled": 2, "you": 10, "red": 3}[i["kind"]]) for i in items)
+                {"decide": 2, "merge": 5, "question": 3, "returned": 4, "stalled": 2, "you": 10, "red": 3, "request": 3}[i["kind"]]) for i in items)
 
 
 def _is_decide(c: dict[str, Any]) -> bool:
@@ -285,6 +286,9 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
                                   if green else f"Pull request {m['pr']}" if m.get("pr") else "Finished: review it, then merge or send it back")
             if earned and green and green.get("state") == "green":
                 why = f"{green['repo']}#{green['number']} is green, and this kind of work has earned level 2: merge on green, no review needed"
+        elif isinstance(m.get("request"), dict) and m["request"].get("state") == "waiting" and c["status"] == "todo":
+            r = m["request"]
+            kind, why = "request", f"{r.get('from_board') or 'Another board'} asks for this (for {str(r.get('from_card') or '')[:8]}: {str(r.get('from_title') or '')[:100]})"
         elif waiting and c["status"] == "todo" and not _is_person_task(c):
             continue
         elif last.get("kind") == "question" and c["status"] != "in-progress":
@@ -312,7 +316,8 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             # Who it is for, by name (metadata.for, or @name in the title or the question): the board's "For you" reads it.
             "for": addressed(m, c["title"], last if kind in ("question", "returned") else None),
             # Who is asking: the author of the question or the give-back, so a person knows whose it is.
-            "asked_by": (last.get("author") if kind in ("question", "returned") and last.get("kind") == "question"
+            "asked_by": ((m.get("request") or {}).get("by") if kind == "request" else
+                         last.get("author") if kind in ("question", "returned") and last.get("kind") == "question"
                          else (m.get("released") or {}).get("by") if kind == "returned" and isinstance(m.get("released"), dict) else None),
             # Every item is a choice (task_actions.py): options, one recommended, something else, and Trash on the board.
             **dict(zip(("choices", "choice_rec"), _choices(kind, m, why))),
