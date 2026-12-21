@@ -2096,8 +2096,12 @@ async function agentHtml() {
     <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask ${esc(S.askName || 'an admin')} for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
   else if (a.has_token) body = '<p class="muted">The host has not told the board where its Hive is yet: <code>total-recall explore --hive &lt;the Hive\'s address&gt;</code> (or <code>TR_HIVE_PUBLIC_URL</code>).</p>';
   else if ((S.me.signin || {}).session) body = `<p class="muted">You signed in with your email, which is for this browser only. To let your agent work as you, ask ${esc(S.askName || 'an admin')} for an agent token (People › your name › Make an agent token).</p>`;
-  else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Team &amp; access to get a token of your own.</p>';
-  return `<section class="set__sec"><h3>Connect your agent</h3>${body}</section>`;
+  else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Settings › People to get a token of your own.</p>';
+  const D = 'https://doochman.github.io/total-recall/docs/';
+  const build = `<p class="muted">Building your own tool on this board? <a href="${D}api.html" target="_blank" rel="noopener">The API guide</a> ·
+    <a href="${D}reference.html" target="_blank" rel="noopener">every route, with examples</a> ·
+    <a href="${D}work-mcp.html" target="_blank" rel="noopener">the work MCP</a> · <a href="${D}webhooks.html" target="_blank" rel="noopener">webhooks</a></p>`;
+  return `<section class="set__sec"><h3>Connect your agent</h3>${body}${build}</section>`;
 }
 
 /* People (admins): a sentence per person, edited in a sheet. Sharing one board lives on that board (Share). */

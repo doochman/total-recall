@@ -22,4 +22,4 @@ uvx total-recall-board join '<your link>' --no-mcp     # --no-mcp: the plugin al
 
 `join` finds or clones the repositories your boards work on and keeps your token in `~/.config/total-recall`. The MCP reads it
 from there, so no token is in any repository or on any command line. On your own desk, without a squad, it uses the Hive running
-on your own machine. See [docs/JOINING.md](https://github.com/doochman/total-recall/blob/main/docs/JOINING.md).
+on your own machine. See [docs/JOINING.md](https://doochman.github.io/total-recall/docs/joining.html).

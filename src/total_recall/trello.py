@@ -327,7 +327,7 @@ def main(args: Any) -> int:
     from . import squad
     squad.apply_env(getattr(args, "squad", None))
     if not boards():
-        print("trello: no board is mapped. Set TR_TRELLO_BOARDS=project=trello-board-id (see docs/TRELLO.md).", file=sys.stderr)
+        print("trello: no board is mapped. Set TR_TRELLO_BOARDS=project=trello-board-id (see https://doochman.github.io/total-recall/docs/trello.html).", file=sys.stderr)
         return 2
     bridge = Bridge()
     if args.check:

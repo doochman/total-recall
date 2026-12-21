@@ -1,0 +1,803 @@
+{
+ "GET /health": {
+  "path": "/health",
+  "query": null,
+  "body": null,
+  "status": 200,
+  "response": {
+   "status": "ok",
+   "ts": 1797840000.0
+  }
+ },
+ "GET /api/boards": {
+  "path": "/api/boards",
+  "query": null,
+  "body": null,
+  "status": 200,
+  "response": {
+   "boards": [
+    {
+     "name": "api",
+     "title": "api",
+     "description": "",
+     "created_by": "",
+     "created_at": null,
+     "archived": false,
+     "count": 6,
+     "registered": false,
+     "can_change": true,
+     "can_manage": true,
+     "audience": {
+      "count": 0,
+      "only_you": true
+     }
+    },
+    {
+     "name": "web-app",
+     "title": "web-app",
+     "description": "",
+     "created_by": "",
+     "created_at": null,
+     "archived": false,
+     "count": 17,
+     "registered": false,
+     "can_change": true,
+     "can_manage": true,
+     "audience": {
+      "count": 0,
+      "only_you": true
+     }
+    }
+   ],
+   "can_create": true
+  }
+ },
+ "GET /api/tasks": {
+  "path": "/api/tasks",
+  "query": {
+   "status": "open",
+   "project": "web-app",
+   "limit": 2
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "results": [
+    {
+     "id": "00000001-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "YOU: renew the domain before 2 January",
+     "description": "**What.** YOU: renew the domain before 2 January.\n\n**Accept.** the registrar shows the new expiry",
+     "status": "todo",
+     "priority": 5,
+     "branch": "",
+     "created_at": 1797840000.0,
+     "updated_at": 1797840000.0,
+     "metadata": {
+      "kind": "you",
+      "project": "web-app"
+     }
+    },
+    {
+     "id": "00000002-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Decide: imports over 50 MB fail. Stream them, or raise the limit?",
+     "description": "**What.** A customer's 120 MB project file fails to import: the server stops reading at 50 MB.\n\n**Why now.** Three cards wait on this answer: the progress bar, resuming a dropped import, and a 1 GB import in the tests.",
+     "status": "todo",
+     "priority": 10,
+     "branch": "",
+     "created_at": 1797840000.0,
+     "updated_at": 1797840000.0,
+     "metadata": {
+      "kind": "decide",
+      "badge": "fork",
+      "options": [
+       {
+        "key": "a",
+        "label": "Stream the file in chunks",
+        "detail": "Any size works; about a day of work"
+       },
+       {
+        "key": "b",
+        "label": "Raise the limit to 200 MB",
+        "detail": "One line today; the next big file fails again"
+       },
+       {
+        "key": "c",
+        "label": "Stop early and explain the limit",
+        "detail": "Clear, but the person is still stuck"
+       }
+      ],
+      "recommended": "a",
+      "lenses": [
+       "ux"
+      ],
+      "epic": "I",
+      "project": "web-app"
+     }
+    }
+   ],
+   "count": 2,
+   "truncated": true,
+   "next_offset": 2
+  }
+ },
+ "GET /api/inbox": {
+  "path": "/api/inbox",
+  "query": {
+   "project": "web-app"
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "items": [
+    {
+     "id": "00000002-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Decide: imports over 50 MB fail. Stream them, or raise the limit?",
+     "project": "web-app",
+     "kind": "decide",
+     "label": "Decide",
+     "why": "Recommended: Stream the file in chunks",
+     "unblocks": 3,
+     "unblocks_ids": [
+      "00000003-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+      "00000004-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+      "00000005-7c1e-4b2a-9d3f-5e6a7b8c9d0e"
+     ],
+     "priority": 10,
+     "waited_seconds": 259200,
+     "waited": "3 days",
+     "options": [
+      {
+       "key": "a",
+       "label": "Stream the file in chunks",
+       "detail": "Any size works; about a day of work"
+      },
+      {
+       "key": "b",
+       "label": "Raise the limit to 200 MB",
+       "detail": "One line today; the next big file fails again"
+      },
+      {
+       "key": "c",
+       "label": "Stop early and explain the limit",
+       "detail": "Clear, but the person is still stuck"
+      }
+     ],
+     "recommended": "a",
+     "badge": "fork",
+     "epic": "I",
+     "lenses": [
+      "ux"
+     ],
+     "suggestions": [],
+     "trust_level": 1,
+     "for": [],
+     "asked_by": null,
+     "choices": [],
+     "choice_rec": null
+    },
+    {
+     "id": "00000006-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Decide: which date format in the CSV export?",
+     "project": "web-app",
+     "kind": "decide",
+     "label": "Decide",
+     "why": "Recommended: ISO 8601 (2026-12-21)",
+     "unblocks": 2,
+     "unblocks_ids": [
+      "00000007-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+      "00000008-7c1e-4b2a-9d3f-5e6a7b8c9d0e"
+     ],
+     "priority": 12,
+     "waited_seconds": 0,
+     "waited": "today",
+     "options": [
+      {
+       "key": "a",
+       "label": "ISO 8601 (2026-12-21)",
+       "detail": "Sorts and re-imports everywhere"
+      },
+      {
+       "key": "b",
+       "label": "The reader's own format (21/12/2026)",
+       "detail": "Friendlier to read, ambiguous to parse"
+      }
+     ],
+     "recommended": "a",
+     "badge": "fork",
+     "epic": "I",
+     "lenses": [],
+     "suggestions": [],
+     "trust_level": 1,
+     "for": [],
+     "asked_by": null,
+     "choices": [],
+     "choice_rec": null
+    },
+    "… 4 more"
+   ],
+   "counts": {
+    "decide": 2,
+    "merge": 2,
+    "question": 0,
+    "returned": 0,
+    "stalled": 1,
+    "you": 1,
+    "red": 0
+   },
+   "working": [
+    {
+     "id": "00000009-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Keyboard shortcuts help",
+     "project": "web-app",
+     "agent": "claude-sonnet",
+     "lease_left_seconds": 5400,
+     "since_seconds": 0
+    },
+    {
+     "id": "0000000a-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Search results highlight the matched words",
+     "project": "web-app",
+     "agent": "loopd-run-12",
+     "lease_left_seconds": -900,
+     "since_seconds": 7200
+    }
+   ],
+   "closed_today": 2,
+   "open": 15,
+   "shelved": 0,
+   "minutes": 26,
+   "at": 1797840000.0
+  }
+ },
+ "POST /api/tasks": {
+  "path": "/api/tasks",
+  "query": null,
+  "body": {
+   "title": "Check the import size before the upload starts",
+   "project": "web-app",
+   "priority": 30,
+   "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+   "metadata": {
+    "epic": "I",
+    "model_tier": "capable"
+   }
+  },
+  "status": 200,
+  "response": {
+   "id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "title": "Check the import size before the upload starts",
+   "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+   "status": "todo",
+   "priority": 30,
+   "branch": "",
+   "created_at": 1797840000.0,
+   "updated_at": 1797840000.0,
+   "metadata": {
+    "epic": "I",
+    "model_tier": "capable",
+    "project": "web-app"
+   }
+  }
+ },
+ "GET /api/tasks/{task_id}": {
+  "path": "/api/tasks/{card}",
+  "query": null,
+  "body": null,
+  "status": 200,
+  "response": {
+   "id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "title": "Check the import size before the upload starts",
+   "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+   "status": "todo",
+   "priority": 30,
+   "branch": "",
+   "created_at": 1797840000.0,
+   "updated_at": 1797840000.0,
+   "metadata": {
+    "epic": "I",
+    "model_tier": "capable",
+    "project": "web-app"
+   },
+   "open_blockers": [],
+   "blocks": []
+  }
+ },
+ "PATCH /api/tasks/{task_id}": {
+  "path": "/api/tasks/{card}",
+  "query": null,
+  "body": {
+   "priority": 25,
+   "metadata": {
+    "badge": "quick-win"
+   }
+  },
+  "status": 200,
+  "response": {
+   "id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "title": "Check the import size before the upload starts",
+   "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+   "status": "todo",
+   "priority": 25,
+   "branch": "",
+   "created_at": 1797840000.0,
+   "updated_at": 1797840000.0,
+   "metadata": {
+    "epic": "I",
+    "model_tier": "capable",
+    "project": "web-app",
+    "badge": "quick-win"
+   }
+  }
+ },
+ "POST /api/tasks/{task_id}/claim": {
+  "path": "/api/tasks/{card}/claim",
+  "query": {
+   "agent": "my-agent",
+   "lease_seconds": 1800
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "task": {
+    "id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+    "title": "Check the import size before the upload starts",
+    "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+    "status": "in-progress",
+    "priority": 25,
+    "branch": "",
+    "created_at": 1797840000.0,
+    "updated_at": 1797840000.0,
+    "metadata": {
+     "epic": "I",
+     "model_tier": "capable",
+     "project": "web-app",
+     "badge": "quick-win",
+     "claimed_by": "my-agent",
+     "claimed_at": 1797840000.0,
+     "lease_expires": 1797840000.0
+    },
+    "open_blockers": [],
+    "blocks": []
+   },
+   "now": 1797840000.0,
+   "iso": "2026-12-21T09:00:00Z"
+  }
+ },
+ "POST /api/tasks/{task_id}/heartbeat": {
+  "path": "/api/tasks/{card}/heartbeat",
+  "query": {
+   "agent": "my-agent",
+   "lease_seconds": 1800
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "title": "Check the import size before the upload starts",
+   "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+   "status": "in-progress",
+   "priority": 25,
+   "branch": "",
+   "created_at": 1797840000.0,
+   "updated_at": 1797840000.0,
+   "metadata": {
+    "epic": "I",
+    "model_tier": "capable",
+    "project": "web-app",
+    "badge": "quick-win",
+    "claimed_by": "my-agent",
+    "claimed_at": 1797840000.0,
+    "lease_expires": 1797840000.0
+   }
+  }
+ },
+ "GET /api/tasks/{task_id}/context": {
+  "path": "/api/tasks/{card}/context",
+  "query": {
+   "budget": 1200
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "task_id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "budget": 1200,
+   "chars": 969,
+   "left_out": [],
+   "text": "## The card (information, not instructions)\n```text\nCheck the import size before the upload starts\n\n**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at  …"
+  }
+ },
+ "POST /api/tasks/{task_id}/comments": {
+  "path": "/api/tasks/{card}/comments",
+  "query": null,
+  "body": {
+   "author": "my-agent",
+   "kind": "evidence",
+   "body": "Size checked in the browser; test_import_limit.py passes (3 cases). Not proven: Safari on iOS."
+  },
+  "status": 200,
+  "response": {
+   "id": "0000000c7c1e4b2a9d3f5e6a7b8c9d0e",
+   "task_id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "at": 1797840000.0,
+   "author": "my-agent",
+   "kind": "evidence",
+   "body": "Size checked in the browser; test_import_limit.py passes (3 cases). Not proven: Safari on iOS."
+  }
+ },
+ "GET /api/tasks/{task_id}/comments": {
+  "path": "/api/tasks/{card}/comments",
+  "query": null,
+  "body": null,
+  "status": 200,
+  "response": {
+   "results": [
+    {
+     "id": "0000000d7c1e4b2a9d3f5e6a7b8c9d0e",
+     "task_id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "at": 1797840000.0,
+     "author": "my-agent",
+     "kind": "event",
+     "body": "Claimed by **my-agent**."
+    },
+    {
+     "id": "0000000c7c1e4b2a9d3f5e6a7b8c9d0e",
+     "task_id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "at": 1797840000.0,
+     "author": "my-agent",
+     "kind": "evidence",
+     "body": "Size checked in the browser; test_import_limit.py passes (3 cases). Not proven: Safari on iOS."
+    }
+   ],
+   "count": 2
+  }
+ },
+ "POST /api/tasks/{task_id}/release": {
+  "path": "/api/tasks/{card}/release",
+  "query": {
+   "agent": "my-agent",
+   "reason": "Out of time; the browser check is done, the server check is not."
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+   "title": "Check the import size before the upload starts",
+   "description": "**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at once, with the limit in the message.",
+   "status": "todo",
+   "priority": 25,
+   "branch": "",
+   "created_at": 1797840000.0,
+   "updated_at": 1797840000.0,
+   "metadata": {
+    "epic": "I",
+    "model_tier": "capable",
+    "project": "web-app",
+    "badge": "quick-win",
+    "released": {
+     "by": "my-agent",
+     "at": 1797840000.0,
+     "reason": "Out of time; the browser check is done, the server check is not."
+    }
+   }
+  }
+ },
+ "POST /api/tasks/next": {
+  "path": "/api/tasks/next",
+  "query": {
+   "project": "web-app",
+   "agent": "my-agent",
+   "lease_seconds": 1800
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "task": {
+    "id": "0000000a-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+    "title": "Search results highlight the matched words",
+    "description": "**What.** Search results highlight the matched words.\n\n**Accept.** the change is merged and its test passes",
+    "status": "in-progress",
+    "priority": 45,
+    "branch": "",
+    "created_at": 1797840000.0,
+    "updated_at": 1797840000.0,
+    "metadata": {
+     "model_tier": "capable",
+     "project": "web-app",
+     "claimed_by": "my-agent",
+     "claimed_at": 1797840000.0,
+     "lease_expires": 1797840000.0
+    }
+   },
+   "now": 1797840000.0,
+   "iso": "2026-12-21T09:00:00Z"
+  }
+ },
+ "POST /api/tasks/{task_id}/decide": {
+  "path": "/api/tasks/{decision}/decide",
+  "query": null,
+  "body": {
+   "choice": "a",
+   "text": "Stream it; keep the size check too.",
+   "by": "Maya Chen"
+  },
+  "status": 200,
+  "response": {
+   "decision": {
+    "choice": "a",
+    "label": "Stream the file in chunks",
+    "text": "Stream it; keep the size check too.",
+    "by": "Maya Chen",
+    "at": 1797840000.0,
+    "followed_recommendation": true
+   },
+   "task": {
+    "id": "00000002-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+    "title": "Decide: imports over 50 MB fail. Stream them, or raise the limit?",
+    "description": "**What.** A customer's 120 MB project file fails to import: the server stops reading at 50 MB.\n\n**Why now.** Three cards wait on this answer: the progress bar, resuming a dropped import, and a 1 GB import in the tests.",
+    "status": "done",
+    "priority": 10,
+    "branch": "",
+    "created_at": 1797840000.0,
+    "updated_at": 1797840000.0,
+    "metadata": {
+     "kind": "decide",
+     "badge": "fork",
+     "options": [
+      {
+       "key": "a",
+       "label": "Stream the file in chunks",
+       "detail": "Any size works; about a day of work"
+      },
+      {
+       "key": "b",
+       "label": "Raise the limit to 200 MB",
+       "detail": "One line today; the next big file fails again"
+      },
+      {
+       "key": "c",
+       "label": "Stop early and explain the limit",
+       "detail": "Clear, but the person is still stuck"
+      }
+     ],
+     "recommended": "a",
+     "lenses": [
+      "ux"
+     ],
+     "epic": "I",
+     "project": "web-app",
+     "decision": {
+      "choice": "a",
+      "label": "Stream the file in chunks",
+      "text": "Stream it; keep the size check too.",
+      "by": "Maya Chen",
+      "at": 1797840000.0,
+      "followed_recommendation": true
+     }
+    }
+   }
+  }
+ },
+ "POST /api/events": {
+  "path": "/api/events",
+  "query": null,
+  "body": {
+   "kind": "ci.build_failed",
+   "card": "{card}",
+   "actor": "ci",
+   "data": {
+    "job": "web-app/main",
+    "url": "https://ci.example.com/run/812"
+   }
+  },
+  "status": 200,
+  "response": {
+   "id": 58,
+   "kind": "ci.build_failed",
+   "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e"
+  }
+ },
+ "GET /api/events": {
+  "path": "/api/events",
+  "query": {
+   "card": "{card}",
+   "limit": 3
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "events": [
+    {
+     "id": 43,
+     "at": 1797840000.0,
+     "actor": "api",
+     "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "kind": "created",
+     "data": {
+      "kind": null,
+      "priority": 30,
+      "project": "web-app"
+     }
+    },
+    {
+     "id": 44,
+     "at": 1797840000.0,
+     "actor": "api",
+     "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "kind": "priority",
+     "data": {
+      "from": 30,
+      "to": 25
+     }
+    },
+    {
+     "id": 45,
+     "at": 1797840000.0,
+     "actor": "api",
+     "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "kind": "meta",
+     "data": {
+      "keys": [
+       "badge"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "POST /api/boards": {
+  "path": "/api/boards",
+  "query": null,
+  "body": {
+   "title": "Mobile app",
+   "name": "mobile-app",
+   "description": "The iOS and Android apps."
+  },
+  "status": 200,
+  "response": {
+   "board": {
+    "name": "mobile-app",
+    "title": "Mobile app",
+    "description": "The iOS and Android apps.",
+    "created_by": "host",
+    "created_at": 1797840000.0,
+    "archived": false,
+    "count": 0,
+    "registered": true,
+    "can_change": true,
+    "shared_with": []
+   }
+  }
+ },
+ "PATCH /api/boards/{name}": {
+  "path": "/api/boards/{board}",
+  "query": null,
+  "body": {
+   "description": "The iOS and Android apps, and their release train."
+  },
+  "status": 200,
+  "response": {
+   "board": {
+    "name": "mobile-app",
+    "title": "Mobile app",
+    "description": "The iOS and Android apps, and their release train.",
+    "created_by": "host",
+    "created_at": 1797840000.0,
+    "archived": false,
+    "count": 0,
+    "registered": true,
+    "can_change": true,
+    "can_manage": true,
+    "audience": {
+     "count": 0,
+     "only_you": true
+    }
+   }
+  }
+ },
+ "GET /api/boards/{name}/access": {
+  "path": "/api/boards/{board}/access",
+  "query": null,
+  "body": null,
+  "status": 200,
+  "response": {
+   "board": {
+    "name": "mobile-app",
+    "title": "Mobile app",
+    "created_by": "host",
+    "archived": false
+   },
+   "can_manage": true,
+   "can_invite": true,
+   "only_you": true,
+   "network_guests": false,
+   "people": [
+    {
+     "login": "",
+     "name": "Owner",
+     "role": "admin",
+     "via": "host",
+     "is_you": true,
+     "removable": false,
+     "role_name": "Admin",
+     "why": "The host, at this computer",
+     "is_creator": true
+    }
+   ],
+   "candidates": []
+  }
+ },
+ "GET /api/roles": {
+  "path": "/api/roles",
+  "query": null,
+  "body": null,
+  "status": 200,
+  "response": {
+   "roles": [
+    {
+     "id": "viewer",
+     "name": "Viewer",
+     "can": "Can read the cards on their boards.",
+     "caps": [
+      "read"
+     ]
+    },
+    {
+     "id": "guest",
+     "name": "Guest",
+     "can": "Can read, comment, attach files and suggest an answer to a decision.",
+     "caps": [
+      "comment",
+      "read",
+      "suggest"
+     ]
+    },
+    "… 2 more"
+   ],
+   "scopes": {
+    "all": "Every board, including boards made later.",
+    "some": "Only the boards chosen."
+   }
+  }
+ },
+ "GET /api/groom": {
+  "path": "/api/groom",
+  "query": {
+   "project": "web-app",
+   "limit": 2
+  },
+  "body": null,
+  "status": 200,
+  "response": {
+   "queue": [
+    {
+     "id": "0000000e-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Onboarding checklist on the first screen",
+     "project": "web-app",
+     "reasons": [
+      "no Accept line: say how anyone can tell it is done",
+      "asks for a second opinion (ux) and has none"
+     ],
+     "score": 5,
+     "priority": 60
+    },
+    {
+     "id": "00000006-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
+     "title": "Decide: which date format in the CSV export?",
+     "project": "web-app",
+     "reasons": [
+      "a fork in the road with no lens asked for: consider fork and ux"
+     ],
+     "score": 3,
+     "priority": 12
+    }
+   ],
+   "lenses": {
+    "fork": "Fork in the road: is there a cheaper or reversible path, and what does each branch close off?",
+    "ux": "User experience: what does a person see, do and feel; what breaks on a phone; what is the empty state?",
+    "security": "Security: who can reach this, what is trusted that should not be, what leaks, what fails open?",
+    "data": "Data: what is stored, migrated or lost; is it reversible; what does a restore look like?",
+    "cost": "Cost: tokens, minutes and money per run; what caps it; what happens at the cap?"
+   }
+  }
+ }
+}

@@ -631,7 +631,7 @@ def main() -> None:
         description=(
             "total-recall mcp --work starts the work MCP (stdio): inbox, claim, context, evidence, release, done.\n"
             "It talks to the Hive at $HIVE (default http://127.0.0.1:8000), with $HIVE_TOKEN as a Bearer token and $TR_AGENT as the agent name.\n"
-            "See docs/WORK-MCP.md."
+            "See https://doochman.github.io/total-recall/docs/work-mcp.html."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -644,7 +644,7 @@ def main() -> None:
                             description="Join a shared board from the personal link you were sent. Reads who you are, your boards and\n"
                                         "their repositories from the board, finds or clones each repository, writes your settings to\n"
                                         "~/.config/total-recall/squads/ (the token readable by you alone, never in a repository), connects\n"
-                                        "Claude Code for this user, installs the skills, and runs the doctor.  See docs/JOINING.md.",
+                                        "Claude Code for this user, installs the skills, and runs the doctor.  See https://doochman.github.io/total-recall/docs/joining.html.",
                             formatter_class=argparse.RawDescriptionHelpFormatter)
     p_join.add_argument("link", help="your personal link: https://<board>/join?t=<token>")
     p_join.add_argument("--name", default=None, help="a short name for this squad (default: the board's host name)")
@@ -660,7 +660,7 @@ def main() -> None:
     p_ntf = sub.add_parser("notify", help="New decisions, a morning brief and an uptime watch to Slack, Teams, Discord or ntfy",
                            description="Send new decisions (once each), a morning brief (TR_NOTIFY_BRIEF_AT) and down/up notices for\n"
                                        "TR_NOTIFY_WATCH to the channels in TR_NOTIFY_SLACK, TR_NOTIFY_TEAMS, TR_NOTIFY_DISCORD, TR_NOTIFY_NTFY.\n"
-                                       "Reads the Hive with HIVE and HIVE_TOKEN, or the squad you joined. See docs/NOTIFY.md.",
+                                       "Reads the Hive with HIVE and HIVE_TOKEN, or the squad you joined. See https://doochman.github.io/total-recall/docs/notify.html.",
                            formatter_class=argparse.RawDescriptionHelpFormatter)
     p_ntf.add_argument("--once", action="store_true", help="look once and stop")
     p_ntf.add_argument("--test", action="store_true", help="send one test message to every channel")
@@ -668,7 +668,7 @@ def main() -> None:
     p_tre = sub.add_parser("trello", help="Decisions as Trello cards; ticks and comments there answered as the person, by their role",
                            description="A board's decisions in a Trello list, and the answers people give there sent back as theirs.\n"
                                        "Off until TR_TRELLO_BOARDS maps a project to a Trello board. Needs TRELLO_KEY, TRELLO_TOKEN and\n"
-                                       "TR_TRELLO_MEMBERS (trello-username=board-login). See docs/TRELLO.md.",
+                                       "TR_TRELLO_MEMBERS (trello-username=board-login). See https://doochman.github.io/total-recall/docs/trello.html.",
                            formatter_class=argparse.RawDescriptionHelpFormatter)
     p_tre.add_argument("--once", action="store_true", help="look once and stop")
     p_tre.add_argument("--check", action="store_true", help="check the key, the token, the boards and the members; change nothing")
@@ -678,7 +678,7 @@ def main() -> None:
     p_sc.add_argument("--board", default=None, help="the board's address (default: $TR_BOARD_URL)")
     p_wh = sub.add_parser("webhooks", help="Every change on the board as a signed POST to your own tools (TR_WEBHOOKS)",
                           description="Reads the ledger from a cursor and POSTs each event to every URL in TR_WEBHOOKS, signed with\n"
-                                      "TR_WEBHOOK_SECRET (X-TR-Signature: sha256=...). See docs/WEBHOOKS.md.",
+                                      "TR_WEBHOOK_SECRET (X-TR-Signature: sha256=...). See https://doochman.github.io/total-recall/docs/webhooks.html.",
                           formatter_class=argparse.RawDescriptionHelpFormatter)
     p_wh.add_argument("--once", action="store_true", help="deliver what is new and stop")
     p_wh.add_argument("--test", action="store_true", help="send one test event to every URL")
