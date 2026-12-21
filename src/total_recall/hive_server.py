@@ -1112,7 +1112,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                                    "for": ask.for_ or meta.get("for"), "asked_on": task["id"], "created_by": by}.items() if v}
         did = await wq.submit(store.add_task, title, desc, 2, dmeta)
         blocked = [b for b in (meta.get("blocked_by") or []) if b != did] + [did]
-        await wq.submit(store.update_task, task["id"], None, None, None, None, None, {"blocked_by": blocked})
+        change: dict = {"blocked_by": blocked}
+        now_meta = (await wq.run_read(store.get_task, task["id"]))["metadata"]
+        if isinstance(now_meta.get("released"), dict):
+            # Its give-back is answered by that decision: the inbox shows the decision, never this card beside it, and
+            # not again once the decision is answered (the card is the agents' then).
+            change["released"] = {**now_meta["released"], "decision": did}
+        await wq.submit(store.update_task, task["id"], None, None, None, None, None, change)
         bus.publish("task_create", {"id": did})
         return did
 
@@ -1138,10 +1144,6 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         if not await wq.submit(store.release_task, task_id, agent, reason):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
         did = await _ask(task, body.question or reason, body, agent) if body and body.options else None
-        if did:   # the give-back is answered by that decision: the inbox shows the decision, never this card beside it
-            now_meta = (await wq.run_read(store.get_task, task_id))["metadata"]
-            await wq.submit(store.update_task, task_id, None, None, None, None, None,
-                            {"released": {**(now_meta.get("released") or {}), "decision": did}})
         task_notes.add(db_path, task_id, f"**Given back.** {reason}" + (f"\n\nAsked as decision {did[:8]}." if did else ""),
                        agent, "note" if did else "question")
         bus.publish("task_update", {"id": task_id, "status": "todo"})

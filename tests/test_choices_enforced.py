@@ -148,3 +148,17 @@ def test_a_label_in_kind_is_refused_with_where_it_goes(hive):
     t = _card(hive, "Copilot reads the rail", area="api").json()["id"]
     assert hive.patch(f"/api/tasks/{t}", json={"metadata": {"kind": "build"}}).status_code == 422
     assert hive.patch(f"/api/tasks/{t}", json={"metadata": {"kind": None}}).status_code == 200, "clearing it is fine"
+
+
+def test_a_question_asked_later_on_a_given_back_card_answers_its_give_back(hive):
+    """A groomer (or the person) turns an old prose give-back into a decision with a question comment: once answered, the
+    card goes to the agents and does not come back to the inbox."""
+    from total_recall import task_inbox
+    t = _held(hive)
+    hive.post(f"/api/tasks/{t}/release?agent=claude&reason=Left%20the%20part%20nobody%20named.")
+    d = hive.post(f"/api/tasks/{t}/comments", json={"body": "Which part next?", "author": "groomer", "kind": "question",
+                                                    "options": OPTS, "recommended": "a"}).json()["decision"]
+    ids = lambda: {i["id"] for i in task_inbox.inbox(hive.db, "p")["items"]}  # noqa: E731
+    assert ids() == {d}
+    hive.post(f"/api/tasks/{d}/decide", json={"choice": "a"})
+    assert t not in ids()
