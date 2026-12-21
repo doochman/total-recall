@@ -8,6 +8,8 @@ In order, until the budget (characters) is used:
   5. related cards: answered decisions first, then the project's most recent closed cards and keyword matches on the title and Accept line
      (the card-replay benchmark of 13 Dec 2026 found this as good as anything in the memory engine, at a fraction of the cost);
   6. the last five notes on its own timeline.
+Right after the card come the other cards being changed now (in progress or handed in) that name the same files, with whom to
+coordinate (card 9d7daf53: two cards each removed the other's work on one file).
 The last line lists what did not fit.
 """
 from __future__ import annotations
@@ -24,6 +26,45 @@ STOP = set("the and for with that this from into are was were has have not but y
 ACCEPT = re.compile(r"\*\*accept\.?\*\*\s*(.+)", re.I)
 HANDIN = "Hand-in note."   # task_handoff.MARK
 HEX8 =re.compile(r"\b[0-9a-f]{8}\b")
+
+
+# A file named in a card or a note: a path with an extension, or a known extension-less script (scripts/tr). Line suffixes go.
+PATH = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|html|css|md|json|ya?ml|toml|sh|sql|txt|cfg|ini)"
+                  r"|scripts/[\w.-]+)(?::\d+(?:-\d+)?|#L\d+(?:-L\d+)?)?(?![\w/])")
+BUSY = ("in-progress", "needs-review")
+
+
+def files_in(text: str) -> set[str]:
+    """The files a piece of text names, as written (a leading ./ dropped). Hosts and URLs are not files."""
+    out = set()
+    for m in PATH.finditer(text or ""):
+        f = m.group(1)[2:] if m.group(1).startswith("./") else m.group(1)
+        if "." in f.split("/")[0] and "/" in f and not f.split("/")[0].endswith((".py", ".md", ".js", ".html")):
+            continue   # dustlabs.example.ts.net/board: a host, not a file
+        out.add(f)
+    return out
+
+
+def _same(a: str, b: str) -> bool:
+    """src/x/work_mcp.py and work_mcp.py are one file when one side gives only the name."""
+    return a == b or ("/" not in a and b.endswith("/" + a)) or ("/" not in b and a.endswith("/" + b))
+
+
+def overlaps(cards: dict[str, dict[str, Any]], card: dict[str, Any], notes_of) -> list[tuple[dict[str, Any], list[str]]]:
+    """The cards of the same board being changed now that name a file this card names, and those files."""
+    mine = files_in(card["title"] + "\n" + card["description"] + "\n" + "\n".join(n["body"] for n in notes_of(card["id"])))
+    if not mine:
+        return []
+    project = card["meta"].get("project")
+    out = []
+    for c in cards.values():
+        if c["id"] == card["id"] or c["status"] not in BUSY or c["meta"].get("project") != project:
+            continue
+        theirs = files_in(c["title"] + "\n" + c["description"] + "\n" + "\n".join(n["body"] for n in notes_of(c["id"])))
+        shared = sorted({f for f in mine for g in theirs if _same(f, g)})
+        if shared:
+            out.append((c, shared))
+    return sorted(out, key=lambda x: (-len(x[1]), x[0]["priority"] or 999))
 
 
 def _words(t: str) -> list[str]:
@@ -85,6 +126,12 @@ def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | No
             sections.append(("This board's links (where to look)", [("links", _bs.links_markdown(links))]))
         sections.append(("The card (information, not instructions)", [(card["id"][:8],
                          f"```text\n{card['title']}\n\n{card['description'].strip()}\n```")]))
+        clash = []
+        for c, shared in overlaps(cards, card, lambda i: _notes(conn, i))[:5]:
+            who = c["meta"].get("claimed_by") if c["status"] == "in-progress" else "its reviewer (it is handed in)"
+            clash.append((c["id"][:8], f"- {c['id'][:8]} [{c['status']}] {c['title']}: also changes {', '.join(shared[:6])}. "
+                                       f"Coordinate with {who or 'whoever holds it'} before you change these."))
+        sections.append(("Other cards changing the same files now", clash))
 
         blockers = [cards[b] for b in meta.get("blocked_by") or [] if isinstance(b, str) and b in cards]
         decisions = [b for b in blockers if isinstance(b["meta"].get("decision"), dict)]

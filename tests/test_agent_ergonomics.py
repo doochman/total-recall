@@ -154,3 +154,20 @@ def test_the_api_searches_and_pages_on_the_server(hive):
     assert code == 422
     err, got = tool(hive, "find", project="web", text="bug 3")
     assert not err and [c["title"] for c in got["cards"]] == ["export bug 3"]
+
+
+def test_the_pack_says_who_else_is_changing_the_same_files(hive):
+    """9d7daf53: two cards each removed the other's work on one file. The pack now names the other card and whom to ask."""
+    mine = card(hive, "Tidy the inbox query")
+    api(hive, "PATCH", f"/api/tasks/{mine}", {"description": "**Do.** change src/total_recall/task_inbox.py\n\n" + ACCEPT})
+    theirs = card(hive, "Speed up the inbox")
+    tool(hive, "claim", card=theirs[:8], header="ann")
+    tool(hive, "evidence", card=theirs[:8], text="edited task_inbox.py:120 and tools/board.html", header="ann")
+    idle = card(hive, "Later: rewrite task_inbox.py")       # todo: nobody is changing it yet
+    code, pack = api(hive, "GET", f"/api/tasks/{mine}/context")
+    text = pack["text"]
+    assert "## Other cards changing the same files now" in text
+    assert theirs[:8] in text and "src/total_recall/task_inbox.py" in text and "Coordinate with ann" in text
+    assert idle[:8] not in text.split("## Other cards changing the same files now")[1].split("##")[0]
+    code, pack = api(hive, "GET", f"/api/tasks/{idle}/context")
+    assert "Coordinate with ann" in pack["text"], "a short file name matches the full path"
