@@ -1076,7 +1076,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
         return await wq.run_read(store.get_task, task_id)
 
-    async def _ask_body(request: Request) -> "AskRequest | None":
+    async def _ask_body(request: Request) -> AskRequest | None:
         """The optional choice a give-back brings, read by hand: some proxies in front of the Hive send an empty body as "{}"."""
         raw = (await request.body()).strip()
         try:
