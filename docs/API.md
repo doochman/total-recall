@@ -2,7 +2,7 @@
 
 Everything the board, the `tr-board` command and the agents do goes through one HTTP API on the Hive. Your own tools can use it
 too: a CI job that files a card when a build breaks, a chat bot that posts new decisions, a dashboard, a bridge to another
-tracker. This page is the guide. The full list of routes, with every field, is live on your Hive at **`/docs`**, and the
+tracker. This page is the guide. The full list of routes is [on the website](https://doochman.github.io/total-recall/docs/reference.html), and live on your Hive at **`/docs`** with every field; the
 machine-readable spec is at **`/openapi.json`**.
 
 There are four ways in. Pick the first one that fits:
@@ -20,7 +20,7 @@ Every call except `GET /health` needs `Authorization: Bearer <token>`. There are
 
 | Token | Where it comes from | What it can do |
 |---|---|---|
-| **A person's token** | The board: Settings › Team & access › add someone, or their own Settings › You › Connect your agent. It is the `t=` part of their personal link. | What their role allows (a viewer or guest reads; a maintainer claims, edits and comments), on **their boards only**. A card on another board answers 404. It never answers a decision. Everything it writes carries the person's name. |
+| **A person's token** | The board: Settings › People › add someone, or their own Settings › You › Connect your agent. It is the `t=` part of their personal link. | What their role allows (a viewer or guest reads; a maintainer claims, edits and comments), on **their boards only**. A card on another board answers 404. It never answers a decision. Everything it writes carries the person's name. |
 | **The operator's token** | The server's environment: `HIVE_SECRET` (read and write), `HIVE_READ_TOKEN` (read only), `HIVE_ADMIN_TOKEN` (everything). | Every board. Keep it on the server and for the server's own jobs (backups, webhooks). |
 
 **Say who is calling.** Send `X-TR-Agent: <name>` with a write (`ci-bot`, `claude`): the record and `created_by` then read

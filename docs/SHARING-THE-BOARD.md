@@ -14,7 +14,7 @@ about ten minutes.
 | Add, edit, move, reorder, shelve cards | – | – | ✓ | ✓ |
 | Delete a card | – | – | – | ✓ |
 | Send a prompt to the Claude on the host's computer | – | – | – | ✓ |
-| Add people, change roles, choose their boards (**Settings › Team & access**) | – | – | – | ✓ |
+| Add people, change roles, choose their boards (**Settings › People**) | – | – | – | ✓ |
 | Start, stop and pause the loop; back up now (**Settings › Loop**, **Backups**) | – | – | – | ✓ |
 | The memory store, the plan pages, the night shift | – | – | plan and night shift | ✓ |
 
@@ -24,7 +24,7 @@ saying so), not only hidden on the page. Comments and decisions are always recor
 
 ## Add someone (the host)
 
-1. Open the board at the desk, press your name at the top right, and choose **Team & access**.
+1. Open the board at the desk, press your name at the top right, and choose **Settings › People**.
 2. Under **Invite someone**, write their name, pick a role, tick the boards they can open, and press **Invite and make their link**.
 3. Send them the link (it is shown once; the board keeps only a hash of it). It starts with the address you opened the
    board at, or with `TR_BOARD_PUBLIC_URL` when that is set: set it to the address other people use (for example

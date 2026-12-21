@@ -195,7 +195,7 @@ longer be demoted or removed (409), so the People page always has someone to man
 
 Also tied to server mode: personal links **expire**, after 90 days by default (`TR_LINK_DAYS`; `0` or `never` for no limit). On a
 desk they do not expire unless you set it. An expired link is refused, by the board and the Hive alike; New link renews it. The
-last use of each link is noted (at most every five minutes) and shown in Team & access (`people.py`).
+last use of each link is noted (at most every five minutes) and shown in Settings › People (`people.py`).
 
 ## Threats and controls
 
