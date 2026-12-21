@@ -98,6 +98,7 @@
   .sharelist .rm { border: 1px solid transparent; background: none; color: var(--ink-3); font-weight: 650; font-size: .86rem; border-radius: 999px; padding: .35rem .7rem; min-height: 36px; }
   .sharelist .rm:hover, .sharelist .rm:focus-visible { color: var(--bad); border-color: var(--bad-soft); background: var(--bad-soft); }
   .addp { display: flex; gap: .5rem; flex-wrap: wrap; } .addp select { flex: 1 1 14rem; min-width: 0; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 42px; }
+  .namefield { display: flex; gap: .5rem; align-items: center; } .namefield input { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line, #d9d6cf); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 12rem; }
   .note { font-size: .88rem; color: var(--ink-2); background: var(--sunken); border-radius: 10px; padding: .55rem .75rem; margin: .7rem 0 0; }
   .note--danger { color: var(--bad); background: var(--bad-soft); border-left: 3px solid var(--bad); }
   /* the role and board choices of a person: one card per role, each saying what it can do */
@@ -1845,6 +1846,19 @@ document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 's' && S.open) { e.preventDefault(); saveDrawer(); }
 });
 $('q').addEventListener('input', (e) => { S.q = e.target.value; render(); });
+/* Settings > You > Your name: one name everywhere the board shows you (card 3595e1de). A guest the network did not name keeps it in this browser. */
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'set-name') return;
+  e.preventDefault();
+  const name = $('set-name-in').value.trim().slice(0, 40);
+  if (!name) return toast('Say the name to use', true);
+  try {
+    if (S.me && S.me.role === 'guest' && !S.me.login) localStorage.setItem('tr-name', name);
+    else await api('PUT', '/whoami/name', { name });
+    await whoami(); toast('Saved: you are ' + name);
+    if (!$('settings').hidden) openSettings('you');
+  } catch (err) { toast(err.message, true); }
+});
 $('qa-form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('qa').value.trim(); if (v) { $('qa').value = ''; menu(false); draftCard(v); } });
 document.addEventListener('paste', (e) => { if (!S.open) return; const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); upload(files); } });
 document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('ix-more')) S.moreOpen = e.target.open; }, true);
@@ -2039,7 +2053,10 @@ async function youHtml() {
   const me = S.me || {};
   return `<section class="set__sec"><h3>${esc(me.name || 'You')}</h3>
     <p>You are ${/^[aeiou]/i.test(roleName(me.role)) ? 'an' : 'a'} <b>${esc(roleName(me.role))}</b>. ${esc(roleSays(me.role))}${me.projects ? ` You see ${me.projects.length ? and(me.projects.map((b) => `<b>${esc(boardTitle(b))}</b>`)) : 'no board yet'}.` : ' You see every board.'}${!can('people') && S.askName ? ` To change that, ask ${esc(S.askName)}.` : ''}</p>
-    ${signedInHtml(me)}</section>
+    ${signedInHtml(me)}
+    <form class="set__row" id="set-name" autocomplete="off"><label for="set-name-in">Your name</label>
+      <span class="namefield"><input id="set-name-in" name="name" maxlength="40" value="${esc(me.name || '')}" aria-describedby="set-name-hint"><button type="submit" class="btn">Save</button></span></form>
+    <p class="muted" id="set-name-hint">Shown on cards, comments and the People page. Your agents sign as <i>agent (${esc(me.name || 'you')})</i>.</p></section>
     <section class="set__sec"><h3>Display</h3>
       <div class="set__row"><span>Text size</span><div class="seg" id="set-size" role="group" aria-label="Text size"></div></div>
       <div class="set__row"><span>Theme</span><div class="seg" id="set-theme" role="group" aria-label="Theme"></div></div></section>
@@ -2071,7 +2088,7 @@ async function agentHtml() {
     ${copy(a.join, 'Install and join')}
     ${a.mcp ? `<details><summary class="muted">Or connect by hand</summary><p class="muted">Claude Code only:</p>${copy(a.mcp, 'Claude Code command')}<p class="muted">From a shell:</p>${copy(a.shell, 'Shell settings')}</details>` : ''}
     <p class="muted">The link inside is yours: keep it to yourself. If it leaks, ask ${esc(S.askName || 'an admin')} for a new link, and the old one stops working. <code>total-recall doctor</code> checks your setup at any time.</p>`;
-  else if (a.has_token) body = '<p class="muted">The host has not set the Hive\'s address yet (<code>TR_HIVE_PUBLIC_URL</code>).</p>';
+  else if (a.has_token) body = '<p class="muted">The host has not told the board where its Hive is yet: <code>total-recall explore --hive &lt;the Hive\'s address&gt;</code> (or <code>TR_HIVE_PUBLIC_URL</code>).</p>';
   else if ((S.me.signin || {}).session) body = `<p class="muted">You signed in with your email, which is for this browser only. To let your agent work as you, ask ${esc(S.askName || 'an admin')} for an agent token (People › your name › Make an agent token).</p>`;
   else body = '<p class="muted">You are signed in by your private network, not by a personal link. Agents you run use the server\'s operator token (<code>HIVE_SECRET</code>), or add yourself in Team &amp; access to get a token of your own.</p>';
   return `<section class="set__sec"><h3>Connect your agent</h3>${body}</section>`;

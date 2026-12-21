@@ -97,6 +97,8 @@ class HiveClient:
         self._headers: dict[str, str] = {}
         if self._token:
             self._headers["Authorization"] = f"Bearer {self._token}"
+        if os.environ.get("TR_AGENT"):
+            self._headers["X-TR-Agent"] = os.environ["TR_AGENT"]   # the ledger names who made a change
 
         # Persistent fallback SQLite for offline buffering
         self._fallback_path = str(Path(fallback_db).expanduser())

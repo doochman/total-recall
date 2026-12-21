@@ -50,6 +50,16 @@ A card is the unit of work. What you get back from `GET /api/tasks/{id}`:
 - **`metadata.project`** is the board the card is on. Other common keys are `epic`, `badge`, `kind` (`decide` for a decision,
   `you` for a step only a person can do), `options` and `recommended` (on a decision), `blocked_by` (card ids), and `claimed_by`
   with `lease_expires` (who holds it). `PATCH` merges `metadata` key by key; a `null` value removes the key.
+- **Anything for a person is a choice.** The Hive refuses (422) what would reach a person without one:
+  - a decision (`kind: decide`, or a title written `DECIDE`) without two to four `options`, each `{key, label, detail}`, and a
+    `recommended` key among them;
+  - a give-back whose `reason` ends in a question mark, unless the body brings `{options, recommended, question?, for?}`;
+  - a comment of `kind: question` on a card that is not a decision, unless it brings the same.
+
+  A question that brings a choice opens a decision (`DECIDE: <the question>`, `metadata.asked_on` the card) and the card waits
+  for it (`blocked_by`): answering the decision frees the card for the agents again, rather than closing it. The board adds
+  "something else" in words and Trash to every choice. A person's step (`kind: you`) comes with its own choice, Done or Not now.
+  Decisions written before the rule still answer; give them options with `PATCH`.
 - **Short ids**: anywhere a card id goes in a path, its first 8 characters work (6 at least).
 - **The Accept line**: a card says how a person checks it is done. `GET /api/schema` describes a good card and `GET /api/lint`
   lists cards that break the rules.
@@ -133,7 +143,7 @@ Errors are JSON, `{"detail": "..."}`, in words meant to be read.
 | 403 | The token's role may not do this, or the board is not one of theirs (for a write). A decision answered with a token is 403. |
 | 404 | No such card, or not on one of your boards. |
 | 409 | The card is held by someone else on a live lease, or a short id matches more than one card. |
-| 422 | The request is malformed: an unknown field (the server refuses rather than drops it), a bad status or limit. |
+| 422 | The request is malformed: an unknown field (the server refuses rather than drops it), a bad status or limit, or something meant for a person that offers no choice (see Cards). |
 
 ## What is stable
 

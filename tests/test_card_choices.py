@@ -132,6 +132,24 @@ def test_sending_finished_work_back_needs_words_and_the_box_opens_for_it(hive):
 def test_a_give_back_that_asks_a_question_recommends_answering_it_and_says_who_asks(hive):
     t = _card(hive, "Score table")
     hive.post("/api/tasks/next?project=web&agent=ana-agent")
-    hive.post(f"/api/tasks/{t}/release?agent=ana-agent&reason=One%20row%20per%20order%20or%20per%20item%3F")
+    q = "release?agent=ana-agent&reason=One%20row%20per%20order%20or%20per%20item%3F"
+    refused = hive.post(f"/api/tasks/{t}/{q}")
+    assert refused.status_code == 422 and "options" in refused.json()["detail"], "a question with no choice never reaches a person"
+    assert hive.get(f"/api/tasks/{t}").json()["status"] == "in-progress", "and nothing changed"
+    r = hive.post(f"/api/tasks/{t}/{q}", json={"options": [{"key": "order", "label": "One row per order"},
+                                                           {"key": "item", "label": "One row per item"}], "recommended": "order"})
+    assert r.status_code == 200 and r.json()["status"] == "todo"
+    d = _item(hive, r.json()["decision"])
+    assert d["kind"] == "decide" and d["recommended"] == "order" and [o["key"] for o in d["options"]] == ["order", "item"]
+    assert hive.get(f"/api/tasks/{t}").json()["metadata"]["blocked_by"] == [r.json()["decision"]], "the card waits for the answer"
+    assert hive.post("/api/tasks/next?project=web&agent=ana-agent").json()["task"] is None, "and is not handed out before it"
+    assert hive.post(f"/api/tasks/{r.json()['decision']}/decide", json={"choice": "item"}).status_code == 200
+    assert hive.post("/api/tasks/next?project=web&agent=ana-agent").json()["task"]["id"] == t, "answered: the work is free again"
+
+
+def test_a_give_back_without_a_question_keeps_its_choices(hive):
+    t = _card(hive, "Score table")
+    hive.post("/api/tasks/next?project=web&agent=ana-agent")
+    assert hive.post(f"/api/tasks/{t}/release?agent=ana-agent&reason=Waits%20for%20flux%20%23159").status_code == 200
     i = _item(hive, t)
-    assert i["kind"] == "returned" and i["choice_rec"] == "other" and i["asked_by"]
+    assert i["kind"] == "returned" and i["choice_rec"] and len(i["choices"]) >= 2 and i["asked_by"]

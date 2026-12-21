@@ -48,7 +48,14 @@ and a viewer can read but not write. `attach` is not offered over HTTP, because 
 
 ## The rules are in the tool descriptions
 
-Every description says: never take a decision; work to the card's Accept line and no further; evidence says what is not proven; never merge. The model reads the descriptions, so the rules travel with the tools.
+Every description says: never take a decision; work to the card's Accept line and no further; evidence says what is not proven; never merge; anything you ask a person is a choice. The model reads the descriptions, so the rules travel with the tools.
+
+## Asking a person
+
+`release` and `evidence` (kind `question`) take `options` and `recommended`. The Hive refuses a question for a person without
+them, so it reaches the person as a decision, never as prose. The card you asked about waits for that decision and comes back to
+the agents once it is answered. A give-back that does not ask (a blocker, a budget run out) needs no options: the person gets
+"back to the agents", "tell them something" or "later".
 
 ## Why there is no decide tool
 

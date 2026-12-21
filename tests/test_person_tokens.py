@@ -121,7 +121,7 @@ def test_no_token_closes_a_decision_by_moving_it(team):
             assert r.status_code == 403 and "A decision is a person's" in r.json()["detail"]
     assert h.get(f"/api/tasks/{dec}", headers=op).json()["status"] == "todo"
     assert h.patch(f"/api/tasks/{dec}", json={"priority": 5}, headers=maya).status_code == 200     # other edits are fine
-    titled = h.post("/api/tasks", json={"title": "DECIDE: a or b", "project": "web-app"}, headers=op).json()["id"]
+    titled = h.post("/api/tasks", json={"title": "DECIDE: a or b", "project": "web-app", "metadata": {"options": [{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], "recommended": "a"}}, headers=op).json()["id"]
     assert h.patch(f"/api/tasks/{titled}", json={"status": "done"}, headers=maya).status_code == 403
     assert h.post(f"/api/tasks/{dec}/decide", json={"choice": "a", "by": "Maya"}, headers=op).status_code == 200
     assert h.get(f"/api/tasks/{dec}", headers=op).json()["status"] == "done"

@@ -99,8 +99,14 @@ class TestDeciding:
         assert r.status_code == 422 and "not a decision" in r.json()["detail"]
         assert hive.get(f"/api/tasks/{t['id']}").json()["status"] == "todo"
 
-    def test_a_decision_without_options_still_takes_something_else(self, hive):
-        t = _card(hive, title="DECIDE: which way", kind="decide")
+    def test_a_decision_without_options_still_takes_something_else(self, hive, tmp_path):
+        # The Hive no longer takes such a card (task_decisions.person_card_problem); one written before that still answers.
+        import json
+        import sqlite3
+        t = _card(hive, title="which way")
+        with sqlite3.connect(tmp_path / "hive.db") as db:
+            db.execute("UPDATE tasks SET title = 'DECIDE: which way', metadata_json = ? WHERE id = ?",
+                       (json.dumps({"project": "p", "kind": "decide"}), t["id"]))
         r = hive.post(f"/api/tasks/{t['id']}/decide", json={"choice": "other", "text": "the third way"})
         assert r.status_code == 200 and r.json()["task"]["status"] == "done"
 

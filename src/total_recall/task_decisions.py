@@ -76,6 +76,36 @@ def check_options(options: Any, recommended: Any) -> None:
         raise DecisionError("the recommendation must be one of the options")
 
 
+# Everything that waits on a person is a choice (Chris, 21 Dec 2026: "I always want options presented to me"). The Hive refuses
+# a card for a person that brings none, and a question that brings none, so no agent can forget; the board adds "something
+# else" in words and Trash to every one.
+HOW = ("Send metadata.options, two to four of {key, label, detail}, and metadata.recommended, one of the keys; the board adds "
+       "'something else' and Trash. See docs/API.md, 'Anything for a person is a choice'.")
+
+
+def for_a_person(title: Any, meta: dict[str, Any] | None) -> bool:
+    """A decision not yet answered, as the store counts one: kind 'decide', or a title written DECIDE in capitals. A person's
+    step (kind 'you') already comes with its choice, Done or Not now, so it is not held to this."""
+    meta = meta or {}
+    return not meta.get("decision") and (meta.get("kind") == "decide" or str(title or "").startswith("DECIDE"))
+
+
+def person_card_problem(title: Any, meta: dict[str, Any] | None) -> str | None:
+    """Why this card may not reach a person as it is, or None: a card for a person must offer options and recommend one."""
+    if not for_a_person(title, meta):
+        return None
+    try:
+        check_options((meta or {}).get("options"), (meta or {}).get("recommended"))
+    except DecisionError as exc:
+        return f"A decision always gives the person a choice, and this one does not ({exc}). {HOW}"
+    return None
+
+
+def asks(text: Any) -> bool:
+    """A give-back that asks a person something: it ends with a question mark (a URL's ?query in the middle does not count)."""
+    return str(text or "").rstrip().endswith("?")
+
+
 def decide(db_path: str, task_id: str, choice: str, text: str = "", by: str = "the host") -> dict[str, Any]:
     """Record the answer. ``choice`` is an option's key, or ``other`` with ``text`` saying what instead."""
     choice, text = str(choice or "").strip(), str(text or "").strip()

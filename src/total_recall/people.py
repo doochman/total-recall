@@ -431,9 +431,23 @@ def who(headers: Mapping[str, str], env: Mapping[str, str] | None = None, db_pat
     return person
 
 
+def desk_name(db_path: str | None, env: Mapping[str, str] | None = None) -> str:
+    """The host's name: what they set in Settings > You (board setting desk_name), else TR_BOARD_DESK_NAME, else "Owner"."""
+    if db_path:
+        try:
+            from . import board_settings
+            saved = _clean(str(board_settings.get(db_path, "desk_name", "") or ""))
+            if saved:
+                return saved
+        except (sqlite3.Error, OSError, ValueError):
+            pass
+    return settings(env)["desk_name"]
+
+
 def _who(headers: Mapping[str, str], env: Mapping[str, str] | None, db_path: str | None, token: str | None,
          client: str | None, session: Mapping[str, Any] | None = None) -> dict[str, Any]:
     s = settings(env)
+    s["desk_name"] = desk_name(db_path, env)
     person = by_token(db_path, token)
     if person:
         return {"name": person["name"], "login": person["login"], "role": person["role"], "projects": person["projects"], "sharing": True,
@@ -500,6 +514,7 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|sw\.js|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|pilot|ladder|export"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
     ("POST", re.compile(r"^/presence$"), "read"),
+    ("PUT", re.compile(r"^/whoami/name$"), "read"),                                    # your own name: anyone the board knows
     ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),   # the boards a person sees, who sees one, the roles
     ("PATCH", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),                # share a board: its creator or an admin (boards.py)
     ("PUT", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),
