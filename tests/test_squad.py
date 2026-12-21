@@ -182,7 +182,7 @@ def test_the_whole_journey_from_a_link_to_a_worktree_of_your_own_clone(place, tm
         # 4. tr-board, with no HIVE set, uses the squad: it starts the card in a worktree of her clone, signed with her name.
         env = {k: v for k, v in os.environ.items() if k not in ("HIVE", "HIVE_TOKEN")}
         env["PYTHONPATH"] = str(ROOT / "src")
-        run = subprocess.run([sys.executable, str(ROOT / "scripts" / "tr"), "start", card[:8], "--dry-run", "--agent", "claude"],
+        run = subprocess.run([sys.executable, str(ROOT / "scripts" / "tr"), "start", card[:8], "--no-open", "--agent", "claude"],
                              capture_output=True, text=True, env=env, timeout=60)
         assert run.returncode == 0, run.stderr
         tree = place / "tr-work" / "web-app" / f"{card[:8]}-add-the-export-button"

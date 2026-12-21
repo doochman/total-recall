@@ -24,7 +24,8 @@ Every call except `GET /health` needs `Authorization: Bearer <token>`. There are
 | **The operator's token** | The server's environment: `HIVE_SECRET` (read and write), `HIVE_READ_TOKEN` (read only), `HIVE_ADMIN_TOKEN` (everything). | Every board. Keep it on the server and for the server's own jobs (backups, webhooks). |
 
 **Say who is calling.** Send `X-TR-Agent: <name>` with a write (`ci-bot`, `claude`): the record and `created_by` then read
-"ci-bot (CI bot)" with a person's token, or "ci-bot" with the operator's, instead of "api".
+"ci-bot (CI bot)" with a person's token, or "ci-bot" with the operator's, instead of "api". The header works on `/mcp/work`
+too: every tool call is signed with it unless the call names an `agent` itself.
 
 **For an app, make it a person.** Add a person named after the app ("CI bot", "Grafana") with the smallest role that works and
 only the boards it needs, and use its token. You can see when it was last used and remove it on its own, and the ledger names it.
@@ -74,8 +75,12 @@ The examples use `HIVE=https://your-hive` and `TOKEN=<a token>`.
 ```bash
 auth=(-H "Authorization: Bearer $TOKEN")
 
-# The open cards of a board, most urgent first (limit up to 10000; "truncated" says when there are more)
-curl -s "${auth[@]}" "$HIVE/api/tasks?project=web&status=todo&limit=200"
+# The open cards of a board, most urgent first (status: open, all, or one status; limit up to 10000;
+# "truncated" and "next_offset" say when there are more)
+curl -s "${auth[@]}" "$HIVE/api/tasks?project=web&status=open&limit=200"
+
+# Search on the server: cards whose title or text holds every word, a page at a time
+curl -s "${auth[@]}" "$HIVE/api/tasks?project=web&q=export%20windows&limit=20&offset=0"
 
 # One card, by its short id, and its timeline
 curl -s "${auth[@]}" "$HIVE/api/tasks/6c5d8cb2"
@@ -110,6 +115,10 @@ curl -s "${auth[@]}" -X POST "$HIVE/api/tasks/6c5d8cb2/release?agent=ci&reason=n
 # What waits on people: decisions, questions, reviews
 curl -s "${auth[@]}" "$HIVE/api/inbox?project=web"
 
+# A person's choice on a card, for a bridge (Slack, Trello) with the operator's token: back, later, done, trash, restore,
+# other (with text), or undecide (the person who decided takes it back, within ten minutes)
+curl -s "${auth[@]}" -H 'Content-Type: application/json' -X POST "$HIVE/api/tasks/6c5d8cb2/act" -d '{"action": "later"}'
+
 # The whole board as JSON or Markdown
 curl -s "${auth[@]}" "$HIVE/api/export?project=web"
 ```
@@ -131,8 +140,8 @@ to the Accept line, says what is not proven, never merges) in its tool descripti
 
 - **On the agent's machine:** `claude mcp add total-recall-work -e HIVE=$HIVE -e HIVE_TOKEN=$TOKEN -- total-recall mcp --work`.
 - **Over HTTP**, for hosts that cannot run a local command: point an MCP client that speaks Streamable HTTP at **`$HIVE/mcp/work`**
-  with the same Bearer token. Every tool calls the routes above with that token, so a person's agent keeps to their boards. The
-  `attach` tool is not offered over HTTP, because it reads a file on the machine that runs the tools.
+  with the same Bearer token and an `X-TR-Agent` header. Every tool calls the routes above with that token, so a person's agent
+  keeps to their boards. Over HTTP, `attach` takes the file's bytes (base64) and never reads a path on the server.
 
 See [WORK-MCP.md](WORK-MCP.md).
 

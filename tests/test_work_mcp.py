@@ -137,7 +137,7 @@ def test_claim_evidence_release_and_done(client, hive):
     assert any(k == "question" and "stuck on a decision" in b for k, b in bodies)
 
     err, again = client.tool("release", card=short, reason="not held now")
-    assert err and "409" in again
+    assert err and "held by no one: claim it first" in again and "?agent=" not in again, "why, in words, not the URL"
 
     err, got = client.tool("claim", project="p")                      # the card it gave back comes last: it moves on
     assert not err and got["task"]["id"] == b
@@ -175,10 +175,11 @@ def test_claim_a_named_card_and_409_on_someone_elses_lease(client, hive):
     a = _api(hive, "POST", "/api/tasks", {"title": "first", "project": "p", "description": ACCEPT, "priority": 1})["id"]
     b = _api(hive, "POST", "/api/tasks", {"title": "second", "project": "p", "description": ACCEPT, "priority": 2})["id"]
     err, got = client.tool("claim", card=b[:8])
-    assert not err and got["task"]["id"] == b and got["task"]["metadata"]["claimed_by"] == "mcp-test" and got["context"]
+    assert not err and got["task"]["id"] == b and got["task"]["held_by"] == "mcp-test" and got["context"]
+    assert "description" not in got["task"] and "(in " in got["task"]["lease_until"], "the text comes once, in the pack"
     assert _api(hive, "GET", f"/api/tasks/{a}")["status"] == "todo", "only the named card is claimed"
     err, text = client.tool("claim", card=b[:8], agent="someone-else")
-    assert err and "409" in text and "held by mcp-test" in text
+    assert err and "held by mcp-test" in text
     err, text = client.tool("claim", card="abc")
     assert err and "6 or more characters" in text
 

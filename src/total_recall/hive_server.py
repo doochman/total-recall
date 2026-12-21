@@ -649,17 +649,26 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return task
 
     @app.get("/api/tasks", dependencies=[Depends(require_read)])
-    async def api_task_list(status: str | None = None, project: str | None = None, limit: int = 100):
+    async def api_task_list(status: str | None = None, project: str | None = None, limit: int = 100, q: str | None = None,
+                            offset: int = 0):
+        """Cards by priority. status is one status, open (not done or rejected) or all; q keeps cards whose title or text holds every
+        word; offset pages (next_offset says where the next page starts)."""
         from . import task_schema
-        if status is not None and status not in task_schema.STATUSES:
-            raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(task_schema.STATUSES)}")
+        status = None if status == "all" else status   # what find and the docs say: all is no filter
+        if status is not None and status != "open" and status not in task_schema.STATUSES:
+            raise HTTPException(status_code=422, detail=f"status must be all, open or one of {', '.join(task_schema.STATUSES)}")
         if not 1 <= limit <= 10_000:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 10000")
+        if offset < 0:
+            raise HTTPException(status_code=422, detail="offset must be 0 or more")
         # One more than asked for, so the answer can say when it is not the whole list: the default of 100 used to look like "all".
-        results = await wq.run_read(store.list_tasks, status, limit + 1, project)
+        results = await wq.run_read(store.list_tasks, status, limit + 1, project, q, offset)
         truncated = len(results) > limit
         results = results[:limit]
-        return {"results": results, "count": len(results), "truncated": truncated}
+        out = {"results": results, "count": len(results), "truncated": truncated}
+        if truncated:
+            out["next_offset"] = offset + limit
+        return out
 
     @app.get("/api/tasks/{task_id}", dependencies=[Depends(require_read)])
     async def api_task_get(task_id: str):
@@ -1583,7 +1592,9 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}, status_code=400)
         header = request.headers.get("Authorization", "")
         token = header[len("Bearer "):] if header.startswith("Bearer ") else ""
-        out = await asyncio.to_thread(work_mcp.handle_remote, msg, _self_url(request), token)
+        from . import people as _people
+        agent = _people._clean(request.headers.get("x-tr-agent") or "", 60)   # who is calling: signs every change a tool makes
+        out = await asyncio.to_thread(work_mcp.handle_remote, msg, _self_url(request), token, agent)
         if out is None:   # only notifications: nothing to answer
             return Response(status_code=202)
         return JSONResponse(out)

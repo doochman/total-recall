@@ -689,18 +689,18 @@ def test_trust_at_a_terminal(env, monkeypatch):
 # ── start, where, clean: worktrees ─────────────────────────────────────────────────────────────────────────────
 
 
-def test_start_dry_run_makes_the_tree_and_claims(env, repo):
+def test_start_no_open_makes_the_tree_and_claims(env, repo):
     t = env.card("Add the export button", description="**Accept.** the button exports a CSV.")
-    code, out, _ = env.run("start", t[:8], "--dry-run", "--headless", "--model", "sonnet", "--agent", "bot")
+    code, out, _ = env.run("start", t[:8], "--no-open", "--headless", "--model", "sonnet", "--agent", "bot")
     tree = str(env.tmp / "work" / env.p / f"{t[:8]}-add-the-export-button")
     assert code == 0 and out.startswith(f"made {tree} on tr/{t[:8]}-add-the-export-button; claimed for bot")
-    assert 'would run: claude -p --model sonnet "<first message' in out
+    assert 'to open it, run: claude -p --model sonnet "<first message' in out
     card = env.get(t)
     assert card["status"] == "in-progress" and card["metadata"]["worktree"] == tree and card["branch"] == f"tr/{t[:8]}-add-the-export-button"
     assert "exports a CSV" in Path(tree, ".tr", "context.md").read_text()
     assert env.run("where", t[:8]) == (0, tree + "\n", "")
-    code, out, _ = env.run("start", t[:8], "--dry-run", "--agent", "bot")        # the same agent picks its own card up again
-    assert out.startswith(f"reusing {tree}") and "would run: claude \"<first" in out
+    code, out, _ = env.run("start", t[:8], "--no-open", "--agent", "bot")        # the same agent picks its own card up again
+    assert out.startswith(f"reusing {tree}") and "to open it, run: claude \"<first" in out
     assert (repo / ".git" / "info" / "exclude").read_text().count(".tr/") == 1
 
 
@@ -722,7 +722,7 @@ def test_start_reuses_an_existing_branch(env, repo):
     t = env.card("Branch exists")
     sh("git", "-C", str(repo), "branch", f"tr/{t[:8]}-branch-exists")
     (repo / ".git" / "info" / "exclude").unlink(missing_ok=True)
-    code, out, _ = env.run("start", t[:8], "--dry-run")
+    code, out, _ = env.run("start", t[:8], "--no-open")
     assert code == 0 and out.startswith("made ") and env.get(t)["branch"] == f"tr/{t[:8]}-branch-exists"
     assert (repo / ".git" / "info" / "exclude").read_text().split() == [".tr/"]
 
@@ -731,25 +731,25 @@ def test_start_refusals(env, repo):
     code, _, msg = env.run("start")
     assert code == 1 and "tr start <id>" in msg
     d = env.card("Decide it", kind="decide", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
-    code, _, msg = env.run("start", d[:8], "--dry-run")
+    code, _, msg = env.run("start", d[:8], "--no-open")
     assert code == 1 and "a decision or a person step" in msg and env.get(d)["status"] == "todo"
     done = env.card("Already done")
     env.api("PATCH", f"/api/tasks/{done}", {"status": "done"})
-    code, _, msg = env.run("start", done[:8], "--dry-run")
+    code, _, msg = env.run("start", done[:8], "--no-open")
     assert code == 1 and "is done" in msg
     other = env.card("Elsewhere", project="nowhere-" + env.p)
-    code, _, msg = env.run("start", other[:8], "--dry-run")
+    code, _, msg = env.run("start", other[:8], "--no-open")
     assert code == 1 and "No repository is set for project" in msg and env.get(other)["status"] == "todo"
 
 
 def test_start_never_takes_a_card_someone_else_holds(env, repo):
     held = env.card("Someone else's card")
     env.api("PATCH", f"/api/tasks/{held}", {"status": "in-progress", "metadata": {"claimed_by": "claude (Alice)", "lease_expires": time.time() + 3600}})
-    code, _, msg = env.run("start", held[:8], "--dry-run")
+    code, _, msg = env.run("start", held[:8], "--no-open")
     assert code == 1 and "is held by claude (Alice)" in msg
     assert env.get(held)["metadata"]["claimed_by"] == "claude (Alice)"          # untouched
     env.api("PATCH", f"/api/tasks/{held}", {"metadata": {"lease_expires": time.time() - 60}})
-    code, _, _ = env.run("start", held[:8], "--dry-run")                      # a lease that ran out is free to take
+    code, _, _ = env.run("start", held[:8], "--no-open")                      # a lease that ran out is free to take
     assert code == 0
 
 
@@ -770,8 +770,8 @@ def test_where_without_a_tree(env):
 
 def test_clean_removes_done_and_merged_trees_only(env, repo):
     done, open_ = env.card("Done and merged"), env.card("Still open")
-    env.run("start", done[:8], "--dry-run")
-    env.run("start", open_[:8], "--dry-run")
+    env.run("start", done[:8], "--no-open")
+    env.run("start", open_[:8], "--no-open")
     (env.tmp / "work" / env.p / "not-a-card").mkdir()
     (env.tmp / "work" / env.p / "deadbeef-unknown" / ".tr").mkdir(parents=True)
     env.run("done", done[:8])
@@ -946,3 +946,30 @@ def test_ready_says_a_specific_card_is_ready_and_lists_what_a_vague_one_lacks(en
     long = env.card("Too long", description=TAG_ROUTES + "x" * 4100, size="S", accept_cmd=TAG_CHECK)
     code, out, _ = env.run("ready", long)
     assert code == 1 and "characters; a prompt takes 4000" in out
+
+
+def test_start_on_a_repo_whose_branch_is_master(env):
+    """No base in repos.json and no main anywhere: the work starts from master, not 'invalid reference: main' (card aee4b619)."""
+    origin, checkout = env.tmp / "old.git", env.tmp / "old"
+    sh("git", "init", "-q", "--bare", "-b", "master", str(origin))
+    sh("git", "clone", "-q", str(origin), str(checkout))
+    (checkout / "README.md").write_text("old\n")
+    sh("git", "-C", str(checkout), "add", ".")
+    sh("git", "-C", str(checkout), "commit", "-qm", "first")
+    sh("git", "-C", str(checkout), "push", "-q", "origin", "HEAD:master")
+    (env.tmp / "repos.json").write_text(json.dumps({env.p: str(checkout)}))
+    t = env.card("Fix the old thing", description="**Accept.** it works.")
+    code, out, err = env.run("start", t[:8], "--no-open", "--agent", "bot")
+    assert code == 0, err
+    assert out.startswith("made ") and env.get(t)["status"] == "in-progress"
+
+
+def test_start_dry_run_changes_nothing(env, repo):
+    """--dry-run says what start would do and does none of it: no worktree, no branch, no claim (card e4a6ca74)."""
+    t = env.card("Look before you leap", description="**Accept.** nothing moves.")
+    code, out, _ = env.run("start", t[:8], "--dry-run", "--agent", "bot")
+    tree = env.tmp / "work" / env.p / f"{t[:8]}-look-before-you-leap"
+    assert code == 0 and f"would make {tree}" in out and "nothing was changed" in out and "would run: claude" in out
+    assert not tree.exists() and env.get(t)["status"] == "todo" and not env.get(t).get("branch")
+    branches = subprocess.run(["git", "-C", str(repo), "branch", "--list", "tr/*"], capture_output=True, text=True).stdout
+    assert branches.strip() == ""

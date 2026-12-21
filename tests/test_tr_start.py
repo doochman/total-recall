@@ -56,12 +56,12 @@ def setup(tmp_path, monkeypatch):
 def test_start_makes_the_tree_claims_and_puts_the_accept_line_first(setup):
     tr, client, repo = setup
     t = client.post("/api/tasks", json={"title": "Add the export button", "project": "p", "description": "**Accept.** the button exports a CSV."}).json()["id"]
-    got = tr.start(t, "bot", dry=True)
+    got = tr.start(t, "bot", no_open=True)
     assert got["made"] and os.path.isdir(got["tree"]) and got["branch"] == f"tr/{t[:8]}-add-the-export-button"
     assert "the button exports a CSV" in got["first"] and "the button exports a CSV" in Path(got["tree"], ".tr", "context.md").read_text()
     card = client.get(f"/api/tasks/{t}").json()
     assert card["status"] == "in-progress" and card["metadata"]["claimed_by"] == "bot" and card["metadata"]["worktree"] == got["tree"]
-    again = tr.start(t, "bot", dry=True)
+    again = tr.start(t, "bot", no_open=True)
     assert not again["made"] and again["tree"] == got["tree"] and tr.tree_of(t) == got["tree"]
     assert subprocess.run(["git", "-C", got["tree"], "status", "--porcelain"], capture_output=True, text=True).stdout == ""   # .tr/ is ignored
 
@@ -70,14 +70,14 @@ def test_a_decision_is_never_started(setup):
     tr, client, _ = setup
     d = client.post("/api/tasks", json={"title": "Decide x", "project": "p", "metadata": {"kind": "decide", "options": [{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], "recommended": "a"}}).json()["id"]
     with pytest.raises(SystemExit):
-        tr.start(d, "bot", dry=True)
+        tr.start(d, "bot", no_open=True)
 
 
 def test_clean_removes_only_done_and_merged_trees_it_made(setup, tmp_path):
     tr, client, repo = setup
     done = client.post("/api/tasks", json={"title": "Done work", "project": "p", "description": "**Accept.** x"}).json()["id"]
     open_ = client.post("/api/tasks", json={"title": "Open work", "project": "p", "description": "**Accept.** y"}).json()["id"]
-    a, b = tr.start(done, "bot", dry=True), tr.start(open_, "bot", dry=True)
+    a, b = tr.start(done, "bot", no_open=True), tr.start(open_, "bot", no_open=True)
     other = tmp_path / "work" / "p" / "p2026-loopd-run"
     other.mkdir(parents=True)
     client.patch(f"/api/tasks/{done}", json={"status": "done"})
@@ -94,6 +94,6 @@ def test_a_repo_can_name_its_base_branch(setup, tmp_path, monkeypatch):
     monkeypatch.delenv("TR_REPO_P")
     monkeypatch.setattr(tr, "REPOS_FILE", str(cfg))
     t = client.post("/api/tasks", json={"title": "From github", "project": "p", "description": "**Accept.** x"}).json()["id"]
-    got = tr.start(t, "bot", dry=True)
+    got = tr.start(t, "bot", no_open=True)
     head = subprocess.run(["git", "-C", got["tree"], "rev-parse", "HEAD"], capture_output=True, text=True).stdout
     assert head == subprocess.run(["git", "-C", str(repo), "rev-parse", "github/main"], capture_output=True, text=True).stdout

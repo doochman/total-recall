@@ -12,9 +12,11 @@ on:
 permissions:
   contents: read
 
+# Deploys queue, never cancel each other: two merges a few seconds apart used to cut the first deploy off and leave a red
+# "cancelled" on its commit although the site was fine (21 Dec 2026, #48 then #49). GitHub's own Pages template does the same.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -45,3 +47,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: site
+      - name: The live site answers with this commit's page
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          # Pages can take a moment to serve the new files: try for up to two minutes.
+          want="$(grep -o '<title>[^<]*</title>' site/index.html | head -1)"
+          for i in $(seq 24); do
+            got="$(curl -fsSL "$URL" | grep -o '<title>[^<]*</title>' | head -1 || true)"
+            [ -n "$want" ] && [ "$got" = "$want" ] && curl -fsS -o /dev/null "${URL}img/logo.png" && { echo "live: $URL $got"; exit 0; }
+            sleep 5
+          done
+          echo "::error::$URL did not serve the site (title wanted: $want, got: ${got:-nothing})"; exit 1

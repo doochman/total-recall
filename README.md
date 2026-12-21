@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/inbox.png" width="900" alt="The inbox: nine things need you, three decisions and three to review. The top decision frees three cards; its options are a plain list with the recommended one already picked, and one Decide button.">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/inbox.png" width="900" alt="The inbox: nine things need you, three of them decisions. The top one, from an agent mid-work: imports over 50 MB fail, stream them or raise the limit? Three options, each with its trade-off in one line, the recommended one already picked, and one Decide button. Beside it, the agents at work.">
 </p>
 
 Coding agents can work all day and all night. What runs out is **you**: your attention, and your confidence that "done"
@@ -48,11 +48,11 @@ really means done. Total Recall makes three promises:
 uvx total-recall-board demo        # then open http://localhost:7331/board
 ```
 
-A made-up startup with agents at work and decisions waiting; nothing of yours is touched. Answer the top decision (the
+A made-up product with agents at work and decisions waiting; nothing of yours is touched. Answer the top decision (the
 recommended option is already picked), press `b` for the board and `?` for every key. No uv? `pipx run total-recall-board demo`.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/demo.gif" width="820" alt="The demo: the top decision answered with its recommended option in one press, the count dropping, then the board with every card, and one card opened.">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/demo.gif" width="820" alt="The demo: the top decision answered with its recommended option in one press, Undo offered, the count dropping, then the board with every card, the decided one now in Done.">
 </p>
 
 ## How it works

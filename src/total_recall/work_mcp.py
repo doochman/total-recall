@@ -19,6 +19,7 @@ import contextvars
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -135,25 +136,32 @@ TOOLS: list[dict[str, Any]] = [
             "options": {"type": "array", "description": "For a decision: 2 to 5 choices.", "items": {"type": "object",
                         "required": ["key", "label"], "properties": {"key": _STR, "label": _STR, "detail": _STR}}},
             "recommended": {**_STR, "description": "For a decision: the key of the option you recommend, and say why in what."},
+            "new_board": {"type": "boolean", "description": "Only to start a board whose name is close to one that exists (a "
+                          "likely typo is refused otherwise)."},
             "agent": _AGENT}},
     },
     {
         "name": "attach",
-        "description": "Attach a file from this machine (a screenshot, a log, a document) to the card's timeline, with a caption. "
-                       "Up to 15 MB. " + RULES,
-        "inputSchema": {"type": "object", "required": ["card", "path"], "properties": {
-            "card": _CARD, "path": {**_STR, "description": "The file's path on this machine."},
+        "description": "Attach a file (a screenshot, a log, a document) to the card's timeline, with a caption: give path (a file "
+                       "on the machine that runs the tools, stdio only) or name and data (its bytes as base64, which works over "
+                       "HTTP too). Up to 15 MB. Returns markdown to put the picture in your evidence. " + RULES,
+        "inputSchema": {"type": "object", "required": ["card"], "properties": {
+            "card": _CARD, "path": {**_STR, "description": "The file's path on this machine (stdio only)."},
+            "name": {**_STR, "description": "With data: the file's name, e.g. board-390px.png (its extension says its type)."},
+            "data": {**_STR, "description": "With name: the file's bytes, base64."},
             "caption": {**_STR, "description": "What it shows."}, "agent": _AGENT}},
     },
 ]
 TOOL_NAMES = [t["name"] for t in TOOLS]
-LOCAL_ONLY = {"attach"}   # reads a file on the machine that runs the tools: never offered over HTTP
+LOCAL_ONLY: set[str] = set()   # tools never offered over HTTP (attach is: over HTTP it takes data, never a path)
 
 # Where the tools reach the Hive, and with whose token. Over stdio that is HIVE and HIVE_TOKEN; over HTTP (POST /mcp/work) the
 # Hive sets it per call to itself with the caller's own token, so a teammate's agent keeps to that teammate's boards.
 _CONN: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("work_mcp_conn", default=None)
 _REMOTE: contextvars.ContextVar[bool] = contextvars.ContextVar("work_mcp_remote", default=False)
 _WHO: contextvars.ContextVar[str] = contextvars.ContextVar("work_mcp_agent", default="")   # the agent of the call in hand
+# Over HTTP, the caller's X-TR-Agent header names the agent when a tool call does not: one header, every change signed.
+_CALLER: contextvars.ContextVar[str] = contextvars.ContextVar("work_mcp_caller", default="")
 
 
 class WorkError(Exception):
@@ -171,7 +179,7 @@ def _token() -> str:
 
 
 def _agent(args: dict) -> str:
-    return str(args.get("agent") or os.environ.get("TR_AGENT") or "agent")
+    return str(args.get("agent") or _CALLER.get() or os.environ.get("TR_AGENT") or "agent")
 
 
 def http(method: str, path: str, body: dict | None = None, raw: bytes | None = None) -> Any:
@@ -195,7 +203,14 @@ def http(method: str, path: str, body: dict | None = None, raw: bytes | None = N
         if e.code == 404 and path.startswith("/api/tasks/"):
             ref = urllib.parse.unquote(path[len("/api/tasks/"):].split("/")[0].split("?")[0])
             raise WorkError(no_card(ref)) from None
-        raise WorkError(f"{e.code} {method} {path}: {detail if isinstance(detail, str) else text[:400]}") from None
+        if not isinstance(detail, str):
+            try:
+                detail = json.loads(text).get("error")
+            except (ValueError, AttributeError):
+                detail = None
+        # The words the Hive gave, not the URL: the query string holds the agent and the reason, which say nothing new.
+        said = detail if isinstance(detail, str) else text[:400]
+        raise WorkError(said if e.code in (403, 409, 422) else f"{e.code} {method} {path.split('?')[0]}: {said}") from None
     except (urllib.error.URLError, OSError) as e:
         raise WorkError(f"The Hive at {_hive()} is not answering ({getattr(e, 'reason', e)}). Nothing was changed.") from None
 
@@ -268,6 +283,48 @@ def _row(t: dict) -> dict:
             "shelved": bool(m.get("shelf")) or None, "blocked": bool(t.get("open_blockers")) or None}
 
 
+def when(at: Any) -> str | None:
+    """An epoch as words a model reads without arithmetic: '2026-12-21 18:44 UTC (in 2h 0m)'."""
+    try:
+        at = float(at)
+    except (TypeError, ValueError):
+        return None
+    left = int(at - time.time())
+    span = f"{abs(left) // 3600}h {abs(left) % 3600 // 60}m"
+    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at))
+    return f"{stamp} ({'in ' + span if left >= 0 else span + ' ago'})"
+
+
+def brief(task: dict) -> dict:
+    """The card as an agent needs it after a claim: the context pack already carries its text, so it is not sent twice."""
+    m = task.get("metadata") or {}
+    out = {"id": task.get("id"), "short": str(task.get("id") or "")[:8], "title": task.get("title"), "status": task.get("status"),
+           "priority": task.get("priority"), "project": m.get("project"), "epic": m.get("epic"), "badge": m.get("badge"),
+           "held_by": m.get("claimed_by"), "lease_until": when(m.get("lease_expires")),
+           "open_blockers": [b[:8] for b in task.get("open_blockers") or []], "branch": task.get("branch")}
+    return out
+
+
+def board_names() -> list[str]:
+    """The boards this token sees (archived ones left out)."""
+    try:
+        got = http("GET", "/api/boards")
+    except WorkError:
+        return []
+    return [str(b.get("name")) for b in got.get("boards") or [] if b.get("name") and not b.get("archived")]
+
+
+def unknown_board(project: str) -> str | None:
+    """None when the board exists (or nothing is known), else what to say: the boards there are, and the likely one meant."""
+    names = board_names()
+    if not names or project in names:
+        return None
+    import difflib
+    near = difflib.get_close_matches(project, names, n=1, cutoff=0.6)
+    return (f"There is no board called {project}." + (f" Did you mean {near[0]}?" if near else "")
+            + f" Your boards: {', '.join(sorted(names))}.")
+
+
 def _boards() -> dict:
     """Where am I: the boards this token may see, with how many cards each holds."""
     got = http("GET", "/api/boards")
@@ -285,17 +342,13 @@ def _find(args: dict) -> dict:
         limit = max(1, min(200, int(args.get("limit") or 25)))
     except (TypeError, ValueError):
         raise WorkError("limit must be a number from 1 to 200") from None
-    one = status if status not in ("open", "all") else None
-    got = http("GET", "/api/tasks" + _q(project=project, status=one, limit=10000))
+    one = None if status == "all" else status
+    # The Hive searches (q) and keeps to open cards itself, so only what matches comes over the wire.
+    got = http("GET", "/api/tasks" + _q(project=project, status=one, q=str(args.get("text") or "").strip(), limit=10000))
     cards = got.get("results") or []
-    if status == "open":
-        cards = [t for t in cards if t.get("status") in OPEN]
-    words = str(args.get("text") or "").lower().split()
     for key in ("epic", "badge"):
         if args.get(key):
             cards = [t for t in cards if str((t.get("metadata") or {}).get(key) or "").lower() == str(args[key]).lower()]
-    if words:
-        cards = [t for t in cards if all(w in (str(t.get("title")) + " " + str(t.get("description"))).lower() for w in words)]
 
     def rank(t: dict) -> tuple:
         st = t.get("status")
@@ -310,7 +363,7 @@ def _find(args: dict) -> dict:
     if len(cards) > limit:
         out["more"] = f"{len(cards) - limit} more: narrow with text, epic or badge, or raise limit"
     if not cards:
-        out["message"] = f"No card in {project} matches." + ("" if got.get("results") else " The backlog may be empty, or not yours.")
+        out["message"] = unknown_board(project) or f"No card in {project} matches."
     return out
 
 
@@ -320,6 +373,9 @@ def _propose(args: dict) -> dict:
     missing = [k for k, v in (("project", project), ("title", title), ("what", what), ("accept", accept)) if not v]
     if missing:
         raise WorkError(f"{', '.join(missing)} required: a card a person cannot check is not a card")
+    wrong = unknown_board(project)
+    if wrong and "Did you mean" in wrong and not args.get("new_board"):
+        raise WorkError(wrong + " Nothing was filed. To start a new board of that name, call again with new_board true.")
     parts = [f"**What.** {what}"]
     if str(args.get("do") or "").strip():
         parts.append(f"**Do.** {str(args['do']).strip()}")
@@ -340,8 +396,29 @@ def _propose(args: dict) -> dict:
         raise WorkError("priority must be a whole number (lower is more urgent)") from None
     task = http("POST", "/api/tasks", {"title": title, "description": "\n\n".join(parts), "priority": priority,
                                       "project": project, "metadata": meta})
-    return {"id": task.get("id"), "short": str(task.get("id", ""))[:8], "title": task.get("title"), "priority": priority,
-            "kind": "decision (waits in a person's inbox)" if options else "card (todo)"}
+    out = {"id": task.get("id"), "short": str(task.get("id", ""))[:8], "title": task.get("title"), "priority": priority,
+           "kind": "decision (waits in a person's inbox)" if options else "card (todo)"}
+    if wrong:
+        out["note"] = f"{project} is a new board: this is its first card."
+    return out
+
+
+def has_evidence(card: str) -> bool:
+    got = http("GET", f"/api/tasks/{card}/comments")
+    rows = got if isinstance(got, list) else (got.get("comments") or got.get("results") or [])
+    return any(c.get("kind") == "evidence" for c in rows if isinstance(c, dict))
+
+
+def not_yours(task: dict, agent: str, act: str) -> str:
+    """Why an agent may not act on a card it does not hold, in words that say what to do instead."""
+    m, st, short = task.get("metadata") or {}, task.get("status"), str(task.get("id") or "")[:8]
+    if st == "in-progress" and m.get("claimed_by"):
+        return f"{short} is held by {m['claimed_by']}, not {agent}: only its holder can {act} it."
+    if st == "needs-review":
+        return f"{short} is handed in (needs-review): a person accepts it or sends it back; there is nothing to {act}."
+    if st in ("done", "rejected"):
+        return f"{short} is {st}: there is nothing to {act}."
+    return f"{short} is {st} and held by no one: claim it first (claim with card {short})."
 
 
 def call_tool(name: str, args: dict) -> Any:
@@ -365,7 +442,7 @@ def call_tool(name: str, args: dict) -> Any:
             got = http("POST", f"/api/tasks/{_card(args)}/claim" + _q(agent=_agent(args)))
             task = got["task"]
             pack = http("GET", f"/api/tasks/{task['id']}/context" + _q(budget=args.get("budget")))
-            out = {"task": task, "context": pack, "reminder": RULES}
+            out = {"task": brief(task), "context": pack, "reminder": RULES}
             if task.get("open_blockers"):
                 out["warning"] = "Cards that block it are still open: " + ", ".join(b[:8] for b in task["open_blockers"])
             return out
@@ -376,9 +453,9 @@ def call_tool(name: str, args: dict) -> Any:
         got = http("POST", "/api/tasks/next" + _q(project=project, agent=_agent(args), tier=args.get("tier")))
         task = got.get("task")
         if not task:
-            return {"task": None, "message": f"Nothing workable in {project} for this tier."}
+            return {"task": None, "message": unknown_board(project) or f"Nothing workable in {project} for this tier."}
         pack = http("GET", f"/api/tasks/{task['id']}/context" + _q(budget=args.get("budget")))
-        return {"task": task, "context": pack, "reminder": RULES}
+        return {"task": brief(task), "context": pack, "reminder": RULES}
     if name == "context":
         return http("GET", f"/api/tasks/{_card(args)}/context" + _q(budget=args.get("budget")))
     if name == "evidence":
@@ -393,6 +470,7 @@ def call_tool(name: str, args: dict) -> Any:
             hb = http("POST", f"/api/tasks/{_card(args)}/heartbeat" + _q(agent=_agent(args)))
             if isinstance(got, dict) and isinstance(hb, dict) and (hb.get("metadata") or {}).get("lease_expires"):
                 got["lease_renewed_until"] = hb["metadata"]["lease_expires"]
+                got["lease"] = when(hb["metadata"]["lease_expires"])
         except WorkError:
             pass   # not held by you (or not held at all): the comment stands, nothing else changes
         return got
@@ -403,13 +481,28 @@ def call_tool(name: str, args: dict) -> Any:
         ask = _ask(args)
         if args.get("question") and ask:
             ask["question"] = str(args["question"])
-        return http("POST", f"/api/tasks/{_card(args)}/release" + _q(agent=_agent(args), reason=reason), ask or None)
+        try:
+            return http("POST", f"/api/tasks/{_card(args)}/release" + _q(agent=_agent(args), reason=reason), ask or None)
+        except WorkError as exc:
+            if "not held" not in str(exc):
+                raise
+            raise WorkError(not_yours(http("GET", f"/api/tasks/{_card(args)}"), _agent(args), "give back")) from None
     if name == "done":
         card = _card(args)
-        refusal = persons(http("GET", f"/api/tasks/{card}"))
+        current = http("GET", f"/api/tasks/{card}")
+        refusal = persons(current)
         if refusal:
             raise WorkError(refusal)
         text = str(args.get("evidence") or "").strip()
+        if current.get("status") in ("needs-review", "done", "rejected"):
+            # Handed in already: a second done must not write a second hand-in note. New evidence still lands.
+            if text:
+                http("POST", f"/api/tasks/{card}/comments", {"body": text, "author": _agent(args), "kind": "evidence"})
+            return {"id": current.get("id"), "title": current.get("title"), "status": current.get("status"),
+                    "message": f"Already {current.get('status')}: nothing handed in twice." + (" Your evidence was added." if text else "")}
+        if not text and not has_evidence(card):
+            raise WorkError("Done means proven: give evidence (what you ran, what it showed, and what is not proven), "
+                            "or post it first with the evidence tool. Nothing was handed in.")
         if text:
             http("POST", f"/api/tasks/{card}/comments", {"body": text, "author": _agent(args), "kind": "evidence"})
         task = http("PATCH", f"/api/tasks/{card}", {"status": "needs-review"})
@@ -428,9 +521,26 @@ def call_tool(name: str, args: dict) -> Any:
         return out
     if name == "attach":
         card = _card(args)
+        if args.get("data") is not None:
+            import base64
+            import binascii
+            fname = os.path.basename(str(args.get("name") or "").strip())
+            if not fname:
+                raise WorkError("name is required with data: the file's name, e.g. shot.png. Nothing was attached.")
+            try:
+                data = base64.b64decode(str(args["data"]), validate=True)
+            except (binascii.Error, ValueError):
+                raise WorkError("data must be the file's bytes as base64. Nothing was attached.") from None
+            if len(data) > MAX_ATTACH:
+                raise WorkError(f"{fname} is {len(data) // (1024 * 1024)} MB: attachments are up to 15 MB. Nothing was attached.")
+            got = http("POST", f"/api/tasks/{card}/attachments" + _q(name=fname, caption=args.get("caption"), by=_agent(args)), raw=data)
+            return {"id": got.get("id"), "name": got.get("name"),
+                    "markdown": f"![{args.get('caption') or got.get('name')}](/attachments/{got.get('id')})"}
+        if _REMOTE.get():
+            raise WorkError("over HTTP attach takes name and data (the bytes as base64), not a path: the server cannot read your files")
         path = os.path.expanduser(str(args.get("path") or "").strip())
         if not path:
-            raise WorkError("path is required: the file to attach")
+            raise WorkError("path (a file on this machine) or name and data (base64) is required: the file to attach")
         try:
             size = os.path.getsize(path)
             if size > MAX_ATTACH:
@@ -488,11 +598,13 @@ def handle(msg: dict) -> dict | None:
 MAX_BATCH = 50   # messages in one HTTP batch: each may call the Hive, so a batch is bounded
 
 
-def handle_remote(msg: Any, base: str, token: str) -> Any:
+def handle_remote(msg: Any, base: str, token: str, agent: str = "") -> Any:
     """One JSON-RPC message (or a batch) that arrived over HTTP: the tools call the Hive at base with the caller's token.
+    agent is the caller's X-TR-Agent header: the name a tool call signs with when it does not give one.
     Run it in a worker thread: the tools make blocking HTTP calls back to the Hive."""
     _CONN.set((base.rstrip("/"), token))
     _REMOTE.set(True)
+    _CALLER.set(str(agent or "").strip()[:60])
     if isinstance(msg, list):
         if not msg or len(msg) > MAX_BATCH:
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": f"a batch holds 1 to {MAX_BATCH} messages"}}

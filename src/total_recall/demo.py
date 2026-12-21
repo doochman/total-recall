@@ -1,4 +1,6 @@
-"""A made-up startup backlog: two products, a few agents, decisions, a review, a stall. Used by `total-recall demo` and the README.
+"""A made-up product backlog: a web app and its API, a few agents, decisions, a review, a stall. Used by `total-recall demo` and
+the README. Its decisions are the questions an agent really asks mid-work, each with an honest one-line trade-off: no pricing,
+no sales talk, so the first thing a visitor sees is the work.
 
 Everything here is invented, so the inbox and the board can be shown without anyone's real work.
 """
@@ -28,20 +30,22 @@ def seed(path: str) -> None:
             return card(title, project, prio, accept=None, kind="decide", badge="fork", options=[{"key": k, "label": l, "detail": d} for k, l, d in opts],
                         recommended=rec, **meta)
 
-        pricing = decide("Decide: free tier limits for launch", "web-app", 10,
-                         [("a", "3 projects, 1 seat", "Enough to try it; teams pay"), ("b", "Unlimited projects, 1 seat", "Easier to love, harder to convert"),
-                          ("c", "No free tier, 14-day trial", "Simplest billing")], "a", lenses=["ux", "cost"], epic="L")
+        pricing = decide("Decide: imports over 50 MB fail. Stream them, or raise the limit?", "web-app", 10,
+                         [("a", "Stream the file in chunks", "Any size works; about a day of work"),
+                          ("b", "Raise the limit to 200 MB", "One line today; the next big file fails again"),
+                          ("c", "Stop early and explain the limit", "Clear, but the person is still stuck")], "a", lenses=["ux"], epic="I")
         h.post(f"/api/tasks/{pricing}/comments", json={"author": "claude-groom", "kind": "opinion", "body": (
-            "Lens: ux\n\n**What I see.** The limit is met on the third project, inside the create dialog.\n\n"
-            "**The risk.** A hard stop mid-task reads as a wall. **What I would do.** Warn at the second project and let the third be created read-only.")})
-        auth = decide("Decide: sign-in with magic links or passwords", "web-app", 12,
-                      [("a", "Magic links, passkeys later", "No password storage at all"), ("b", "Passwords with 2FA", "What enterprise buyers expect")], "a", lenses=["security"], epic="L")
+            "Lens: ux\n\n**What I see.** The size is checked after the upload, so people wait two minutes for an error.\n\n"
+            "**What I would do.** Whatever is chosen, check the size before the upload starts.")})
+        auth = decide("Decide: which date format in the CSV export?", "web-app", 12,
+                      [("a", "ISO 8601 (2026-12-21)", "Sorts and re-imports everywhere"),
+                       ("b", "The reader's own format (21/12/2026)", "Friendlier to read, ambiguous to parse")], "a", epic="I")
         db = decide("Decide: move the job queue from Redis to Postgres", "api", 20,
                     [("a", "Postgres (SKIP LOCKED)", "One less service to run"), ("b", "Keep Redis", "Already works; one more moving part")], "a", epic="Q")
-        for t in ("Pricing page shows the free tier", "Billing: create the free plan in Stripe", "Upgrade prompt at the project limit"):
-            card(t, "web-app", 30, blocked_by=[pricing], model_tier="capable", epic="L")
-        for t in ("Sign-in screen", "Session cookies and expiry"):
-            card(t, "web-app", 32, blocked_by=[auth], model_tier="capable", epic="L")
+        for t in ("A progress bar for long imports", "Resume an import after the connection drops", "A 1 GB import in the test suite"):
+            card(t, "web-app", 30, blocked_by=[pricing], model_tier="capable", epic="I")
+        for t in ("Export dates in the chosen format", "Say the date format on the export's help page"):
+            card(t, "web-app", 32, blocked_by=[auth], model_tier="capable", epic="I")
         card("Worker reads jobs with SKIP LOCKED", "api", 40, blocked_by=[db], model_tier="capable", epic="Q")
 
         rev = card("Export a project as CSV", "web-app", 25, status="needs-review", model_tier="capable", pr_state="green",
@@ -58,16 +62,19 @@ def seed(path: str) -> None:
 
         live = card("Rate-limit the public API", "api", 15, model_tier="capable", epic="Q")
         h.post("/api/tasks/next?project=api&agent=claude-opus&lease_seconds=5400")
+        # before the stall below: a claim sweeps leases that ran out back to the queue
+        keys = card("Keyboard shortcuts help", "web-app", 55, model_tier="capable")
+        h.post(f"/api/tasks/{keys}/claim?agent=claude-sonnet&lease_seconds=5400")
         stall = card("Search results highlight the matched words", "web-app", 45, model_tier="capable")
         h.patch(f"/api/tasks/{stall}", json={"status": "in-progress", "metadata": {"claimed_by": "loopd-run-12", "lease_expires": now - 900, "claimed_at": now - 7200}})
         card("Onboarding checklist on the first screen", "web-app", 60, accept=None, badge="big-ticket", lenses=["ux"])
-        for t in ("Dark mode", "Keyboard shortcuts help", "Weekly digest email"):
+        for t in ("Dark mode", "Weekly digest email"):
             card(t, "web-app", 90)
         for t in ("Changelog page", "Status page"):
-            card(t, "web-app", 95, status="done", epic="L")
+            card(t, "web-app", 95, status="done")
         old = card("Try an alternative search index", "api", 200)
         from total_recall import board_settings
-        board_settings.put(path, "epics", {"L": "Launch the free tier", "Q": "A faster, quieter API"}, "demo")
+        board_settings.put(path, "epics", {"I": "Imports that just work", "Q": "A faster, quieter API"}, "demo")
         conn = sqlite3.connect(path)
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id = ?", (now - 40 * 86400, old))
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id IN (?, ?)", (now - 3 * 86400, pricing, back))
