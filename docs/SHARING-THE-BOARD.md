@@ -38,6 +38,12 @@ stops the old one; **Remove** takes them off the board.
 From the first person on, the board checks everyone: someone with no link who reaches it through a proxy is a guest of the
 projects in `TR_BOARD_GUEST_PROJECTS` (none by default), and sees nothing else.
 
+**Their agent needs the Hive's address too.** Settings › You › Connect your agent gives each person the one line that
+connects their own Claude Code, and that line carries the Hive's address. When the Hive serves the board itself
+(`total-recall hive start`, the board at `/`), the board uses its own address. When the board runs on its own
+(`total-recall explore`), tell it how teammates reach the Hive: `total-recall explore --hive https://<machine>.<tailnet>.ts.net:8000`
+(or `TR_HIVE_PUBLIC_URL`). Without it, Connect your agent says so instead of giving a line that would not work.
+
 They still need a way to reach the board. On one machine at home the simplest safe way is a private network, below. Never
 publish the Explorer or the Hive on the public internet.
 

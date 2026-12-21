@@ -153,7 +153,7 @@ def discover(link: str, fetch: Fetch = http_fetch, hive: str | None = None) -> d
     agent = fetch(board + "/whoami/agent", token)
     hive = (hive or agent.get("hive") or "").rstrip("/")
     if not hive:
-        raise ValueError("the board has no Hive address to give (its host sets TR_HIVE_PUBLIC_URL); pass --hive <url>")
+        raise ValueError("the board has no Hive address to give (its host starts it with `explore --hive <url>` or sets TR_HIVE_PUBLIC_URL); pass --hive <url>")
     links = fetch(hive + "/api/links", token).get("boards", {})
     mine = me.get("projects")
     boards = sorted(set(mine) if mine is not None else set(links))

@@ -420,6 +420,19 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             )
         return tier
 
+    def _who_wrote(request: Request) -> str:
+        """The name a change carries in the ledger and the card's history: the caller's agent (the X-TR-Agent header, which
+        tr-board, the work MCP and the Hive client send from TR_AGENT) and, for a person's token, the person behind it, as
+        "claude (Maya)". Never "api" when the caller said who it is (card 3595e1de)."""
+        from . import people as _people
+        agent = _people._clean(request.headers.get("x-tr-agent") or "", 60)
+        header = request.headers.get("Authorization", "")
+        token = header[len("Bearer "):] if header.startswith("Bearer ") else ""
+        person = _people.by_token(db_path, token) if token and token not in _tokens else None
+        if person:
+            return f"{agent} ({person['name']})" if agent and agent != person["name"] else person["name"]
+        return agent or "api"
+
     def require_read(request: Request)  -> str: return _check_auth(request, _TokenTier.READ)
     def require_write(request: Request) -> str: return _check_auth(request, _TokenTier.WRITE)
     def require_admin(request: Request) -> str: return _check_auth(request, _TokenTier.ADMIN)
@@ -591,10 +604,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise HTTPException(status_code=422, detail={"message": "this card fails the linter (HIVE_STRICT_CARDS)", "errors": errors})
 
     @app.post("/api/tasks", dependencies=[Depends(require_write)])
-    async def api_task_create(body: TaskCreateRequest):
+    async def api_task_create(body: TaskCreateRequest, request: Request):
         metadata = dict(body.metadata or {})
         if body.project:
             metadata["project"] = body.project
+        if not str(metadata.get("created_by") or "").strip() and _who_wrote(request) != "api":
+            metadata["created_by"] = _who_wrote(request)   # a caller that said who it is; the ledger says "api" for the rest
         _strict_refusal({"title": body.title, "description": body.description, "status": "todo", "priority": body.priority,
                          "metadata": metadata})
         if metadata.get("options") is not None:
@@ -633,7 +648,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return task
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
-    async def api_task_update(task_id: str, body: TaskUpdateRequest):
+    async def api_task_update(task_id: str, body: TaskUpdateRequest, request: Request):
         if body.status in ("done", "rejected"):
             # A decision is a person's. The board answers it in its own session (the Explorer writes the database itself), a
             # bridge through /decide, and a person's "trash" or "done" through /act: never a status change through this route,
@@ -653,7 +668,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         try:
             ok = await wq.submit(
                 store.update_task, task_id, body.status, body.branch, body.priority, body.description,
-                body.title, body.metadata,
+                body.title, body.metadata, _who_wrote(request),
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
@@ -1475,6 +1490,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         # The dashboard and the board write cards and memories, so when the Hive has tokens the dashboard needs one too: the
         # shared read-write token, or the admin one. (A read-only token can use the API's read routes and nothing here.)
         _writer = next((t for t, tier in _tokens.items() if tier in (_TokenTier.WRITE, _TokenTier.ADMIN)), "")
+        _me.HIVE_IS_HERE = True   # Connect your agent gives teammates this address as the Hive's
         _explorer_app = _me.make_app(db_path, _writer if _auth_enabled else None)
         app.mount("/", _explorer_app, name="explorer")
         log.info("Memory Explorer dashboard mounted at /")
