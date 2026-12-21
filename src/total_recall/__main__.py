@@ -127,7 +127,7 @@ def _short_help() -> str:
         row("join '<your link>'", "join a squad's board from your personal link"),
         row("doctor", "check your setup, with a fix for each red"),
         row("server-check", "the host's check: is the squad server set up safely?"),
-        row("mcp --work", "seven tools for any agent: claim, evidence, done, ..."),
+        row("mcp --work", "nine tools for any agent: claim, find, done, ..."),
         "",
         f"  {B}The backlog from a shell{R}",
         row("tr-board --help", "next, claim, done, inbox, block, ... (a separate command)"),
@@ -207,8 +207,8 @@ def main() -> None:
             f"      {_C()}doctor{_R()}       {_D()}check your squad setup, with a fix for each red{_R()}",
         ),
         _bl(
-            "      mcp --work   seven tools for any agent: claim, evidence, done",
-            f"      {_C()}mcp --work{_R()}   {_D()}seven tools for any agent: claim, evidence, done{_R()}",
+            "      mcp --work   nine tools for any agent: claim, find, done",
+            f"      {_C()}mcp --work{_R()}   {_D()}nine tools for any agent: claim, find, done{_R()}",
         ),
         _box(""),
         _bl(
@@ -635,7 +635,7 @@ def main() -> None:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p_mcp.add_argument("--work", action="store_true", help="The work MCP: seven tools over the Hive API")
+    p_mcp.add_argument("--work", action="store_true", help="The work MCP: nine tools over the Hive API")
     p_mcp.add_argument("--list", action="store_true", dest="list_tools", help="Print the tool names and exit")
     p_mcp.add_argument("--squad", default=None, help="Use a joined squad's Hive and token (total-recall join), unless HIVE is set")
 

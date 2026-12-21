@@ -227,7 +227,7 @@ class _EventBus:
 try:
     from fastapi import Depends, FastAPI, HTTPException, Request, status
     from fastapi.middleware.cors import CORSMiddleware
-    from fastapi.responses import JSONResponse, StreamingResponse
+    from fastapi.responses import JSONResponse, Response, StreamingResponse
     from pydantic import BaseModel as _BaseModel
 
     class StoreRequest(_BaseModel):
@@ -305,6 +305,11 @@ def _delete_by_source_path(store, source_path: str) -> int:
 
 # ── App factory ───────────────────────────────────────────────────────────────
 
+def _package_version() -> str:
+    from . import __version__
+    return __version__
+
+
 def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
     """
     Build and return the FastAPI application.
@@ -355,9 +360,11 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         store.close()
 
     app = FastAPI(
-        title="Total Recall Hive Mind",
-        version="0.2.0",
-        description="Centralised arithmetic memory for multi-agent engineering teams.",
+        title="Total Recall Hive",
+        version=_package_version(),
+        description=("The board's API: cards, claims, comments, decisions, the event ledger and the inbox, for agents, the board "
+                     "and your own tools. Send `Authorization: Bearer <token>`. A person's token keeps to their boards. Guide: "
+                     "docs/API.md in the repository."),
         debug=debug,
         docs_url="/docs",
         redoc_url="/redoc",
@@ -1411,6 +1418,40 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         response = {"jsonrpc": "2.0", "id": req_id, "result": result}
         await q.put(json.dumps(response))
         return JSONResponse({"status": "queued"})
+
+    # ── The work MCP over HTTP: the agent tools for hosts that cannot run a local command ─────────────────────
+    # Streamable HTTP, stateless, JSON answers only (no server-to-client stream): one JSON-RPC message or a batch per POST.
+    # Each tool calls this Hive's own REST API with the caller's token, so every rule, tier and board scope of the REST
+    # routes applies unchanged, and a teammate's agent keeps to that teammate's boards (work_mcp.py, docs/API.md).
+
+    def _self_url(request: Request) -> str:
+        if os.environ.get("TR_HIVE_SELF_URL"):
+            return os.environ["TR_HIVE_SELF_URL"].rstrip("/")
+        host, port = (request.scope.get("server") or ("127.0.0.1", 8000))[:2]
+        if host in ("0.0.0.0", "::", "", None):
+            host = "127.0.0.1"
+        return f"http://{'[' + host + ']' if ':' in str(host) else host}:{port}"
+
+    @app.post("/mcp/work")
+    async def mcp_work(request: Request, _auth: str = Depends(require_read)):
+        """The work MCP (inbox, claim, context, find, propose, evidence, release, done) over HTTP. Point an MCP client that
+        speaks Streamable HTTP at this URL with `Authorization: Bearer <your token>`. Writing tools need a write token."""
+        from . import work_mcp
+        try:
+            msg = await request.json()
+        except ValueError:
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}, status_code=400)
+        header = request.headers.get("Authorization", "")
+        token = header[len("Bearer "):] if header.startswith("Bearer ") else ""
+        out = await asyncio.to_thread(work_mcp.handle_remote, msg, _self_url(request), token)
+        if out is None:   # only notifications: nothing to answer
+            return Response(status_code=202)
+        return JSONResponse(out)
+
+    @app.get("/mcp/work")
+    async def mcp_work_stream():
+        """No server-to-client stream is offered: every answer comes back on its POST."""
+        return Response(status_code=405, headers={"Allow": "POST"})
 
     # ── Mount Memory Explorer dashboard at root ───────────────────────────────
     # The explorer Starlette app provides:

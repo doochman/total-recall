@@ -262,7 +262,7 @@ deploy script takes first. Signals: `/health` on both processes, structured logs
 
 ## Extending it
 
-- **Agents**: any MCP client (the work MCP's seven tools) or plain HTTP. The contract is [HARNESS.md](HARNESS.md) and `/api/schema`.
+- **Agents**: any MCP client (the work MCP's nine tools, over stdio or `/mcp/work`) or plain HTTP ([API.md](API.md)). The contract is [HARNESS.md](HARNESS.md) and `/api/schema`.
 - **Skills and the plugin**: `tr-harness` and `tr-groom` ship in the package and as a Claude Code plugin (`.claude-plugin/`); a squad can add its own.
 - **Bridges**: one small loop per service with a cursor, using only the public API and an operator token.
 - **Board links**: each board points to its repositories, architecture, target design and environments; agents read them first.

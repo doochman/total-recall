@@ -25,7 +25,7 @@ from . import people
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access)?)?|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
+    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access)?)?|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
 # Board-wide views: they must name one of the person's boards.
 _NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
@@ -36,7 +36,8 @@ _BOARD = re.compile(r"^/api/boards/([^/]+)(/access)?$")
 
 def capability(method: str, path: str) -> str:
     """What a call needs, in people.py's words."""
-    if method in ("GET", "HEAD"):
+    if method in ("GET", "HEAD") or path == "/mcp/work":
+        # The work MCP over HTTP is only a door: each tool calls the REST routes with the same token, and those are checked.
         return "read"
     if method == "DELETE" and (path.startswith("/api/tasks/") or path.startswith("/api/attachments/")):
         return "delete"
