@@ -181,7 +181,10 @@ can claim a card. GitHub stays where your code, pull requests and CI live, and r
 <td valign="top">
 
 **Share the board.** Invite people with a personal link and a role (viewer, guest, maintainer or admin), and tick the boards
-each one may open. The server checks every request, not only the buttons, and a guest's answer counts as a suggestion.
+each one may open. The server checks every request, not only the buttons, and a guest's answer counts as a suggestion. Once
+anyone but you can reach it, run the Hive with a secret and the board in server mode (`HIVE_SECRET=... TR_SERVER_MODE=1`), or
+keep both on 127.0.0.1 behind Tailscale or a sign-in proxy: until then the People page warns that anyone who reaches the board
+directly is an admin.
 
 **Bring your own AI key.** The board drafts cards, suggests Accept lines and splits big cards with a model. Each person can
 use the board's model or their own key for Claude, OpenAI or OpenRouter. The key stays in their browser and is never stored

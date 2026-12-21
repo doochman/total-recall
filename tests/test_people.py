@@ -303,3 +303,16 @@ def test_an_invite_link_uses_the_public_address_when_one_is_set(board, monkeypat
     assert c.post("/people", json={"name": "A", "role": "viewer", "projects": ["alpha"]}).json()["link"].startswith("http://testserver/join?t=")
     monkeypatch.setenv("TR_BOARD_PUBLIC_URL", "https://board.example.ts.net:8443/")
     assert c.post("/people", json={"name": "B", "role": "viewer", "projects": ["alpha"]}).json()["link"].startswith("https://board.example.ts.net:8443/join?t=")
+
+
+def test_the_people_page_warns_when_anyone_who_reaches_the_board_is_an_admin(board, monkeypatch):
+    """Card c1ae3ca6: off server mode, a board that listens on a network address makes every direct caller the host."""
+    c, _, _ = board
+    monkeypatch.delenv("TR_SERVER_MODE", raising=False)
+    monkeypatch.setenv("TR_BOARD_BIND", "127.0.0.1")
+    assert c.get("/people").json()["open_door"] is None, "on this computer only: no warning"
+    monkeypatch.setenv("TR_BOARD_BIND", "0.0.0.0")
+    warn = c.get("/people").json()["open_door"]
+    assert warn and "0.0.0.0" in warn and "TR_SERVER_MODE=1" in warn
+    assert people.open_door({"TR_SERVER_MODE": "1"}, "0.0.0.0") is None, "server mode: a caller with no name is nobody"
+    assert people.open_door({}, "::1") is None and people.open_door({}, "192.168.1.20")

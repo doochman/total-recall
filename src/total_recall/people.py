@@ -118,6 +118,25 @@ def settings(env: Mapping[str, str] | None = None) -> dict[str, Any]:
             "proxies": _list(env.get("TR_TRUSTED_PROXIES") or "127.0.0.1/32,::1/128")}
 
 
+LOOPBACK = ("127.0.0.1", "::1", "localhost", "")
+
+
+def open_door(env: Mapping[str, str] | None = None, bind: str | None = None) -> str | None:
+    """Why anyone who reaches this board could be its admin, or None when that cannot happen. Off server mode, a caller with no
+    name who did not come through a proxy is taken for the host (``_who``). That is only safe while the board listens on this
+    computer alone: bound to a network address, every machine that reaches it directly is an admin (card c1ae3ca6)."""
+    env = os.environ if env is None else env
+    s = settings(env)
+    if s["server"]:
+        return None
+    bind = (bind if bind is not None else env.get("TR_BOARD_BIND") or "").strip().lower()
+    if bind in LOOPBACK:
+        return None
+    return (f"This board listens on {bind} and is not in server mode, so anyone who reaches that address directly, without a "
+            "personal link or a sign-in, is an admin. Set TR_SERVER_MODE=1 (with HIVE_SECRET on the Hive), or listen on 127.0.0.1 "
+            "behind tailscale serve or a sign-in proxy. See docs/TEAMS.md.")
+
+
 def _from_proxy(client: str | None, proxies: list[str]) -> bool:
     import ipaddress
     if not client:

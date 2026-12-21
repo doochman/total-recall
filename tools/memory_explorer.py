@@ -851,7 +851,8 @@ async def route_people(request: Request) -> JSONResponse:
         waiting = _signin.claims(_db_path_global) if cfg["on"] else {}
         rows = [{**p, "claim": waiting.get(p["login"])} for p in _people.list_people(_db_path_global)]
         return JSONResponse({"people": rows, "roles": list(_people.ROLES), "role_info": _people.role_info(),
-                             "signin": {"on": cfg["on"], "methods": cfg["methods"], "mail": bool(cfg["smtp"]), "url": cfg["public"] or None}})
+                             "signin": {"on": cfg["on"], "methods": cfg["methods"], "mail": bool(cfg["smtp"]), "url": cfg["public"] or None},
+                             "open_door": _people.open_door()})
     try:
         data = await request.json()
         if not isinstance(data, dict):
@@ -2377,6 +2378,7 @@ def main() -> None:
         import webbrowser as _wb
         _thr.Timer(1.2, lambda: _wb.open_new_tab(url)).start()
 
+    os.environ["TR_BOARD_BIND"] = args.host   # people.open_door: is everyone who reaches this address the host?
     app = make_app(db, args.token)
 
     # Suppress the "ASGI callable returned without completing response" noise that
