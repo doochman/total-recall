@@ -65,7 +65,7 @@ jobs:
           for i in $(seq 24); do
             got="$(curl -fsSL "$URL" | grep -o '<title>[^<]*</title>' | head -1 || true)"
             [ -n "$want" ] && [ "$got" = "$want" ] && curl -fsS -o /dev/null "${URL}img/logo.png" \
-              && curl -fsS -o /dev/null "${URL}docs/reference.html" && { echo "live: $URL $got"; exit 0; }
+              && curl -fsS -o /dev/null "${URL}docs/reference.html" && curl -fsS -o /dev/null "${URL}docs/search.json" && { echo "live: $URL $got"; exit 0; }
             sleep 5
           done
           echo "::error::$URL did not serve the site (title wanted: $want, got: ${got:-nothing})"; exit 1

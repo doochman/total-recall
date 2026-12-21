@@ -177,7 +177,7 @@ def main(args: Any) -> int:
     squad.apply_env(getattr(args, "squad", None))
     d = Deliverer()
     if not d.urls:
-        print("webhooks: no URL is set. Set TR_WEBHOOKS=https://... (see docs/WEBHOOKS.md).", file=sys.stderr)
+        print("webhooks: no URL is set. Set TR_WEBHOOKS=https://... (see https://doochman.github.io/total-recall/docs/webhooks.html).", file=sys.stderr)
         return 2
     if not d.secret and os.environ.get("TR_WEBHOOK_UNSIGNED", "").strip() not in ("1", "true", "yes"):
         print("webhooks: set TR_WEBHOOK_SECRET, so receivers can tell these posts are yours (or TR_WEBHOOK_UNSIGNED=1).", file=sys.stderr)

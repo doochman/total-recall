@@ -22,6 +22,14 @@ All notable changes to **total-recall** are documented here.
 - The header no longer pushes the page sideways between 1100 and 1200 px wide; the toast's Undo is readable.
 
 ### Docs and site
+- **Worked API examples, proven on every build.** The 22 routes you use most show a call in curl, Python and JavaScript and the
+  answer a real Hive gave to it (`docs/api-examples.json`, run against the demo board). A test runs each one again and the Python
+  tab as written, so an example cannot rot. Put your Hive's address in once and every example on the site uses it.
+- **Search the docs** from any page (`/` or Ctrl-K): every section of every guide and every route. Copy on every block of code,
+  one language for every tab, a link to each route, previous and next at the foot of each page, a 404 page, a sitemap.
+- **Docs links go to the website, not GitHub**: the README, the package's links on PyPI, the Hive's own `/docs` page, the hints
+  the CLI and the bridges print, the 422 for a card without options, and the board (Settings › You › Connect your agent). The
+  night shift and the telemetry note are published too.
 - **The docs are on the website now**, beside the landing page: the guide, joining, teams, hosting, sharing, Slack and Trello,
   the API guide, the work MCP, webhooks, the work loop, architecture and the security model, each with a sidebar and a "On this
   page" list, on a phone as well as a desk.

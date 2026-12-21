@@ -85,7 +85,8 @@ total-recall-board = "total_recall.__main__:main"   # the same as total-recall, 
 [project.urls]
 Homepage      = "https://doochman.github.io/total-recall/"
 Repository    = "https://github.com/doochman/total-recall"
-Documentation = "https://github.com/doochman/total-recall/blob/main/docs/README.md"
+Documentation = "https://doochman.github.io/total-recall/docs/guide.html"
+"API reference" = "https://doochman.github.io/total-recall/docs/reference.html"
 Issues        = "https://github.com/doochman/total-recall/issues"
 Changelog     = "https://github.com/doochman/total-recall/blob/main/CHANGELOG.md"
 Security      = "https://github.com/doochman/total-recall/blob/main/SECURITY.md"

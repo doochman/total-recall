@@ -378,8 +378,11 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         title="Total Recall Hive",
         version=_package_version(),
         description=("The board's API: cards, claims, comments, decisions, the event ledger and the inbox, for agents, the board "
-                     "and your own tools. Send `Authorization: Bearer <token>`. A person's token keeps to their boards. Guide: "
-                     "docs/API.md in the repository."),
+                     "and your own tools. Send `Authorization: Bearer <token>`. A person's token keeps to their boards.\n\n"
+                     "[The API guide](https://doochman.github.io/total-recall/docs/api.html) · "
+                     "[Every route, with worked examples in curl, Python and JavaScript]"
+                     "(https://doochman.github.io/total-recall/docs/reference.html) · "
+                     "[The work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html)"),
         debug=debug,
         docs_url="/docs",
         redoc_url="/redoc",

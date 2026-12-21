@@ -80,7 +80,7 @@ def check_options(options: Any, recommended: Any) -> None:
 # a card for a person that brings none, and a question that brings none, so no agent can forget; the board adds "something
 # else" in words and Trash to every one.
 HOW = ("Send metadata.options, two to four of {key, label, detail}, and metadata.recommended, one of the keys; the board adds "
-       "'something else' and Trash. See docs/API.md, 'Anything for a person is a choice'.")
+       "'something else' and Trash. See https://doochman.github.io/total-recall/docs/api.html#cards")
 
 
 def for_a_person(title: Any, meta: dict[str, Any] | None) -> bool:

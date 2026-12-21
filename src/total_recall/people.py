@@ -134,7 +134,7 @@ def open_door(env: Mapping[str, str] | None = None, bind: str | None = None) -> 
         return None
     return (f"This board listens on {bind} and is not in server mode, so anyone who reaches that address directly, without a "
             "personal link or a sign-in, is an admin. Set TR_SERVER_MODE=1 (with HIVE_SECRET on the Hive), or listen on 127.0.0.1 "
-            "behind tailscale serve or a sign-in proxy. See docs/TEAMS.md.")
+            "behind tailscale serve or a sign-in proxy. See https://doochman.github.io/total-recall/docs/teams.html.")
 
 
 def _from_proxy(client: str | None, proxies: list[str]) -> bool:

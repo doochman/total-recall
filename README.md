@@ -86,7 +86,7 @@ Code session can see the inbox, claim the next card, post evidence and hand back
 gives a card its own branch and worktree and opens Claude Code there. The Claude Code plugin brings the tools and the skills
 in one step: `/plugin marketplace add doochman/total-recall`.
 
-For when you sleep: the [night shift](https://github.com/doochman/total-recall/blob/main/docs/NIGHT-SHIFT.md) reruns every
+For when you sleep: the [night shift](https://doochman.github.io/total-recall/docs/night-shift.html) reruns every
 test suite with no AI involved and has a brief ready by morning, and the
 [loop service](https://github.com/doochman/total-recall/blob/main/docs/LEAVE-THE-DESK.md) runs agents unattended within daily
 limits while you decide from your phone.
@@ -96,12 +96,15 @@ limits while you decide from your phone.
 Total Recall is an open platform. The board, the command line and every agent use one API, and so can your tools: file a card
 when a build breaks, post new decisions to a chat, chart the backlog, mirror another tracker, or plug in another agent host.
 
+**[The API docs](https://doochman.github.io/total-recall/docs/reference.html)**: every route, and the main ones with a worked example in curl, Python and JavaScript
+beside the answer a real Hive gave to it. Put your Hive's address in once and every example on the site uses it.
+
 | You want to | Use | Guide |
 |---|---|---|
-| Read or write cards from a script, CI or an app | **REST**: 73 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html) with its parameters | [API.md](https://github.com/doochman/total-recall/blob/main/docs/API.md) |
-| Let any AI agent work the backlog | **MCP**: nine tools, over stdio or Streamable HTTP at `/mcp/work` | [WORK-MCP.md](https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md) |
-| React the moment something changes | **Webhooks**: a signed POST for every change | [WEBHOOKS.md](https://github.com/doochman/total-recall/blob/main/docs/WEBHOOKS.md) |
-| Catch up on what changed since you last looked | **The ledger**: `GET /api/events?since=<id>`, every state change in order | [API.md](https://github.com/doochman/total-recall/blob/main/docs/API.md#follow-changes) |
+| Read or write cards from a script, CI or an app | **REST**: 73 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html), the main ones with worked examples | [The API guide](https://doochman.github.io/total-recall/docs/api.html) |
+| Let any AI agent work the backlog | **MCP**: nine tools, over stdio or Streamable HTTP at `/mcp/work` | [The work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html) |
+| React the moment something changes | **Webhooks**: a signed POST for every change | [Webhooks](https://doochman.github.io/total-recall/docs/webhooks.html) |
+| Catch up on what changed since you last looked | **The ledger**: `GET /api/events?since=<id>`, every state change in order | [Following changes](https://doochman.github.io/total-recall/docs/api.html#follow-changes) |
 
 **Give your app its own identity.** Add it on the board as a person ("CI bot") with the smallest role and only the boards it
 needs, and use its token. Everything it writes carries its name, and you can remove it on its own.
@@ -123,7 +126,7 @@ claude mcp add --transport http total-recall "$HIVE/mcp/work" --header "Authoriz
 
 The rules travel with the API, so an integration cannot get round them: a person's token sees only that person's boards and
 cannot answer a decision, and anything that would reach a person without a choice is refused with a 422 that says what to
-send. What is stable, and how errors read, is in [API.md](https://github.com/doochman/total-recall/blob/main/docs/API.md#what-is-stable).
+send. What is stable, and how errors read, is in [the API guide](https://doochman.github.io/total-recall/docs/api.html#what-is-stable).
 Built something? Show it in [Discussions](https://github.com/doochman/total-recall/discussions).
 
 ## For a team
@@ -139,7 +142,7 @@ Built something? Show it in [Discussions](https://github.com/doochman/total-reca
 - **Decide from anywhere.** On a phone the board opens on the inbox, over a private network such as Tailscale.
 - **Bring your own AI key** for drafting and splitting cards; it stays in your browser.
 - **Host it for a squad** on one small server, with backups, company sign-in, decisions in Slack, Teams or Trello, and
-  `total-recall server-check` to prove it is set up right: [docs/TEAMS.md](https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md).
+  `total-recall server-check` to prove it is set up right: [docs/TEAMS.md](https://doochman.github.io/total-recall/docs/teams.html).
 
 </td></tr></table>
 
@@ -149,8 +152,8 @@ Built something? Show it in [Discussions](https://github.com/doochman/total-reca
 - **Agents never answer a decision.** The work tools have no decide tool, and a person's token cannot answer one.
 - **No command on a card runs until a person has read it**, and changing one character asks again.
 - **Your code and data stay with you**: one SQLite file on your machine, and nothing is uploaded or reported
-  ([telemetry](https://github.com/doochman/total-recall/blob/main/docs/telemetry.md)). The
-  [threat model](https://github.com/doochman/total-recall/blob/main/docs/SECURITY-MODEL.md) says what is defended and what is not.
+  ([telemetry](https://doochman.github.io/total-recall/docs/telemetry.html)). The
+  [threat model](https://doochman.github.io/total-recall/docs/security.html) says what is defended and what is not.
 
 ## Measured, not guessed
 
@@ -159,7 +162,7 @@ card ([study](https://github.com/doochman/total-recall/blob/main/docs/research/C
 exact edits and one-file fixes reliably and little more: a tool, not a worker
 ([study](https://github.com/doochman/total-recall/blob/main/docs/research/UNATTENDED-WORK-TESTED.md)). One small server carries
 50 agents at a p95 of 73 ms, and a board of 52,000 cards at 29 ms
-([results](https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md#data-and-scale)).
+([results](https://doochman.github.io/total-recall/docs/architecture.html#data-and-scale)).
 
 ## Status
 
@@ -195,12 +198,14 @@ backlog does not need it, but the name stayed: the record of every decision and 
 
 ## Learn more
 
+Every guide is on [the docs site](https://doochman.github.io/total-recall/docs/guide.html), with search (press `/`).
+
 | Start here | Then |
 |---|---|
-| [The guide](https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md): the inbox, roles, the trust ladder, settings | [The agent contract](https://github.com/doochman/total-recall/blob/main/docs/HARNESS.md): claiming, context, evidence, handing back |
-| [Running it for a team](https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md) and [joining one](https://github.com/doochman/total-recall/blob/main/docs/JOINING.md) | [The API](https://github.com/doochman/total-recall/blob/main/docs/API.md), [the work MCP](https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md) and [webhooks](https://github.com/doochman/total-recall/blob/main/docs/WEBHOOKS.md) |
-| [Sharing the board](https://github.com/doochman/total-recall/blob/main/docs/SHARING-THE-BOARD.md) and [hosting it](https://github.com/doochman/total-recall/blob/main/docs/HOSTING.md) | [The architecture](https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md) and [the threat model](https://github.com/doochman/total-recall/blob/main/docs/SECURITY-MODEL.md) |
-| [The night shift](https://github.com/doochman/total-recall/blob/main/docs/NIGHT-SHIFT.md) and [leaving the desk](https://github.com/doochman/total-recall/blob/main/docs/LEAVE-THE-DESK.md) | [Notifications](https://github.com/doochman/total-recall/blob/main/docs/NOTIFY.md), [Trello](https://github.com/doochman/total-recall/blob/main/docs/TRELLO.md) and [every page](https://github.com/doochman/total-recall/blob/main/docs/README.md) |
+| [The guide](https://doochman.github.io/total-recall/docs/guide.html): the inbox, roles, the trust ladder, settings | [The agent contract](https://doochman.github.io/total-recall/docs/harness.html): claiming, context, evidence, handing back |
+| [Running it for a team](https://doochman.github.io/total-recall/docs/teams.html) and [joining one](https://doochman.github.io/total-recall/docs/joining.html) | [The API](https://doochman.github.io/total-recall/docs/api.html), [the work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html) and [webhooks](https://doochman.github.io/total-recall/docs/webhooks.html) |
+| [Sharing the board](https://doochman.github.io/total-recall/docs/sharing.html) and [hosting it](https://doochman.github.io/total-recall/docs/hosting.html) | [The architecture](https://doochman.github.io/total-recall/docs/architecture.html) and [the threat model](https://doochman.github.io/total-recall/docs/security.html) |
+| [The night shift](https://doochman.github.io/total-recall/docs/night-shift.html) and [leaving the desk](https://github.com/doochman/total-recall/blob/main/docs/LEAVE-THE-DESK.md) | [Notifications](https://doochman.github.io/total-recall/docs/notify.html), [Trello](https://doochman.github.io/total-recall/docs/trello.html) and [every page](https://github.com/doochman/total-recall/blob/main/docs/README.md) |
 
 ## Contributing
 
