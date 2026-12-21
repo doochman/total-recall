@@ -60,7 +60,11 @@ class TestTheInbox:
     def test_items_say_who_they_are_for_and_for_person_marks_and_keeps_them(self, hive):
         mine = card(hive, "DECIDE: launch date", **DECIDE, **{"for": ["Jeff"]})
         asked = card(hive, "Which customer first")
-        hive.post(f"/api/tasks/{asked}/comments", json={"body": "@jeff which customer should the demo name?", "author": "claude", "kind": "question"})
+        r = hive.post(f"/api/tasks/{asked}/comments", json={"body": "@jeff which customer should the demo name?", "author": "claude",
+                                                           "kind": "question", "options": [{"key": "a", "label": "Acme"},
+                                                                                            {"key": "b", "label": "Bolt"}],
+                                                           "recommended": "a"})
+        asked = r.json()["decision"]   # a question is a choice: it reaches Jeff as a decision the card waits for
         card(hive, "DECIDE: queue backend", **DECIDE)
         box = task_inbox.inbox(hive.db)
         assert {i["id"]: i["for"] for i in box["items"]}[mine] == ["jeff"]
@@ -69,8 +73,8 @@ class TestTheInbox:
         assert marked["for_me"] == 2 and len(marked["items"]) == 3
         only = task_inbox.for_person(task_inbox.inbox(hive.db), jeff, only=True)
         assert {i["id"] for i in only["items"]} == {mine, asked}
-        assert only["counts"]["decide"] == 1 and only["counts"]["question"] == 1
-        assert only["minutes"] == 2 + 3
+        assert only["counts"]["decide"] == 2
+        assert only["minutes"] == 2 + 2, "two decisions, two minutes each"
 
     def test_nothing_addressed_means_nothing_for_anyone(self, hive):
         card(hive, "DECIDE: queue backend", **DECIDE)

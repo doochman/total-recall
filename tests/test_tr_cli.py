@@ -271,7 +271,7 @@ def test_list_and_its_filters(env):
     a = env.card("Alpha", priority=1, sprint="S1", badge="no-regret", model_tier="local")
     b = env.card("Bravo", priority=2)
     c = env.card("Charlie blocked", priority=3, blocked_by=[b])
-    d = env.card("DECIDE the thing", priority=4)
+    d = env.card("DECIDE the thing", priority=4, options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
     e = env.card("Echo done", priority=5)
     env.api("PATCH", f"/api/tasks/{e}", {"status": "done"})
     ids = lambda out: {ln.split()[0] for ln in out.splitlines()}  # noqa: E731
@@ -510,7 +510,9 @@ def test_attach_a_file_that_does_not_exist(env, tmp_path):
 
 def test_decisions_lists_waiting_and_decided(env):
     w = env.card("Pick a colour", kind="decide", options=[{"key": "r", "label": "Red"}, {"key": "g", "label": "Green"}], recommended="g")
-    d = env.card("DECIDE the font")
+    d = env.card("the font")   # a decision from before the Hive refused one without options
+    with sqlite3.connect(env.db) as db:
+        db.execute("UPDATE tasks SET title = 'DECIDE the font' WHERE id = ?", (d,))
     env.card("Not a decision")
     dd = env.card("Pick a size", kind="decide", options=[{"key": "s", "label": "Small"}, {"key": "l", "label": "Large"}], recommended="s")
     env.api("POST", f"/api/tasks/{dd}/decide", {"choice": "l", "text": "readable"})

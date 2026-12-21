@@ -316,3 +316,33 @@ def test_the_people_page_warns_when_anyone_who_reaches_the_board_is_an_admin(boa
     assert warn and "0.0.0.0" in warn and "TR_SERVER_MODE=1" in warn
     assert people.open_door({"TR_SERVER_MODE": "1"}, "0.0.0.0") is None, "server mode: a caller with no name is nobody"
     assert people.open_door({}, "::1") is None and people.open_door({}, "192.168.1.20")
+
+
+def test_you_name_yourself_once_and_the_board_uses_it(board):
+    """Card 3595e1de: Settings > You has a Name field. The host's name is a board setting; a person renames their own row."""
+    c, _, path = board
+    assert c.get("/whoami").json()["name"] == "Owner"
+    r = c.put("/whoami/name", json={"name": "Sam Rivera"})
+    assert r.status_code == 200 and c.get("/whoami").json()["name"] == "Sam Rivera", "the host's name is saved for the board"
+    assert c.put("/whoami/name", json={"name": "   "}).status_code == 422
+    _, maya = add(c, "Maya", "viewer", ["alpha"])
+    r = c.put("/whoami/name", json={"name": "Maya K"}, headers=as_(maya))
+    assert r.status_code == 200 and c.get("/whoami", headers=as_(maya)).json()["name"] == "Maya K", "even a viewer names themself"
+    assert [p["name"] for p in people.list_people(path) if p["name"].startswith("Maya")] == ["Maya K"]
+    stranger = c.put("/whoami/name", json={"name": "Eve"}, headers=AWAY)
+    assert stranger.status_code in (403, 409), "someone with no row and not the host names nobody"
+
+
+def test_connect_your_agent_knows_the_hive_without_a_variable(board, monkeypatch):
+    """Card 0a6d8dfb: the board served by the Hive gives its own address; a board on its own uses --hive / TR_HIVE_PUBLIC_URL."""
+    c, _, _ = board
+    _, maya = add(c, "Maya", "maintainer", ["alpha"])
+    monkeypatch.delenv("TR_HIVE_PUBLIC_URL", raising=False)
+    monkeypatch.setattr(me, "HIVE_IS_HERE", False)
+    got = c.get("/whoami/agent", headers=as_(maya)).json()
+    assert got["hive"] is None and "mcp" not in got, "a board on its own cannot guess how others reach the Hive"
+    monkeypatch.setattr(me, "HIVE_IS_HERE", True)
+    got = c.get("/whoami/agent", headers=as_(maya)).json()
+    assert got["hive"] == "http://testserver" and "HIVE=http://testserver" in got["mcp"], "inside the Hive: this address"
+    monkeypatch.setenv("TR_HIVE_PUBLIC_URL", "https://box.example.ts.net:8000/")
+    assert c.get("/whoami/agent", headers=as_(maya)).json()["hive"] == "https://box.example.ts.net:8000", "the host's word wins"

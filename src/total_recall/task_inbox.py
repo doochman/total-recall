@@ -225,6 +225,15 @@ def _days(seconds: float) -> str:
     return "today" if d < 1 else "1 day" if d < 2 else f"{int(d)} days"
 
 
+# A give-back the machine made (a lease ran out, the allowance ran low, the loop restarted) asks nothing of a person: the card
+# is back in the agents' queue, and an inbox full of them hid the few that did ask (17 of 38 on 21 Dec 2026).
+AUTOMATIC = ("the lease ran out", "the Claude allowance reached", "loopd restarted")
+
+
+def _automatic(reason: Any) -> bool:
+    return str(reason or "").strip().startswith(AUTOMATIC)
+
+
 def inbox(db_path: str, project: str | None = None, now: float | None = None) -> dict[str, Any]:
     """What waits on a person, most freeing first. Also who is working on what right now, and how much closed in the last day."""
     now = time.time() if now is None else now
@@ -240,6 +249,7 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             args.append(project)
         closed_today = conn.execute(f"SELECT COUNT(*) FROM tasks WHERE {where}", args).fetchone()[0]
         offered = _suggested(conn, [c["id"] for c in cards if _is_decide(c)])
+        open_ids = {r[0] for r in conn.execute(f"SELECT id FROM tasks WHERE status IN ({','.join('?' * len(OPEN))})", OPEN)}
     finally:
         conn.close()
     try:
@@ -257,6 +267,9 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
             continue
         last = (notes.get(c["id"]) or [{}])[-1]
         held = m.get("claimed_by") and float(m.get("lease_expires") or 0) > 0
+        # A card that waits on another open card is not a person's yet: what it waits on is (a decision opened by its
+        # question, an upstream card). Showing both put the same question in front of the person twice.
+        waiting = any(isinstance(b, str) and b in open_ids for b in _as_list(m.get("blocked_by")))
         kind, why = None, ""
         if _is_decide(c):
             kind = "decide"
@@ -272,9 +285,13 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
                                   if green else f"Pull request {m['pr']}" if m.get("pr") else "Finished: review it, then merge or send it back")
             if earned and green and green.get("state") == "green":
                 why = f"{green['repo']}#{green['number']} is green, and this kind of work has earned level 2: merge on green, no review needed"
+        elif waiting and c["status"] == "todo" and not _is_person_task(c):
+            continue
         elif last.get("kind") == "question" and c["status"] != "in-progress":
             kind, why = ("returned" if str(last.get("body", "")).startswith("**Given back.**") else "question"), _first_line(last.get("body", ""))
         elif isinstance(m.get("released"), dict) and c["status"] == "todo":
+            if _automatic(m["released"].get("reason")) or m["released"].get("decision"):
+                continue                               # nothing asked, or asked as a decision (shown on its own)
             kind, why = "returned", str(m["released"].get("reason") or "given back")
         elif c["status"] == "in-progress" and held and float(m.get("lease_expires") or 0) < now:
             kind, why = "stalled", f"{m.get('claimed_by')} stopped renewing its lease"

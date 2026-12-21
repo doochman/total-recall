@@ -1288,11 +1288,23 @@ def join_line(link: str) -> str:
     return f"uvx --from '{spec}' total-recall join '{link}'"
 
 
+HIVE_IS_HERE = False   # the Hive mounts this board inside its own app (hive_server.make_hive_app): then the Hive is this address
+
+
+def hive_address(request: Request) -> str:
+    """The Hive's address as a teammate reaches it: TR_HIVE_PUBLIC_URL (or `explore --hive`), else this very address when the board
+    is served by the Hive itself, else "" (a board run apart from its Hive cannot guess how others reach the Hive) (card 0a6d8dfb)."""
+    hive = os.environ.get("TR_HIVE_PUBLIC_URL", "").strip().rstrip("/")
+    if hive:
+        return hive
+    return f"{request.url.scheme}://{request.url.netloc}" if HIVE_IS_HERE else ""
+
+
 async def route_whoami_agent(request: Request) -> JSONResponse:
     """GET /whoami/agent — how this person connects their own agent (Claude Code, tr) to the Hive: the Hive's address and their own
     token. A personal link's token is the person's own, so it is shown only to them, from their own cookie or Bearer header."""
     person = _person(request)
-    hive = os.environ.get("TR_HIVE_PUBLIC_URL", "").strip().rstrip("/")
+    hive = hive_address(request)
     token = BoardAccess._token({k.lower(): v for k, v in request.headers.items()}, "")
     own = token if token and _people.by_token(_db_path_global, token) else None
     out = {"hive": hive or None, "has_token": bool(own), "can_claim": _people.can(person, "edit")}
@@ -1327,6 +1339,28 @@ async def route_whoami(request: Request) -> JSONResponse:
         me["sessions"] = _signin.sessions_of(_db_path_global, session["login"])
     return JSONResponse({**person, "can": sorted(_people.CAPS.get(person["role"], ())), "prompts": _prompts_ready(), "ai": ai,
                          "links": links if isinstance(links, list) and _people.can(person, "edit") else [], "signin": me})
+
+
+async def route_whoami_name(request: Request) -> JSONResponse:
+    """PUT /whoami/name {name} — your own name, everywhere the board shows you (card 3595e1de): on the People page if you are
+    on it, the host's name if you run the board. Someone known only by their network login has no row to name: an admin adds them."""
+    from total_recall import board_settings as _bs
+    person = _person(request)
+    try:
+        data = await request.json()
+        name = _people._clean(str((data or {}).get("name") or ""))
+    except (ValueError, TypeError, AttributeError):
+        name = ""
+    if not name:
+        return JSONResponse({"error": "Say the name to use: letters, digits, spaces, up to 40."}, status_code=422)
+    if person.get("login") and _people.by_login(_db_path_global, person["login"]):
+        _people.update_person(_db_path_global, _people.by_login(_db_path_global, person["login"])["login"], name=name)
+    elif person.get("host"):
+        _bs.put(_db_path_global, "desk_name", name, name)
+    else:
+        return JSONResponse({"error": "You are known by your network sign-in and are not on the People page yet: an admin adds you "
+                                      "there, and then you can name yourself."}, status_code=409)
+    return JSONResponse({"name": name})
 
 
 async def route_clock(request: Request) -> JSONResponse:
@@ -2213,6 +2247,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/loop/{action}",   route_loop, methods=["POST"]),
             Route("/backups",         route_backups, methods=["GET", "POST"]),
             Route("/people",          route_people, methods=["GET", "POST"]),
+            Route("/whoami/name",     route_whoami_name, methods=["PUT"]),
             Route("/people/{login}",  route_person, methods=["PATCH", "DELETE"]),
             Route("/people/{login}/link", route_person, methods=["POST"]),
             Route("/people/{login}/claim", route_person, methods=["POST"]),
@@ -2305,6 +2340,8 @@ def main() -> None:
                     help="Kill any process already using the port and restart")
     ap.add_argument("--no-browser", action="store_true",
                     help="Do not auto-open the dashboard in the default browser")
+    ap.add_argument("--hive", default=None,
+                    help="The Hive's address as teammates reach it, for their join line (default: $TR_HIVE_PUBLIC_URL)")
     ap.add_argument("--token", default=None,
                     help="Require this access token on every route but /health (default: $TOTAL_RECALL_EXPLORER_TOKEN; none = open)")
     args = ap.parse_args()
@@ -2379,6 +2416,8 @@ def main() -> None:
         _thr.Timer(1.2, lambda: _wb.open_new_tab(url)).start()
 
     os.environ["TR_BOARD_BIND"] = args.host   # people.open_door: is everyone who reaches this address the host?
+    if args.hive:
+        os.environ["TR_HIVE_PUBLIC_URL"] = args.hive.rstrip("/")
     app = make_app(db, args.token)
 
     # Suppress the "ASGI callable returned without completing response" noise that

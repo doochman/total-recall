@@ -26,9 +26,15 @@ from typing import Any
 
 RULES = (
     "Rules: never take a decision (a decision card is answered by a person, never by you). Work to the card's Accept line and "
-    "no further. Evidence says what is NOT proven as well as what is. Never merge; a person merges."
+    "no further. Evidence says what is NOT proven as well as what is. Never merge; a person merges. Anything you ask a person "
+    "is a choice: give options and the one you recommend."
 )
 KINDS = ("evidence", "note", "question", "handover", "opinion")
+_OPTIONS = {"type": "array", "description": "Two to four choices for the person, each {key, label, detail}; the board adds "
+            "'something else' and Trash.", "items": {"type": "object", "required": ["key", "label"],
+                                                     "properties": {"key": {"type": "string"}, "label": {"type": "string"},
+                                                                    "detail": {"type": "string"}}}}
+_REC = {"type": "string", "description": "The key of the option you recommend; say why in the text."}
 TIERS = ("local", "capable", "frontier")
 
 _STR = {"type": "string"}
@@ -66,17 +72,21 @@ TOOLS: list[dict[str, Any]] = [
         "name": "evidence",
         "description": "Post to the card's timeline. kind is evidence (what you did and what it showed), note, question (to a person), "
                        "handover (for the next agent) or opinion. Evidence must say what is NOT proven. On a card you hold it also "
-                       "renews your lease (two hours), so post progress on long work. " + RULES,
+                       "renews your lease (two hours), so post progress on long work. A question needs options and recommended "
+                       "(on a decision card it is about that card's own options): it opens a decision the card waits for. " + RULES,
         "inputSchema": {"type": "object", "required": ["card", "text"], "properties": {
             "card": _CARD, "text": {**_STR, "description": "What you did, what it showed, what is not proven."},
-            "kind": {**_STR, "enum": list(KINDS), "description": "Default evidence."}, "agent": _AGENT}},
+            "kind": {**_STR, "enum": list(KINDS), "description": "Default evidence."},
+            "options": _OPTIONS, "recommended": _REC, "agent": _AGENT}},
     },
     {
         "name": "release",
-        "description": "Give a card you hold back to the backlog (todo) with the reason; the reason is posted as a question for a "
-                       "person. Use it when you are stuck, blocked on a decision, or out of budget. " + RULES,
+        "description": "Give a card you hold back to the backlog (todo) with the reason. Use it when you are stuck, blocked on a "
+                       "decision, or out of budget. If you need a person to choose (the reason asks something), give options and "
+                       "recommended: that opens a decision the card waits for, and it comes back to the agents once answered. " + RULES,
         "inputSchema": {"type": "object", "required": ["card", "reason"], "properties": {
-            "card": _CARD, "reason": _STR, "agent": _AGENT}},
+            "card": _CARD, "reason": _STR, "options": _OPTIONS, "recommended": _REC,
+            "question": {**_STR, "description": "The question, if it is not the reason itself."}, "agent": _AGENT}},
     },
     {
         "name": "done",
@@ -143,6 +153,7 @@ LOCAL_ONLY = {"attach"}   # reads a file on the machine that runs the tools: nev
 # Hive sets it per call to itself with the caller's own token, so a teammate's agent keeps to that teammate's boards.
 _CONN: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("work_mcp_conn", default=None)
 _REMOTE: contextvars.ContextVar[bool] = contextvars.ContextVar("work_mcp_remote", default=False)
+_WHO: contextvars.ContextVar[str] = contextvars.ContextVar("work_mcp_agent", default="")   # the agent of the call in hand
 
 
 class WorkError(Exception):
@@ -168,6 +179,8 @@ def http(method: str, path: str, body: dict | None = None, raw: bytes | None = N
     headers = {} if raw is not None else {"Content-Type": "application/json"}
     if _token():
         headers["Authorization"] = f"Bearer {_token()}"
+    if _WHO.get():
+        headers["X-TR-Agent"] = _WHO.get()   # so the ledger names the agent on every change, not "api"
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(_hive() + path, data=data, method=method, headers=headers)
     try:
@@ -199,7 +212,7 @@ def no_card(ref: str) -> str:
     return f"no card starts with {ref}"
 
 
-PERSONS = {"decide": "A decision is a person's: it waits in their inbox. Raise what you need with `evidence` (kind question) "
+PERSONS = {"decide": "A decision is a person's: it waits in their inbox. Raise what you need with `evidence` (kind question, with options and recommended) "
                      "or give the card back with `release`.",
            "you": "A person step is a person's: it waits in their inbox. Say what you found with `evidence`."}
 
@@ -223,6 +236,13 @@ def _card(args: dict) -> str:
 
 
 OPEN = ("in-progress", "needs-review", "todo")   # the order find lists open cards in
+
+
+def _ask(args: dict) -> dict:
+    """The choice a question brings, as the Hive takes it (task_decisions.person_card_problem): options and recommended."""
+    if not args.get("options"):
+        return {}
+    return {"options": args["options"], "recommended": args.get("recommended")}
 
 
 def lean(v: Any, top: bool = True) -> Any:
@@ -304,7 +324,7 @@ def _propose(args: dict) -> dict:
     if str(args.get("do") or "").strip():
         parts.append(f"**Do.** {str(args['do']).strip()}")
     parts.append(f"**Accept.** {accept}")
-    meta: dict[str, Any] = {"created_by": _agent(args), "source": "work-mcp"}
+    meta: dict[str, Any] = {"source": "work-mcp"}   # created_by: the Hive fills it from X-TR-Agent and the token's person
     options = args.get("options")
     if options:
         if not args.get("recommended"):
@@ -325,6 +345,7 @@ def _propose(args: dict) -> dict:
 
 
 def call_tool(name: str, args: dict) -> Any:
+    _WHO.set(_agent(args))
     if _REMOTE.get() and name in LOCAL_ONLY:
         raise WorkError(f"{name} reads a file on the machine that runs the tools, so it is not offered over HTTP: "
                         "run `total-recall mcp --work` locally to attach files")
@@ -367,7 +388,7 @@ def call_tool(name: str, args: dict) -> Any:
         text = str(args.get("text") or "").strip()
         if not text:
             raise WorkError("text is required")
-        got = http("POST", f"/api/tasks/{_card(args)}/comments", {"body": text, "author": _agent(args), "kind": kind})
+        got = http("POST", f"/api/tasks/{_card(args)}/comments", {"body": text, "author": _agent(args), "kind": kind, **_ask(args)})
         try:   # progress on a card you hold renews its lease, so a long card is not taken from you mid-work
             hb = http("POST", f"/api/tasks/{_card(args)}/heartbeat" + _q(agent=_agent(args)))
             if isinstance(got, dict) and isinstance(hb, dict) and (hb.get("metadata") or {}).get("lease_expires"):
@@ -379,7 +400,10 @@ def call_tool(name: str, args: dict) -> Any:
         reason = str(args.get("reason") or "").strip()
         if not reason:
             raise WorkError("reason is required: say why you are giving the card back")
-        return http("POST", f"/api/tasks/{_card(args)}/release" + _q(agent=_agent(args), reason=reason))
+        ask = _ask(args)
+        if args.get("question") and ask:
+            ask["question"] = str(args["question"])
+        return http("POST", f"/api/tasks/{_card(args)}/release" + _q(agent=_agent(args), reason=reason), ask or None)
     if name == "done":
         card = _card(args)
         refusal = persons(http("GET", f"/api/tasks/{card}"))

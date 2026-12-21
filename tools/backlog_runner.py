@@ -89,7 +89,12 @@ class Hive:
         self.call("POST", f"/api/tasks/{tid}/heartbeat?agent={urllib.parse.quote(agent)}")
 
     def release(self, tid: str, agent: str, reason: str) -> None:
-        self.call("POST", f"/api/tasks/{tid}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(reason[:400])}")
+        # A give-back that asks a person something must offer a choice (the Hive refuses it otherwise); a runner's model cannot,
+        # so its question goes back as a statement, which reaches the person with the give-back's own choices.
+        reason = reason[:400].rstrip()
+        if reason.endswith("?"):
+            reason = "Asked without options: " + reason.rstrip(" ?") + "."
+        self.call("POST", f"/api/tasks/{tid}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(reason)}")
 
     def note(self, tid: str, agent: str, kind: str, body: str) -> None:
         self.call("POST", f"/api/tasks/{tid}/comments", {"author": agent, "kind": kind, "body": body[:19000]})
@@ -431,7 +436,7 @@ def work_card(hive: Hive, task: dict, ask: Callable[[list[dict]], str], root: Pa
         log("done")
         return "done"
     branch.drop()
-    hive.note(tid, agent, "question", f"**`{agent}` could not finish this** ({steps} steps): {reason}.\n\nLast check:\n```\n{last_check or '(never run)'}\n```\nThe tree was restored. "
+    hive.note(tid, agent, "evidence", f"**`{agent}` could not finish this** ({steps} steps): {reason}.\n\nLast check:\n```\n{last_check or '(never run)'}\n```\nThe tree was restored. "
                                       "This card probably needs a stronger model: change `model_tier` if so.")
     hive.release(tid, agent, reason)
     log(f"released: {reason}")

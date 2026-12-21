@@ -18,7 +18,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 | [Webhooks](WEBHOOKS.md) | Every change on the board as a signed POST to your own tools |
 | [Telemetry](telemetry.md) | What leaves your machine: nothing, unless you point it somewhere |
 
-## For agents and the tools they use
+## Build on it: agents and your own tools
 
 | Page | What it covers |
 |---|---|

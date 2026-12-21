@@ -229,6 +229,7 @@ try:
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import JSONResponse, Response, StreamingResponse
     from pydantic import BaseModel as _BaseModel
+    from pydantic import Field as _Field
 
     class StoreRequest(_BaseModel):
         text:      str
@@ -270,6 +271,20 @@ try:
         priority:    int                     = 10
         project:     str | None           = None
         metadata:    dict[str, Any] | None = None
+
+    class AskOption(_BaseModel):
+        key:    str
+        label:  str
+        detail: str | None = None
+
+    class AskRequest(_BaseModel):
+        """A question for a person, as a choice: two to four options and the one recommended. ``question`` defaults to the
+        give-back's reason; ``for`` names who should answer."""
+        model_config = {"extra": "forbid", "populate_by_name": True}
+        options:     list[AskOption]
+        recommended: str
+        question:    str | None = None
+        for_:        str | None = _Field(default=None, alias="for")
 
     class TaskUpdateRequest(_BaseModel):
         # An unknown key is refused: PATCH {"project": "x"} used to answer 200 and change nothing (the project is metadata.project).
@@ -419,6 +434,19 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 detail=f"Token tier '{tier}' insufficient — need '{required_tier}'",
             )
         return tier
+
+    def _who_wrote(request: Request) -> str:
+        """The name a change carries in the ledger and the card's history: the caller's agent (the X-TR-Agent header, which
+        tr-board, the work MCP and the Hive client send from TR_AGENT) and, for a person's token, the person behind it, as
+        "claude (Maya)". Never "api" when the caller said who it is (card 3595e1de)."""
+        from . import people as _people
+        agent = _people._clean(request.headers.get("x-tr-agent") or "", 60)
+        header = request.headers.get("Authorization", "")
+        token = header[len("Bearer "):] if header.startswith("Bearer ") else ""
+        person = _people.by_token(db_path, token) if token and token not in _tokens else None
+        if person:
+            return f"{agent} ({person['name']})" if agent and agent != person["name"] else person["name"]
+        return agent or "api"
 
     def require_read(request: Request)  -> str: return _check_auth(request, _TokenTier.READ)
     def require_write(request: Request) -> str: return _check_auth(request, _TokenTier.WRITE)
@@ -591,14 +619,23 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise HTTPException(status_code=422, detail={"message": "this card fails the linter (HIVE_STRICT_CARDS)", "errors": errors})
 
     @app.post("/api/tasks", dependencies=[Depends(require_write)])
-    async def api_task_create(body: TaskCreateRequest):
+    async def api_task_create(body: TaskCreateRequest, request: Request):
         metadata = dict(body.metadata or {})
         if body.project:
             metadata["project"] = body.project
+        if not str(metadata.get("created_by") or "").strip() and _who_wrote(request) != "api":
+            metadata["created_by"] = _who_wrote(request)   # a caller that said who it is; the ledger says "api" for the rest
         _strict_refusal({"title": body.title, "description": body.description, "status": "todo", "priority": body.priority,
                          "metadata": metadata})
+        from . import task_decisions, task_schema
+        if metadata.get("kind") not in (None, *task_schema.KINDS):
+            raise HTTPException(status_code=422, detail=(
+                f"metadata.kind is left out for work, or one of {', '.join(task_schema.KINDS)}. "
+                f"{metadata.get('kind')!r} sounds like a label: put it in metadata.badge or metadata.area."))
+        problem = task_decisions.person_card_problem(body.title, metadata)
+        if problem:
+            raise HTTPException(status_code=422, detail=problem)
         if metadata.get("options") is not None:
-            from . import task_decisions
             try:
                 task_decisions.check_options(metadata.get("options"), metadata.get("recommended"))
             except task_decisions.DecisionError as exc:
@@ -633,7 +670,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return task
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
-    async def api_task_update(task_id: str, body: TaskUpdateRequest):
+    async def api_task_update(task_id: str, body: TaskUpdateRequest, request: Request):
         if body.status in ("done", "rejected"):
             # A decision is a person's. The board answers it in its own session (the Explorer writes the database itself), a
             # bridge through /decide, and a person's "trash" or "done" through /act: never a status change through this route,
@@ -643,6 +680,23 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 raise HTTPException(status_code=403, detail=(
                     "A decision is a person's: it waits in their inbox. It is answered on the board (or POST /decide from a "
                     "bridge); it cannot be closed by moving it to " + body.status + "."))
+        if (body.metadata or {}).get("kind") is not None:
+            from . import task_schema
+            if body.metadata["kind"] not in task_schema.KINDS:
+                raise HTTPException(status_code=422, detail=(
+                    f"metadata.kind is left out (null) for work, or one of {', '.join(task_schema.KINDS)}; "
+                    "a label goes in metadata.badge or metadata.area."))
+        if body.title is not None or body.metadata:
+            # A card may not become one for a person without a choice (a work card turned into a decision, options taken
+            # away). An older card that never had options can still be edited, and given them.
+            from . import task_decisions
+            was = await wq.run_read(store.get_task, task_id)
+            if was:
+                meta_after = {k: v for k, v in {**(was.get("metadata") or {}), **(body.metadata or {})}.items() if v is not None}
+                problem = task_decisions.person_card_problem(body.title if body.title is not None else was.get("title"), meta_after)
+                touched = bool({"options", "recommended", "kind"} & set(body.metadata or {})) or body.title is not None
+                if problem and (touched or not task_decisions.person_card_problem(was.get("title"), was.get("metadata") or {})):
+                    raise HTTPException(status_code=422, detail=problem)
         if os.environ.get("HIVE_STRICT_CARDS"):
             before = await wq.run_read(store.get_task, task_id)
             if before:
@@ -653,7 +707,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         try:
             ok = await wq.submit(
                 store.update_task, task_id, body.status, body.branch, body.priority, body.description,
-                body.title, body.metadata,
+                body.title, body.metadata, _who_wrote(request),
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
@@ -759,7 +813,28 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks/{task_id}/comments", dependencies=[Depends(require_write)])
     async def api_task_comment(task_id: str, body: dict):
-        from . import task_notes
+        from . import task_decisions, task_notes
+        if body.get("kind") == "question":
+            # A question to a person is a choice. On a decision it is about that decision's options; anywhere else it brings
+            # its own, and becomes a decision the card waits for.
+            task = await wq.run_read(store.get_task, task_id)
+            if task is None:
+                raise HTTPException(status_code=404, detail="no such task")
+            m = task.get("metadata") or {}
+            if not (task_decisions.for_a_person(task.get("title"), m) and m.get("options")):
+                if not body.get("options"):
+                    raise HTTPException(status_code=422, detail=(
+                        "A question for a person must offer a choice: send options and recommended with it (it becomes a "
+                        "decision this card waits for), or post it as a note. " + task_decisions.HOW))
+                try:
+                    ask = AskRequest(options=body.get("options"), recommended=body.get("recommended"), **{"for": body.get("for")})
+                except Exception as exc:   # pydantic's own message names the field
+                    raise HTTPException(status_code=422, detail=f"{exc}. {task_decisions.HOW}")
+                did = await _ask(task, str(body.get("body", "")), ask, str(body.get("author") or "api"))
+                c = task_notes.add(db_path, task_id, f"{body.get('body', '')}\n\nAsked as decision {did[:8]}.",
+                                   body.get("author", "api"), "note")
+                bus.publish("task_update", {"id": task_id, "comment": c["id"]})
+                return {**c, "decision": did}
         try:
             c = task_notes.add(db_path, task_id, body.get("body", ""), body.get("author", "api"), body.get("kind", "note"))
         except task_notes.CommentError as exc:
@@ -1001,14 +1076,79 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
         return await wq.run_read(store.get_task, task_id)
 
+    async def _ask_body(request: Request) -> AskRequest | None:
+        """The optional choice a give-back brings, read by hand: some proxies in front of the Hive send an empty body as "{}"."""
+        raw = (await request.body()).strip()
+        try:
+            data = json.loads(raw) if raw else None
+            if isinstance(data, str):
+                data = json.loads(data) if data.strip() else None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="the body must be JSON: {options, recommended, question?, for?}")
+        if not data:
+            return None
+        try:
+            return AskRequest(**data)
+        except Exception as exc:
+            from . import task_decisions
+            raise HTTPException(status_code=422, detail=f"{exc}. {task_decisions.HOW}")
+
+    async def _ask(task: dict, question: str, ask: AskRequest, by: str) -> str:
+        """Open the decision a question needs, and make the card wait for it: the person answers the decision (the card
+        it asked about stays open, and is free again once the decision closes)."""
+        from . import task_decisions
+        options = [o.model_dump(exclude_none=True) if hasattr(o, "model_dump") else o for o in ask.options]
+        try:
+            task_decisions.check_options(options, ask.recommended)
+        except task_decisions.DecisionError as exc:
+            raise HTTPException(status_code=422, detail=f"{exc}. {task_decisions.HOW}")
+        meta = task.get("metadata") or {}
+        q = " ".join(question.split())
+        title = "DECIDE: " + (q if len(q) <= 140 else q[:139] + "…")
+        desc = (f"**What.** {question}\n\n**Why.** Asked while working on {task['id'][:8]} ({task.get('title', '')[:120]}). "
+                f"That card waits for this one.\n\n**Accept.** A person picks an option, or says what instead.")
+        dmeta = {k: v for k, v in {"project": meta.get("project"), "epic": meta.get("epic"), "kind": "decide",
+                                   "badge": "decision", "options": options, "recommended": ask.recommended,
+                                   "for": ask.for_ or meta.get("for"), "asked_on": task["id"], "created_by": by}.items() if v}
+        did = await wq.submit(store.add_task, title, desc, 2, dmeta)
+        blocked = [b for b in (meta.get("blocked_by") or []) if b != did] + [did]
+        change: dict = {"blocked_by": blocked}
+        now_meta = (await wq.run_read(store.get_task, task["id"]))["metadata"]
+        if isinstance(now_meta.get("released"), dict):
+            # Its give-back is answered by that decision: the inbox shows the decision, never this card beside it, and
+            # not again once the decision is answered (the card is the agents' then).
+            change["released"] = {**now_meta["released"], "decision": did}
+        await wq.submit(store.update_task, task["id"], None, None, None, None, None, change)
+        bus.publish("task_create", {"id": did})
+        return did
+
     @app.post("/api/tasks/{task_id}/release", dependencies=[Depends(require_write)])
-    async def api_task_release(task_id: str, agent: str, reason: str):
+    async def api_task_release(task_id: str, agent: str, reason: str, request: Request):
+        """Give a held card back. A reason that asks a person something (a question mark) brings options in the body, and
+        becomes a decision the card waits for: everything that reaches a person is a choice."""
+        from . import task_decisions, task_notes
+        body = await _ask_body(request)
+        if task_decisions.asks(reason) and not (body and body.options):
+            raise HTTPException(status_code=422, detail=(
+                "This give-back asks a person something, so it must offer a choice: send a JSON body with options and "
+                "recommended (and question, if it differs from the reason), or give it back without a question. "
+                + task_decisions.HOW))
+        task = await wq.run_read(store.get_task, task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        if body and body.options:   # check the choice before anything changes
+            try:
+                task_decisions.check_options([o.model_dump(exclude_none=True) for o in body.options], body.recommended)
+            except task_decisions.DecisionError as exc:
+                raise HTTPException(status_code=422, detail=f"{exc}. {task_decisions.HOW}")
         if not await wq.submit(store.release_task, task_id, agent, reason):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
-        from . import task_notes
-        task_notes.add(db_path, task_id, f"**Given back.** {reason}", agent, "question")
+        did = await _ask(task, body.question or reason, body, agent) if body and body.options else None
+        task_notes.add(db_path, task_id, f"**Given back.** {reason}" + (f"\n\nAsked as decision {did[:8]}." if did else ""),
+                       agent, "note" if did else "question")
         bus.publish("task_update", {"id": task_id, "status": "todo"})
-        return await wq.run_read(store.get_task, task_id)
+        out = await wq.run_read(store.get_task, task_id)
+        return {**out, "decision": did} if did else out
 
     # ── The person on the loop: one inbox, the later shelf, and the grooming queue (see task_inbox.py).
 
@@ -1475,6 +1615,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         # The dashboard and the board write cards and memories, so when the Hive has tokens the dashboard needs one too: the
         # shared read-write token, or the admin one. (A read-only token can use the API's read routes and nothing here.)
         _writer = next((t for t, tier in _tokens.items() if tier in (_TokenTier.WRITE, _TokenTier.ADMIN)), "")
+        _me.HIVE_IS_HERE = True   # Connect your agent gives teammates this address as the Hive's
         _explorer_app = _me.make_app(db_path, _writer if _auth_enabled else None)
         app.mount("/", _explorer_app, name="explorer")
         log.info("Memory Explorer dashboard mounted at /")

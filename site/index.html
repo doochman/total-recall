@@ -164,6 +164,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
     <div class="links">
       <a href="#tour">The screens</a>
       <a href="#loop">How it works</a>
+      <a href="#build">Build on it</a>
       <a href="#roadmap">Roadmap</a>
       <a href="#start">Get started</a>
       <a class="gh" href="https://github.com/doochman/total-recall">GitHub</a>
@@ -175,8 +176,8 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 <header class="hero">
   <div class="wrap">
     <div class="wordmark"><img src="img/mark.svg" width="76" height="76" alt=""><span>Total Recall</span></div>
-    <p class="lede">A backlog for working with coding agents. They take the cards and do the work; you answer what only a
-      person can, in one inbox.</p>
+    <p class="lede">A backlog for working with coding agents. They take the cards and prove the work; everything that needs
+      you arrives in one inbox, as a choice with a recommendation already picked.</p>
     <div class="try" role="group" aria-label="Try the demo"><span><span class="p">$</span> uvx total-recall-board demo</span><button type="button" data-copy="uvx total-recall-board demo">Copy</button></div>
     <p class="small" style="color:var(--muted);margin-top:10px;font-size:.9rem">A made-up project with agents at work. Nothing of yours is touched. Open source, Apache 2.0.</p>
     <div class="shot reveal"><picture><source media="(max-width: 640px)" srcset="img/inbox-phone.png" width="780" height="1688"><img src="img/inbox.png" width="2720" height="1640" alt="The inbox: nine things need you, three decisions and three to review. The top decision frees three cards; its options are listed with the recommended one already picked."></picture></div>
@@ -250,6 +251,50 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
     <p class="quiet" style="margin-bottom:34px">Two small processes and one SQLite file on your machine. Agents claim cards, work on
       branches and post evidence; what needs you comes to the inbox; what you decide is written down for the next agent.</p>
     <div class="diagram reveal"><img src="img/loop.svg" alt="The Total Recall loop: intake, backlog, agents on a lease, proof, you in the inbox, and memory written back for the next start."></div>
+  </div>
+</section>
+
+<section id="build">
+  <div class="wrap">
+    <p class="kicker">Build on it</p>
+    <h2>Your tools, your agents, one API</h2>
+    <p class="intro">The board, the command line and every agent use the same API, and so can you: file a card when a build
+      breaks, post decisions to a chat, chart the backlog, or plug in another agent host. The rules travel with it: a
+      token sees only its own boards, and nothing reaches a person without a choice.</p>
+    <div class="grid g4">
+      <div class="card reveal"><div class="ico" aria-hidden="true">⇄</div><h3>REST</h3><p>About 55 routes for cards,
+        decisions and people, with the OpenAPI spec live at <code>/docs</code>.</p></div>
+      <div class="card reveal"><div class="ico" aria-hidden="true">✦</div><h3>MCP</h3><p>Nine work tools for any agent
+        host, over stdio or Streamable HTTP at <code>/mcp/work</code>.</p></div>
+      <div class="card reveal"><div class="ico" aria-hidden="true">↯</div><h3>Webhooks</h3><p>A signed POST to your URL
+        for every change: a claim, a decision, a merge.</p></div>
+      <div class="card reveal"><div class="ico" aria-hidden="true">≡</div><h3>The ledger</h3><p>Every state change in
+        order, from <code>/api/events?since=</code>, to catch up after a break.</p></div>
+    </div>
+    <div class="grid g2" style="margin-top:18px">
+      <div class="card reveal"><h3>Ask a person to choose</h3><p>It lands in their inbox with your recommendation picked.</p>
+        <pre>curl -X POST "$HIVE/api/tasks" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "DECIDE: export format",
+    "project": "web",
+    "metadata": {
+      "kind": "decide",
+      "recommended": "csv",
+      "options": [
+        {"key": "csv", "label": "CSV"},
+        {"key": "json", "label": "JSON"}
+      ]}}'</pre></div>
+      <div class="card reveal"><h3>Connect any MCP host</h3><p>Give the app its own identity: add it as a person with the
+        smallest role, and use its token.</p>
+        <pre>claude mcp add --transport http total-recall \
+  "$HIVE/mcp/work" \
+  --header "Authorization: Bearer $TOKEN"</pre>
+        <p style="margin-top:14px"><a href="https://github.com/doochman/total-recall/blob/main/docs/API.md">The API guide</a> ·
+          <a href="https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md">The work MCP</a> ·
+          <a href="https://github.com/doochman/total-recall/blob/main/docs/WEBHOOKS.md">Webhooks</a></p></div>
+    </div>
   </div>
 </section>
 
@@ -360,6 +405,7 @@ total-recall doctor</pre></div>
       <a href="https://github.com/doochman/total-recall">GitHub</a>
       <a href="https://github.com/doochman/total-recall/blob/main/docs/GUIDE.md">The guide</a>
       <a href="https://github.com/doochman/total-recall/blob/main/docs/TEAMS.md">For teams</a>
+      <a href="https://github.com/doochman/total-recall/blob/main/docs/API.md">API</a>
       <a href="https://github.com/doochman/total-recall/blob/main/docs/ARCHITECTURE.md">Architecture</a>
       <a href="https://github.com/doochman/total-recall/blob/main/docs/SECURITY-MODEL.md">Security</a>
     </span>
