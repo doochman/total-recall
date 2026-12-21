@@ -94,19 +94,28 @@ def add(conn: sqlite3.Connection, title: str, description: str = "", priority: i
     return task_id
 
 
-def list_(conn: sqlite3.Connection, status: str | None = None, limit: int = 100, project: str | None = None) -> list[dict[str, Any]]:
-    """Cards by priority then age. ``project`` filters on ``metadata.project``; ``None`` returns every project."""
-    if status is not None and status not in STATUSES:
-        raise ValueError(f"status must be one of {sorted(STATUSES)}, got {status!r}")
+def list_(conn: sqlite3.Connection, status: str | None = None, limit: int = 100, project: str | None = None, q: str | None = None,
+          offset: int = 0) -> list[dict[str, Any]]:
+    """Cards by priority then age. ``project`` filters on ``metadata.project``; ``None`` returns every project. ``status`` is one
+    status or ``open`` (not done, not rejected). ``q`` keeps cards whose title or text holds every word of it (case ignored),
+    so a tool need not read the whole board to find one card; ``offset`` pages."""
+    if status is not None and status != "open" and status not in STATUSES:
+        raise ValueError(f"status must be open or one of {sorted(STATUSES)}, got {status!r}")
     clauses, params = [], []  # type: list[str], list[Any]
-    if status:
+    if status == "open":
+        clauses.append("status NOT IN ('done', 'rejected')")
+    elif status:
         clauses.append("status = ?")
         params.append(status)
+    for word in (q or "").lower().split()[:12]:
+        clauses.append("instr(lower(title || ' ' || coalesce(description, '')), ?) > 0")
+        params.append(word)
     if project:
         clauses.append("json_extract(metadata_json, '$.project') = ?")
         params.append(project)
     where = ("WHERE " + " AND ".join(clauses) + " ") if clauses else ""
-    rows = conn.execute(f"SELECT {_COLS} FROM tasks {where}ORDER BY priority ASC, created_at ASC LIMIT ?", (*params, limit)).fetchall()
+    rows = conn.execute(f"SELECT {_COLS} FROM tasks {where}ORDER BY priority ASC, created_at ASC LIMIT ? OFFSET ?",
+                        (*params, limit, max(0, offset))).fetchall()
     return [_row(r) for r in rows]
 
 

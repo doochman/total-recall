@@ -2618,9 +2618,11 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         """Add a task to the backlog in ``todo``; returns its id. Lower ``priority`` is sooner; ``metadata`` is stored as JSON."""
         return task_ops.add(self._conn, title, description, priority, metadata)
 
-    def list_tasks(self, status: str | None = None, limit: int = 100, project: str | None = None) -> list[dict[str, Any]]:
-        """Tasks by priority then age. ``project`` filters on ``metadata.project``; ``None`` returns every project (the DreamSandbox is project-agnostic)."""
-        return task_ops.list_(self._conn, status, limit, project)
+    def list_tasks(self, status: str | None = None, limit: int = 100, project: str | None = None, q: str | None = None,
+                   offset: int = 0) -> list[dict[str, Any]]:
+        """Tasks by priority then age. ``project`` filters on ``metadata.project``; ``None`` returns every project (the DreamSandbox is project-agnostic).
+        ``status`` may be ``open``; ``q`` and ``offset`` search and page on the server (task_ops.list_)."""
+        return task_ops.list_(self._conn, status, limit, project, q, offset)
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         """One task, or None."""

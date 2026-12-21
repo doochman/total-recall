@@ -519,7 +519,7 @@ async def route_task_update(request: Request) -> JSONResponse:
             return JSONResponse({"error": "nothing to update"}, status_code=400)
         conn = _conn()
         try:
-            res = task_ops.update(conn, task_id, **given, priority=prio, metadata=meta, editor=request.headers.get("X-Editor", "api"),
+            res = task_ops.update(conn, task_id, **given, priority=prio, metadata=meta, editor=_editor(request),
                                   expected_updated_at=data.get("expected_updated_at"))
         except task_ops.Conflict as c:
             return JSONResponse({"error": "conflict", "current": c.current}, status_code=409)
@@ -531,7 +531,7 @@ async def route_task_update(request: Request) -> JSONResponse:
             return JSONResponse({"updated": False, "task_id": task_id})
         if res["changed_status"]:
             _tn.event(_db_path_global, task_id, f"Moved to **{res['changed_status']}**." + (f" {data['reason']}" if data.get("reason") else ""),
-                      request.headers.get("X-Editor", "board"))
+                      _editor(request))
         return JSONResponse({"updated": True, "task_id": task_id, "updated_at": res["updated_at"]})
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
@@ -1203,7 +1203,7 @@ async def route_task_attach(request: Request) -> JSONResponse:
         return JSONResponse({"results": _tf.list_for(_db_path_global, task_id)})
     try:
         att = _tf.add(_db_path_global, task_id, request.query_params.get("name", ""), await request.body(),
-                      request.query_params.get("caption", ""), request.headers.get("X-Editor", "board"))
+                      request.query_params.get("caption", ""), _editor(request))
         return JSONResponse(att)
     except _tf.AttachmentError as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
@@ -1979,6 +1979,16 @@ def _actor(request: Request, given: str | None) -> str:
     return given or os.environ.get("TR_BOARD_DESK_NAME") or "the host"
 
 
+def _editor(request: Request) -> str:
+    """Who a change made on the board is credited to: the person, never "(board)" (card b3187e62). A tool that names itself
+    in X-Editor keeps that name when it calls as the host."""
+    given = request.headers.get("X-Editor")
+    return _actor(request, None if given in (None, "", "board") else given)
+
+
+_KNOWN_PATHS: list = []   # the routes make_app serves, so the gate can tell a wrong URL from a forbidden one
+
+
 class BoardAccess:
     """ASGI middleware: work out who is calling (total_recall.people) and refuse what a guest may not do. With sharing
     off (no TR_BOARD_OWNERS) every caller is an owner and this only attaches the person to the request."""
@@ -2114,6 +2124,11 @@ class BoardAccess:
             if method == "GET" and "text/html" in headers.get("accept", "") and path == "/board":
                 return await HTMLResponse(_LINK_PAGE.format(msg="You are not on this board yet. Ask the person who runs it for your link."),
                                           status_code=403)(scope, receive, send)
+            if not any(rx.match(path) for rx in _KNOWN_PATHS):
+                # No such route: say where the backlog is, not "your role does not allow that", which sent agents to the
+                # People page over a wrong URL.
+                return await JSONResponse({"error": f"Not found: {path}. Cards are under /api/tasks on the Hive (its /docs "
+                                                    "lists every route), or /tasks on the board."}, status_code=404)(scope, receive, send)
             return await JSONResponse({"error": _people.REFUSAL}, status_code=403)(scope, receive, send)
         about_a_card, project = self._project_of(path)
         if about_a_card and not _people.sees(person, project):
@@ -2283,6 +2298,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
         ],
         lifespan=_lifespan,
     )
+    _KNOWN_PATHS[:] = [r.path_regex for r in app.routes if hasattr(r, "path_regex")]   # a wrong URL is a 404 (BoardAccess)
     from total_recall.task_ops import ShortIdPaths
     app = ShortIdPaths(app, db_path, "/tasks/")  # type: ignore[assignment]
     app = BoardAccess(app)  # type: ignore[assignment]

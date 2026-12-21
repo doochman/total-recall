@@ -1,5 +1,6 @@
 """The work MCP over HTTP (POST /mcp/work): the same tools for agents that cannot run a local command, with the caller's
-token, so a teammate's agent keeps to that teammate's boards; attach is never offered (it would read the server's files)."""
+token, so a teammate's agent keeps to that teammate's boards; attach takes the file's bytes, never a path (it would read the
+server's files)."""
 from __future__ import annotations
 
 import json
@@ -60,24 +61,31 @@ def call(base, token, body, method="POST", path="/mcp/work"):
         return e.code, e.read().decode()
 
 
-def tool(base, token, name, **args):
-    code, got = call(base, token, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+def tool(base, token, tool_name, **args):
+    code, got = call(base, token, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool_name, "arguments": args}})
     assert code == 200, got
     res = got["result"]
     text = res["content"][0]["text"]
     return res["isError"], (text if res["isError"] else json.loads(text))
 
 
-def test_initialize_list_and_no_attach(hive):
+def test_initialize_list_and_attach_takes_bytes_not_a_path(hive):
     base, _ = hive
     code, got = call(base, OPERATOR, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
     assert code == 200 and got["result"]["serverInfo"]["name"] == "total-recall-work"
     assert call(base, OPERATOR, {"jsonrpc": "2.0", "method": "notifications/initialized"})[0] == 202
     code, got = call(base, OPERATOR, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = {t["name"] for t in got["result"]["tools"]}
-    assert {"claim", "find", "propose", "done"} <= names and "attach" not in names
+    assert {"claim", "find", "propose", "done", "attach"} <= names
     err, text = tool(base, OPERATOR, "attach", card="abcdef12", path="/etc/hostname")
-    assert err and "not offered over HTTP" in text
+    assert err and "not a path" in text, "a path is never read on the server"
+    err, made = tool(base, OPERATOR, "propose", project="web", title="Shot", what="w", accept="a")
+    import base64
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode()
+    err, got = tool(base, OPERATOR, "attach", card=made["short"], name="board.png", data=png, caption="the board")
+    assert not err and got["markdown"].startswith("![the board](/attachments/")
+    err, text = tool(base, OPERATOR, "attach", card=made["short"], name="x.png", data="not base64!")
+    assert err and "base64" in text
     code, got = call(base, OPERATOR, [{"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"jsonrpc": "2.0", "method": "notifications/x"},
                                       {"jsonrpc": "2.0", "id": 2, "method": "ping"}])
     assert code == 200 and [m["id"] for m in got] == [1, 2], "a batch answers every request and no notification"
@@ -114,11 +122,11 @@ def test_a_persons_token_keeps_to_their_boards_over_http(hive):
     err, text = tool(base, maya, "find", project="api")
     assert err and "404" in text, "another board is not theirs"
     err, got = tool(base, maya, "claim", project="web", agent="claude")
-    assert not err and "claude (Maya)" in json.dumps(got["task"]["metadata"]), "the ledger names the person behind the agent"
+    assert not err and "claude (Maya)" == got["task"]["held_by"], "the ledger names the person behind the agent"
     err, text = tool(base, maya, "propose", project="api", title="x", what="w", accept="a")
-    assert err and "403" in text
+    assert err and "api is not one of your boards" in text
 
     err, got = tool(base, vic, "find", project="web")
     assert not err and got["count"] == 1, "a viewer may read through the door"
     err, text = tool(base, vic, "propose", project="web", title="x", what="w", accept="a")
-    assert err and "403" in text, "and may not write through it"
+    assert err and "does not allow" in text, "and may not write through it"

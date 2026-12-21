@@ -346,3 +346,23 @@ def test_connect_your_agent_knows_the_hive_without_a_variable(board, monkeypatch
     assert got["hive"] == "http://testserver" and "HIVE=http://testserver" in got["mcp"], "inside the Hive: this address"
     monkeypatch.setenv("TR_HIVE_PUBLIC_URL", "https://box.example.ts.net:8000/")
     assert c.get("/whoami/agent", headers=as_(maya)).json()["hive"] == "https://box.example.ts.net:8000", "the host's word wins"
+
+
+def test_a_move_on_the_board_is_credited_to_the_person_and_a_wrong_url_is_a_404(board):
+    """b3187e62: a move and an upload carry the person's name, not '(board)'. A path no route serves is 'not found', never
+    'your role does not allow that' (which sent agents to the People page over a typo)."""
+    c, ids, _ = board
+    r = c.post("/tasks", json={"title": "Work card", "project": "alpha"})
+    work = r.json()["task_id"]
+    _, tok = add(c, "Maya", "maintainer", ["alpha"])
+    h = {**as_(tok), "X-Editor": "board"}
+    assert c.patch(f"/tasks/{work}", headers=h, json={"status": "in-progress"}).status_code == 200
+    events = c.get(f"/tasks/{work}/comments", headers=h).json()["results"]
+    moved = [e for e in events if "Moved to **in-progress**" in e["body"]]
+    assert moved and moved[-1]["author"] == "Maya"
+    att = c.post(f"/tasks/{work}/attachments?name=shot.png", headers=h, content=b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+    assert att.status_code == 200 and att.json()["added_by"] == "Maya"
+    for path in ("/tasks/nope/really", "/api/nope", "/nothing"):
+        r = c.get(path, headers=as_(tok))
+        assert r.status_code == 404 and "/api/tasks" in r.json()["error"], path
+    assert c.get("/api/stats", headers=as_(tok)).status_code == 403, "a real route of the host's stays a refusal"

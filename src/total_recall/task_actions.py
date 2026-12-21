@@ -20,7 +20,8 @@ import sqlite3
 import time
 from typing import Any
 
-ACTIONS = ("back", "later", "done", "trash", "restore", "other")
+ACTIONS = ("back", "later", "done", "trash", "restore", "other", "undecide")
+UNDO_SECONDS = 600   # a decision can be taken back by the person who made it for ten minutes (card 1e93a5aa); after that, a new card
 
 # What each kind of inbox item offers, and which one is recommended: (choices, recommended key).
 _CHOICES: dict[str, tuple[list[dict[str, str]], str]] = {
@@ -104,6 +105,16 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
                 raise ActionError("this card is already in the trash")
             new_status, meta = "rejected", {**meta, **unheld, "trashed": {"by": by, "at": now, "from": status, "reason": text}}
             line = "**Trashed:** no longer relevant."
+        elif action == "undecide":
+            made = meta.get("decision") if isinstance(meta.get("decision"), dict) else None
+            if not made:
+                raise ActionError("this card has no decision to undo")
+            if made.get("by") != by:
+                raise ActionError(f"only {made.get('by')}, who decided it, can undo it")
+            if now - float(made.get("at") or 0) > UNDO_SECONDS:
+                raise ActionError("a decision can be undone for ten minutes; to change it now, raise a new decision card")
+            new_status, meta = "todo", {**meta, "decision": None, "undone": {"by": by, "at": now, "was": made.get("label")}}
+            line = f"**Decision undone:** {made.get('label')} is withdrawn; it waits for an answer again."
         elif action == "restore":
             if not isinstance(meta.get("trashed"), dict):
                 raise ActionError("this card is not in the trash")
@@ -125,4 +136,10 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
     finally:
         conn.close()
     task_notes.add(db_path, task_id, line + (f"\n\n{text}" if text else ""), by, "note")
+    if action == "undecide" and meta.get("asked_on"):   # the card that asked had the answer written on it: withdraw it there too
+        try:
+            task_notes.add(db_path, str(meta["asked_on"]), f"**Answer withdrawn in {task_id[:8]}:** {meta['undone']['was']} no longer "
+                                                          "stands; wait for the decision.", by, "note")
+        except task_notes.CommentError:
+            pass
     return {"action": action, "status": new_status}

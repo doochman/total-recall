@@ -153,3 +153,26 @@ def test_a_give_back_without_a_question_keeps_its_choices(hive):
     assert hive.post(f"/api/tasks/{t}/release?agent=ana-agent&reason=Waits%20for%20flux%20%23159").status_code == 200
     i = _item(hive, t)
     assert i["kind"] == "returned" and i["choice_rec"] and len(i["choices"]) >= 2 and i["asked_by"]
+
+
+def test_a_decision_can_be_undone_by_its_maker_for_ten_minutes(hive, monkeypatch):
+    """1e93a5aa: Decide has Undo, as Trash does. The answer written on the card that asked is withdrawn there too."""
+    from total_recall import task_decisions
+    work = _card(hive, "Ship the export")
+    opts = [{"key": "csv", "label": "CSV"}, {"key": "xlsx", "label": "Excel"}]
+    d = _card(hive, "DECIDE: which format", kind="decide", options=opts, recommended="csv", asked_on=work)
+    task_decisions.decide(hive.db, d, "csv", "", "Chris")
+    with pytest.raises(task_actions.ActionError, match="only Chris"):
+        task_actions.act(hive.db, d, "undecide", "", "Fahed")
+    assert task_actions.act(hive.db, d, "undecide", "", "Chris")["status"] == "todo"
+    got = hive.get(f"/api/tasks/{d}").json()
+    assert "decision" not in got["metadata"] and got["metadata"]["undone"]["was"] == "CSV"
+    assert any("Answer withdrawn" in c["body"] for c in hive.get(f"/api/tasks/{work}/comments").json()["results"])
+    assert _item(hive, d)["id"] == d, "it waits in the inbox again"
+    with pytest.raises(task_actions.ActionError, match="no decision"):
+        task_actions.act(hive.db, d, "undecide", "", "Chris")
+    task_decisions.decide(hive.db, d, "xlsx", "", "Chris")
+    real = task_actions.time.time
+    monkeypatch.setattr(task_actions.time, "time", lambda: real() + task_actions.UNDO_SECONDS + 5)
+    with pytest.raises(task_actions.ActionError, match="ten minutes"):
+        task_actions.act(hive.db, d, "undecide", "", "Chris")

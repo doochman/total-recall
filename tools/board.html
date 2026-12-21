@@ -693,6 +693,8 @@ function undoToast(msg, undo) {
   d.querySelector('button').addEventListener('click', async () => { d.remove(); try { await undo(); } catch (err) { toast(err.message, true); } });
   document.body.appendChild(d); setTimeout(() => d.remove(), 7000);
 }
+// Decide, like Trash, has Undo for a few seconds (card 1e93a5aa): the card waits for an answer again.
+const undecide = (id) => async () => { await api('POST', `/tasks/${id}/act`, { action: 'undecide' }); toast('Decision undone: it waits for an answer again'); await load(); };
 function toast(msg, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg; d.setAttribute('role', 'status'); document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 /* A person's own model (Settings › AI model): {provider, model, key}. Kept in this browser only, and sent only with the requests
    that ask a model (drafting, grooming, the test). "host" or nothing means the board's own model. */
@@ -1412,7 +1414,7 @@ async function pickOption(b) {
     return;
   }
   S.arm = ''; b.disabled = true;
-  try { const r = await api('POST', `/tasks/${b.dataset.pick}/decide`, { choice: b.dataset.key }); toast(r.suggested ? 'Suggestion added: its owner decides' : `Decided: ${b.dataset.label}`); await load(); }
+  try { const r = await api('POST', `/tasks/${b.dataset.pick}/decide`, { choice: b.dataset.key }); if (r.suggested) toast('Suggestion added: its owner decides'); else undoToast(`Decided: ${b.dataset.label}`, undecide(b.dataset.pick)); await load(); }
   catch (err) { b.disabled = false; toast(err.message, true); }
 }
 function render() {
@@ -1699,7 +1701,7 @@ document.addEventListener('click', async (e) => {
     if (!key) return toast('Pick an option first', true);
     const label = words ? 'what you wrote' : art.querySelector('input[type=radio]:checked').closest('.opt').querySelector('b').textContent;
     dc.disabled = true;
-    try { const r = await api('POST', `/tasks/${id}/decide`, { choice: key, text: words }); toast(r.suggested ? 'Suggestion added: its owner decides' : `Decided: ${label}`); await load(); }
+    try { const r = await api('POST', `/tasks/${id}/decide`, { choice: key, text: words }); if (r.suggested) toast('Suggestion added: its owner decides'); else undoToast(`Decided: ${label}`, undecide(id)); await load(); }
     catch (err) { dc.disabled = false; toast(err.message, true); }
     return;
   }
@@ -1811,7 +1813,7 @@ document.addEventListener('click', async (e) => {
     const choice = document.querySelector('input[name="d-choice"]:checked')?.value; const text = $('d-dtext').value.trim();
     if (!choice) return toast('Pick an option first', true);
     if (choice === 'other' && !text) return toast('Write what you want first', true);
-    try { const res = await api('POST', `/tasks/${S.open}/decide`, { choice, text }); toast(res.suggested ? 'Suggestion added to the card: its owner decides' : 'Decision recorded'); const id = S.open; if (isPhone()) closeDrawer(); await load(); if (!isPhone()) openDrawer(id); }
+    try { const res = await api('POST', `/tasks/${S.open}/decide`, { choice, text }); const id = S.open; if (res.suggested) toast('Suggestion added to the card: its owner decides'); else undoToast('Decision recorded', undecide(id)); if (isPhone()) closeDrawer(); await load(); if (!isPhone()) openDrawer(id); }
     catch (err) { toast(err.message, true); }
     return;
   }
@@ -1897,6 +1899,9 @@ document.addEventListener('drop', async (e) => {
     return;
   }
   const key = col.dataset.col; const t = S.tasks.find((x) => x.id === id);
+  // Let go in the card's own column but not over a card (a gap, the header, the bottom): nothing moves. A reorder that
+  // missed its card used to be sent as a move, and a slip into the next column put a card In progress with no one on it.
+  if (!t || col.querySelector(`.card[data-id="${id}"]`)) return;
   // "Waiting on you" is a kind of card, not a status: dropping there marks it a decision; dropping a decision elsewhere keeps it one.
   if (key === 'decide' && (t.status === 'needs-review' || isPersonStep(t))) return;   // already waiting on you: nothing to change
   const body = key === 'decide' ? { status: 'todo', metadata: { kind: 'decide' } } : { status: key };

@@ -36,7 +36,8 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr board access <name>                  who sees a board, with their role and why (shared, every board, owner, host)
     tr board share <name> <login>...        share your board with people already on the People page (its creator or an admin)
     tr board unshare <name> <login>...      take people off your board (people who see every board change on the People page)
-    tr start <id> [--headless] [--model M] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there with the context pack
+    tr start <id> [--headless] [--model M] [--no-open] [--dry-run]   a worktree and branch for the card, a claim, and Claude opened there
+                                            with the context pack (--no-open: all but Claude; --dry-run: say what, change nothing)
     tr where <id>                           the card's worktree, if it has one
     tr clean [--dry-run]                    remove the worktrees of done or in-review cards whose branch is merged
     tr trust <id> | --list                  read a card's check (metadata.accept_cmd) and trust it to run on this machine: a person, at a terminal
@@ -165,6 +166,20 @@ def repo_and_base(project, repo=None):
     return os.path.expanduser(got), 'origin/main'
 
 
+def default_base(repo, wanted='origin/main'):
+    """The branch new work starts from: the one asked for if it exists, else the remote's own default (origin/HEAD), else
+    main or master, so a repo whose branch is master starts without 'invalid reference: main' (card aee4b619)."""
+    def exists(ref):
+        return git(repo, 'rev-parse', '--verify', '-q', ref, check=False).returncode == 0
+    if exists(wanted):
+        return wanted
+    head = git(repo, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD', check=False).stdout.strip()
+    for ref in ([head] if head else []) + ['origin/main', 'origin/master', 'main', 'master']:
+        if exists(ref):
+            return ref
+    sys.exit(f'{repo} has no {wanted}, main or master to start from: set "base" for this board in {REPOS_FILE}')
+
+
 def slug(title):
     return '-'.join(re.findall(r'[a-z0-9]+', title.lower())[:4]) or 'card'
 
@@ -186,8 +201,9 @@ def tree_of(tid):
     return None
 
 
-def start(tid, agent, headless=False, model=None, dry=False):
-    """Make or reuse the card's worktree, claim the card, write the context pack there, and open Claude on it."""
+def start(tid, agent, headless=False, model=None, dry=False, no_open=False):
+    """Make or reuse the card's worktree, claim the card, write the context pack there, and open Claude on it.
+    dry: say what would happen and change nothing (card e4a6ca74). no_open: do it all but open Claude."""
     t = call('GET', f'/api/tasks/{tid}')
     meta = t.get('metadata') or {}
     if meta.get('kind') in ('decide', 'you') or t['status'] in ('done', 'rejected'):
@@ -200,10 +216,16 @@ def start(tid, agent, headless=False, model=None, dry=False):
     name = f"{tid[:8]}-{slug(t['title'])}"
     tree = tree_of(tid) or os.path.join(WORK, meta.get('project') or 'misc', name)
     branch = f"tr/{name}"
+    run = 'would run: claude' + (' -p' if headless else '') + (f' --model {model}' if model else '') + ' "<first message with the context pack>"'
+    if dry:
+        fresh = not os.path.isdir(tree)
+        print(f"would {'make' if fresh else 'reuse'} {tree} on {branch}" + (f" from {base_ref}" if fresh else '')
+              + f"; would claim for {agent}; nothing was changed\n{run}")
+        return {'tree': tree, 'branch': branch, 'made': False, 'first': None}
     made = False
     if not os.path.isdir(tree):
         git(repo, 'fetch', '-q', base_ref.split('/')[0], check=False)
-        base = base_ref if git(repo, 'rev-parse', '--verify', '-q', base_ref, check=False).returncode == 0 else 'main'
+        base = default_base(repo, base_ref)
         os.makedirs(os.path.dirname(tree), exist_ok=True)
         if git(repo, 'rev-parse', '--verify', '-q', branch, check=False).returncode == 0:
             git(repo, 'worktree', 'add', '-q', tree, branch)
@@ -236,8 +258,8 @@ def start(tid, agent, headless=False, model=None, dry=False):
              f"and hand it in for review with `tr-board done` or give it back with `tr-board release`. Never merge. The context pack follows.\n\n{pack}")
     cmd = ['claude', *(['-p'] if headless else []), *(['--model', model] if model else []), first]
     print(f"{'made' if made else 'reusing'} {tree} on {branch}; claimed for {agent}; context in .tr/context.md")
-    if dry:
-        print('would run: claude' + (' -p' if headless else '') + (f' --model {model}' if model else '') + ' "<first message with the context pack>"')
+    if no_open:
+        print(run.replace('would run', 'to open it, run', 1))
         return {'tree': tree, 'branch': branch, 'made': made, 'first': first}
     os.chdir(tree)
     os.execvp(cmd[0], cmd)
@@ -258,8 +280,8 @@ def clean(dry=False):
             branch = t.get('branch') or f'tr/{name}'
             repo = git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False).stdout.strip()
             repo = os.path.dirname(repo) if repo.endswith('/.git') else repo
-            merged = git(repo, 'merge-base', '--is-ancestor', branch, 'origin/main', check=False).returncode == 0 or \
-                git(repo, 'merge-base', '--is-ancestor', branch, 'main', check=False).returncode == 0
+            merged = any(git(repo, 'merge-base', '--is-ancestor', branch, ref, check=False).returncode == 0
+                         for ref in ('origin/main', 'origin/master', 'main', 'master'))
             if t['status'] in ('done', 'needs-review') and merged:   # handed in and merged: the tree has nothing left to do
                 removed.append(tree)
                 if not dry:
@@ -299,7 +321,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'check', 'markdown', 'close', 'archived'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -579,7 +601,7 @@ def main():
     elif cmd == 'start':
         if not a:
             sys.exit(usage_for(cmd))
-        start(resolve(a[0]), agent, 'headless' in flags, flags.get('model'), 'dry-run' in flags)
+        start(resolve(a[0]), agent, 'headless' in flags, flags.get('model'), 'dry-run' in flags, 'no-open' in flags)
     elif cmd == 'where':
         print(tree_of(resolve(a[0])) or 'no worktree')
     elif cmd == 'clean':
