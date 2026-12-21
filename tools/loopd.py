@@ -550,7 +550,7 @@ def finish(cur, why):
         rep = {}
     for c in rep.get("held", []):
         try:
-            hive("POST", f"/api/tasks/{c['id'] if isinstance(c, dict) else c}/release?agent={run['agent']}&reason={urllib.parse.quote('The run ended: ' + why)}")
+            hive("POST", f"/api/tasks/{c['id'] if isinstance(c, dict) else c}/release?agent={run['agent']}&reason={urllib.parse.quote('The run ended: ' + str(why).rstrip(' ?') + '.')}")
         except Exception:
             pass
     try:

@@ -29,8 +29,13 @@ curl -s -X POST "$H/api/tasks/$ID/attachments?name=after.png&caption=After&by=my
 # 5a. Hand it in, only when the Accept line is true: needs-review. A person accepts it in their inbox, or it closes when its
 #     pull request merges (pushed with a PR open is review; merged is done). A decision is refused here (403): it is a person's.
 curl -s -X PATCH "$H/api/tasks/$ID" -H 'Content-Type: application/json' -d '{"status":"needs-review"}'
-# 5b. Or give it back with the question or the blocker you found. It returns to the queue with your reason on it.
-curl -s -X POST "$H/api/tasks/$ID/release?agent=my-model-name&reason=Which+estate+is+the+sample%3F"
+# 5b. Or give it back with the blocker you found. It returns to the queue with your reason on it.
+curl -s -X POST "$H/api/tasks/$ID/release?agent=my-model-name&reason=Blocked+until+the+sample+estate+is+loaded"
+# 5c. A question for a person is a choice: options and the one you recommend (refused with 422 without them). It opens a
+#     decision; the card waits for it and comes back once it is answered.
+curl -s -X POST "$H/api/tasks/$ID/release?agent=my-model-name&reason=Which+estate+is+the+sample%3F" \
+  -H 'Content-Type: application/json' \
+  -d '{"options":[{"key":"towers","label":"Towers"},{"key":"ducci","label":"Ducci"}],"recommended":"towers"}'
 ```
 
 Then go to 1. One card at a time. As a command line: `tr-board next <project> --tier capable`, `tr-board note`, `tr-board attach`,

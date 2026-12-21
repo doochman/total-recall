@@ -10,12 +10,14 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr show <id>                            the card, what blocks it, its timeline and attachments
     tr find <words...>                      cards whose title contains every word
     tr note <id> <text> [--kind evidence]   add to the timeline (note, evidence, question, decision, handover)
+         a question is a choice: --options "a=First way|b=Second way" --rec a (it opens a decision the card waits for)
     tr attach <id> <file> [caption]         attach a screenshot or document
     tr done <id> [evidence text] [--close]  hand it in for review (needs-review; writes the evidence first when given): a person
                                             accepts it in the inbox, or it closes when its pull request merges. --close closes it
                                             outright (for the operator). A decision or a person step is refused: it is a person's
         [--summary "..." --files "a|b" --checks "x|y"]   also leave a hand-in note in memory for the next session
-    tr release <id> <reason> [--agent NAME] give a claimed card back with the reason
+    tr release <id> <reason> [--agent NAME] give a claimed card back with the reason; a reason that asks a person
+         something takes --options "a=...|b=..." --rec a, like a question
     tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
     tr block <id> <blocker-id...>           this card waits for those cards (it is not offered by next until they close)
     tr unblock <id> <blocker-id>            it no longer waits for that card
@@ -120,7 +122,7 @@ def resolve(prefix):
     return call('GET', f'/api/tasks/{urllib.parse.quote(prefix, safe="")}')['id']
 
 
-PERSONS = {'decide': "A decision is a person's: it waits in their inbox. Ask with tr-board note <id> --kind question, or give it back with tr-board release.",
+PERSONS = {'decide': "A decision is a person's: it waits in their inbox. Ask with tr-board note <id> --kind question --options 'a=..|b=..' --rec a, or give it back with tr-board release.",
            'you': "A person step is a person's: it waits in their inbox. Say what you found with tr-board note."}
 
 
@@ -280,6 +282,18 @@ def print_access(r):
         print('  could add: ' + ', '.join(c['login'] for c in r['candidates']))
 
 
+def choice(flags):
+    """--options "a=First way|b=Second way" --rec a, as the Hive takes a person's choice: everything asked of a person offers one."""
+    if not isinstance(flags.get('options'), str):
+        return {}
+    options = []
+    for part in flags['options'].split('|'):
+        key, _, label = part.partition('=')
+        if key.strip() and label.strip():
+            options.append({'key': key.strip(), 'label': label.strip()})
+    return {'options': options, 'recommended': flags.get('rec') if isinstance(flags.get('rec'), str) else None}
+
+
 def opts(args):
     flags, rest, i = {}, [], 0
     while i < len(args):
@@ -418,7 +432,8 @@ def main():
             if all(w.lower() in t['title'].lower() for w in a):
                 print(line(t), f"[{(t.get('metadata') or {}).get('project')}]")
     elif cmd == 'note':
-        call('POST', f'/api/tasks/{resolve(a[0])}/comments', {'author': agent, 'kind': flags.get('kind', 'note'), 'body': ' '.join(a[1:])})
+        call('POST', f'/api/tasks/{resolve(a[0])}/comments', {'author': agent, 'kind': flags.get('kind', 'note'), 'body': ' '.join(a[1:]),
+                                                              **choice(flags)})
         print('noted')
     elif cmd == 'attach':
         name = os.path.basename(a[1]); caption = urllib.parse.quote(' '.join(a[2:]))
@@ -449,7 +464,8 @@ def main():
         else:
             print('no hand-in note (give --summary "..." [--files "a|b"] [--checks "x|y"] to leave one)')
     elif cmd == 'release':
-        call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}')
+        call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}',
+             choice(flags) or None)
         print('released')
     elif cmd == 'set':
         t = call('PATCH', f'/api/tasks/{resolve(a[0])}', pairs(a[1:]))
