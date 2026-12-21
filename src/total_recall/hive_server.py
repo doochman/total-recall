@@ -1687,6 +1687,7 @@ def serve(
         if not parent.exists():
             raise FileNotFoundError(f"Database directory not found: {parent}")
 
+    os.environ["TR_BOARD_BIND"] = host   # the board mounted at / warns on People when anyone who reaches it is an admin
     app = make_hive_app(db_abs, secret=secret)
 
     tty  = __import__("sys").stdout.isatty()
