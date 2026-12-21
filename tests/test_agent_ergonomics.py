@@ -150,6 +150,8 @@ def test_the_api_searches_and_pages_on_the_server(hive):
     api(hive, "PATCH", f"/api/tasks/{x}", {"status": "done"})
     code, got = api(hive, "GET", "/api/tasks?project=web&status=open&limit=100")
     assert code == 200 and "closed one" not in [t["title"] for t in got["results"]] and got["count"] == 6
+    code, got = api(hive, "GET", "/api/tasks?project=web&status=all&limit=100")
+    assert code == 200 and "closed one" in [t["title"] for t in got["results"]]
     code, _ = api(hive, "GET", "/api/tasks?offset=-1")
     assert code == 422
     err, got = tool(hive, "find", project="web", text="bug 3")

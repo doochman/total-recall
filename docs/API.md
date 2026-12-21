@@ -75,7 +75,7 @@ The examples use `HIVE=https://your-hive` and `TOKEN=<a token>`.
 ```bash
 auth=(-H "Authorization: Bearer $TOKEN")
 
-# The open cards of a board, most urgent first (status: open, or one status; limit up to 10000;
+# The open cards of a board, most urgent first (status: open, all, or one status; limit up to 10000;
 # "truncated" and "next_offset" say when there are more)
 curl -s "${auth[@]}" "$HIVE/api/tasks?project=web&status=open&limit=200"
 

@@ -36,7 +36,7 @@
   /* ── Header ── */
   .top { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding: .8rem 1.4rem .7rem; }
   .top__row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
-  @media (min-width: 1100px) { .top__row { flex-wrap: nowrap; } .top__row > .search { min-width: 140px; } .top__row > .qa { flex: 1 1 240px; min-width: 160px; } }
+  @media (min-width: 1200px) { .top__row { flex-wrap: nowrap; } .top__row > .search { min-width: 140px; } .top__row > .qa { flex: 1 1 240px; min-width: 160px; } }
   @media (max-width: 1500px) { .brand small { display: none; } }
   .brand, .top__row .btn, .me__txt { white-space: nowrap; }
   .brand { font-weight: 800; font-size: 1.35rem; letter-spacing: -.01em; margin-right: .4rem; }
@@ -309,6 +309,7 @@
   .md img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in; }
   .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: .6rem 1.1rem; border-radius: 999px; z-index: 80; font-weight: 650; }
   .toast.bad { background: var(--bad); color: #fff; } [data-theme="dark"] .toast.bad { color: var(--bg); }
+  .toast .linkish { color: var(--bg); font-weight: 800; margin-left: .35rem; padding: .2rem .1rem; }   /* Undo must read on the dark toast */
   .card.drop-before { box-shadow: 0 -4px 0 0 var(--accent), var(--shadow); } .card.drop-after { box-shadow: 0 4px 0 0 var(--accent), var(--shadow); }
   .qa { flex: 1 1 280px; max-width: 520px; } .qa input { width: 100%; padding: .45rem .9rem; border-radius: 999px; border: 1px dashed var(--accent); background: var(--surface); }
   .qa input:focus { border-style: solid; }

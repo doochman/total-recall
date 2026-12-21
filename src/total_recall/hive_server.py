@@ -651,11 +651,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
     @app.get("/api/tasks", dependencies=[Depends(require_read)])
     async def api_task_list(status: str | None = None, project: str | None = None, limit: int = 100, q: str | None = None,
                             offset: int = 0):
-        """Cards by priority. status is one status or open (not done or rejected); q keeps cards whose title or text holds every
+        """Cards by priority. status is one status, open (not done or rejected) or all; q keeps cards whose title or text holds every
         word; offset pages (next_offset says where the next page starts)."""
         from . import task_schema
+        status = None if status == "all" else status   # what find and the docs say: all is no filter
         if status is not None and status != "open" and status not in task_schema.STATUSES:
-            raise HTTPException(status_code=422, detail=f"status must be open or one of {', '.join(task_schema.STATUSES)}")
+            raise HTTPException(status_code=422, detail=f"status must be all, open or one of {', '.join(task_schema.STATUSES)}")
         if not 1 <= limit <= 10_000:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 10000")
         if offset < 0:
