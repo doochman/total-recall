@@ -6,6 +6,27 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### For agents and the tools you build
+- **The work MCP signs with your `X-TR-Agent` header**, says when a board name is misspelt (and refuses to file a card on a
+  likely typo), refuses `done` without evidence and never hands in twice, explains a refused `release` in words, sends a claimed
+  card once with its lease in words, and attaches files over HTTP as base64.
+- **`GET /api/tasks` searches and pages on the server:** `q=` (every word, in the title or text), `offset=` with `next_offset`,
+  and `status=open` or `all`. A wrong URL is a 404 that points at `/api/tasks`, not a role refusal.
+- **The context pack names the other cards changing the same files now**, and whom to coordinate with.
+- **`tr start --dry-run` changes nothing**; `--no-open` does what it used to (a worktree, a branch, a claim, no Claude). `tr
+  start` finds `master` when a repository has no `main`.
+
+### The board
+- **Undo after Decide**, for ten minutes, by the person who decided; the answer written on the card that asked is withdrawn too.
+- Moves and uploads are credited to the person, not "board"; a drop in a card's own column that misses a card moves nothing.
+- The header no longer pushes the page sideways between 1100 and 1200 px wide; the toast's Undo is readable.
+
+### Docs and site
+- **New README and site pictures from a new demo:** the questions an agent really asks mid-work, each with an honest one-line
+  trade-off, in place of a pricing example that read like a pitch. `scripts/readme-pictures.cjs` makes them the same way each time.
+- The Pages deploy queues instead of cancelling (two quick merges no longer leave a red "cancelled"), and checks the live site
+  answers after each deploy.
+
 ### Security
 - **People sign in with a verified email, not a forwardable link** (off until configured). "Continue with Google", "Continue with
   GitHub" and an emailed one-time link (`src/total_recall/signin.py`, `signin_web.py`): authorization code flow with state bound to
