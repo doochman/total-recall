@@ -23,6 +23,9 @@ Every call except `GET /health` needs `Authorization: Bearer <token>`. There are
 | **A person's token** | The board: Settings › Team & access › add someone, or their own Settings › You › Connect your agent. It is the `t=` part of their personal link. | What their role allows (a viewer or guest reads; a maintainer claims, edits and comments), on **their boards only**. A card on another board answers 404. It never answers a decision. Everything it writes carries the person's name. |
 | **The operator's token** | The server's environment: `HIVE_SECRET` (read and write), `HIVE_READ_TOKEN` (read only), `HIVE_ADMIN_TOKEN` (everything). | Every board. Keep it on the server and for the server's own jobs (backups, webhooks). |
 
+**Say who is calling.** Send `X-TR-Agent: <name>` with a write (`ci-bot`, `claude`): the record and `created_by` then read
+"ci-bot (CI bot)" with a person's token, or "ci-bot" with the operator's, instead of "api".
+
 **For an app, make it a person.** Add a person named after the app ("CI bot", "Grafana") with the smallest role that works and
 only the boards it needs, and use its token. You can see when it was last used and remove it on its own, and the ledger names it.
 In server mode a person's link works for 90 days (`TR_LINK_DAYS`; `0` means no limit), so plan to renew an app's token, or set
