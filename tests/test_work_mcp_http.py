@@ -81,6 +81,8 @@ def test_initialize_list_and_no_attach(hive):
     code, got = call(base, OPERATOR, [{"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"jsonrpc": "2.0", "method": "notifications/x"},
                                       {"jsonrpc": "2.0", "id": 2, "method": "ping"}])
     assert code == 200 and [m["id"] for m in got] == [1, 2], "a batch answers every request and no notification"
+    code, got = call(base, OPERATOR, [{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(51)])
+    assert code == 200 and "1 to 50" in got["error"]["message"], "a batch is bounded"
     assert call(base, OPERATOR, None, method="GET")[0] == 405
 
 

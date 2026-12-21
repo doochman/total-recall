@@ -461,12 +461,17 @@ def handle(msg: dict) -> dict | None:
     return fail(-32601, f"method not found: {method}")
 
 
+MAX_BATCH = 50   # messages in one HTTP batch: each may call the Hive, so a batch is bounded
+
+
 def handle_remote(msg: Any, base: str, token: str) -> Any:
     """One JSON-RPC message (or a batch) that arrived over HTTP: the tools call the Hive at base with the caller's token.
     Run it in a worker thread: the tools make blocking HTTP calls back to the Hive."""
     _CONN.set((base.rstrip("/"), token))
     _REMOTE.set(True)
     if isinstance(msg, list):
+        if not msg or len(msg) > MAX_BATCH:
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": f"a batch holds 1 to {MAX_BATCH} messages"}}
         outs = [handle(m) if isinstance(m, dict) else {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
                 for m in msg]
         return [o for o in outs if o is not None] or None
