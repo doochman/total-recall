@@ -648,8 +648,8 @@ class TestHiveTaskDependencies:
         assert self._next(hive_client) == "B"
 
     def test_a_decision_is_never_handed_out(self, hive_client):
-        self._add(hive_client, "DECIDE: which estate", 1)
-        self._add(hive_client, "Pick the colour", 2, kind="decide")
+        self._add(hive_client, "DECIDE: which estate", 1, options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
+        self._add(hive_client, "Pick the colour", 2, kind="decide", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}], recommended="a")
         self._add(hive_client, "Build it", 30)
         assert self._next(hive_client) == "Build it"
         assert self._next(hive_client) is None
@@ -756,8 +756,10 @@ class TestHiveTaskClaims:
         tid = self._add(hive_client, "A")
         hive_client.post("/api/tasks/next?project=p&agent=fable")
         assert hive_client.post(f"/api/tasks/{tid}/release?agent=other&reason=x").status_code == 409
-        back = hive_client.post(f"/api/tasks/{tid}/release?agent=fable&reason=Which+estate%3F").json()
+        ask = {"options": [{"key": "towers", "label": "Towers"}, {"key": "ducci", "label": "Ducci"}], "recommended": "towers"}
+        back = hive_client.post(f"/api/tasks/{tid}/release?agent=fable&reason=Which+estate%3F", json=ask).json()
         assert back["status"] == "todo" and back["metadata"]["released"]["reason"] == "Which estate?"
+        assert back["metadata"]["blocked_by"] == [back["decision"]], "the question became a decision the card waits for"
         assert "claimed_by" not in back["metadata"]
 
     def test_a_task_in_progress_without_a_lease_is_left_alone(self, hive_client):
@@ -773,9 +775,15 @@ class TestHiveTaskComments:
     def test_a_comment_is_added_and_listed_in_order(self, hive_client):
         tid = hive_client.post("/api/tasks", json={"title": "T", "description": "Do it", "project": "p"}).json()["id"]
         hive_client.post(f"/api/tasks/{tid}/comments", json={"body": "ran the tests: 61 passed", "author": "fable", "kind": "evidence"})
-        hive_client.post(f"/api/tasks/{tid}/comments", json={"body": "which estate?", "author": "local-qwen", "kind": "question"})
+        bare = hive_client.post(f"/api/tasks/{tid}/comments", json={"body": "which estate?", "author": "local-qwen", "kind": "question"})
+        assert bare.status_code == 422, "a question for a person brings a choice"
+        asked = hive_client.post(f"/api/tasks/{tid}/comments", json={
+            "body": "which estate?", "author": "local-qwen", "kind": "question",
+            "options": [{"key": "t", "label": "Towers"}, {"key": "d", "label": "Ducci"}], "recommended": "t"}).json()
         got = hive_client.get(f"/api/tasks/{tid}/comments").json()["results"]
-        assert [(c["author"], c["kind"]) for c in got] == [("fable", "evidence"), ("local-qwen", "question")]
+        assert [(c["author"], c["kind"]) for c in got] == [("fable", "evidence"), ("local-qwen", "note")]
+        decision = hive_client.get(f"/api/tasks/{asked['decision']}").json()
+        assert decision["title"] == "DECIDE: which estate?" and decision["metadata"]["asked_on"] == tid
         assert hive_client.get(f"/api/tasks/{tid}").json()["description"] == "Do it"
 
     def test_an_empty_comment_an_unknown_kind_and_an_unknown_task_are_refused(self, hive_client):
@@ -892,10 +900,10 @@ class TestTaskSchemaAndTiers:
         assert any(p["field"] == "description" and p["level"] == "error" for p in broken["problems"])
 
     def test_a_decision_needs_options_and_a_card_with_no_tier_is_a_warning_not_an_error(self, hive_client):
-        hive_client.post("/api/tasks", json={"title": "DECIDE: x", "project": "p", "metadata": {"kind": "decide"}})
+        refused = hive_client.post("/api/tasks", json={"title": "DECIDE: x", "project": "p", "metadata": {"kind": "decide"}})
+        assert refused.status_code == 422 and "metadata.options" in refused.json()["detail"], "the Hive refuses it outright"
         self._add(hive_client, "No tier")
         problems = {c["title"]: c["problems"] for c in hive_client.get("/api/lint?project=p").json()["problems"]}
-        assert any(p["field"] == "metadata.options" and p["level"] == "error" for p in problems["DECIDE: x"])
         assert [p["level"] for p in problems["No tier"] if p["field"] == "metadata.model_tier"] == ["warning"]
 
     def test_next_gives_a_weak_agent_only_cards_at_or_below_its_tier(self, hive_client):

@@ -31,6 +31,9 @@ strongest model, `capable` for a good hosted or large local model, `local` for a
    person accepts it in their inbox, or it closes when its pull request merges (pushed and a PR opened is review; merged is done).
    `done` refuses a decision or a person step: those are a person's. If Accept is partly true, say exactly what is left and
    `tr-board release <id> "<reason>"`. If the card needed a stronger model than its tier, release it and say which tier.
+   **A give-back that asks a person something brings the choice:** `tr-board release <id> "<question>?" --options "a=…|b=…" --rec a`
+   (or `release` / `evidence` kind question with `options` + `recommended` in the work MCP). The Hive refuses a question
+   without options (422); with them it opens a decision the card waits for, so do not open a second DECIDE card for it.
    **Then go back to 2.** Handed in or given back, take the next card. A run stops only when `next` returns nothing or the timer
    expires, or when it offers a card you already gave back in this run (then nothing new is left): one card you could not finish
    is never a reason to stop. A card given back comes last, so `next` offers the others first.
