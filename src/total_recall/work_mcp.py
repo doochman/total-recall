@@ -1,17 +1,21 @@
-"""The work MCP: seven tools over the Hive's REST API, so any agent host can do the backlog loop without shell rules.
+"""The work MCP: nine tools over the Hive's REST API, so any agent host can do the backlog loop without shell rules.
 
     total-recall mcp --work          stdio MCP server
-    total-recall mcp --work --list   print the seven tool names and exit
+    total-recall mcp --work --list   print the tool names and exit
+    POST /mcp/work on the Hive       the same tools over HTTP, for agents that cannot run a local command (no ``attach``)
 
 Environment: HIVE (default http://127.0.0.1:8000), HIVE_TOKEN (sent as a Bearer token when set), TR_AGENT (the agent name;
 every tool that writes also takes an ``agent`` argument).
 
 There is deliberately no decide tool: agents never answer decisions (AGENTS.md). ``inbox`` shows what waits on a person.
+``find`` reads the backlog and ``propose`` files what an agent found as a new card (or raises a decision as options for a person),
+so an agent never needs curl to look around or to leave a finding behind. Results drop empty fields, so a model reads less.
 ``done`` hands a card in for review (status needs-review): a person accepts it in their inbox, or it closes when its pull request
 merges. The tools are thin; the rules live in their descriptions because that is what the model reads.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import sys
@@ -61,7 +65,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "evidence",
         "description": "Post to the card's timeline. kind is evidence (what you did and what it showed), note, question (to a person), "
-                       "handover (for the next agent) or opinion. Evidence must say what is NOT proven. " + RULES,
+                       "handover (for the next agent) or opinion. Evidence must say what is NOT proven. On a card you hold it also "
+                       "renews your lease (two hours), so post progress on long work. " + RULES,
         "inputSchema": {"type": "object", "required": ["card", "text"], "properties": {
             "card": _CARD, "text": {**_STR, "description": "What you did, what it showed, what is not proven."},
             "kind": {**_STR, "enum": list(KINDS), "description": "Default evidence."}, "agent": _AGENT}},
@@ -87,6 +92,42 @@ TOOLS: list[dict[str, Any]] = [
             "agent": _AGENT}},
     },
     {
+        "name": "find",
+        "description": "Read only. Look through a backlog: open cards by default (not done or rejected), filtered by words in the "
+                       "title and text, status, epic or badge, most urgent first. One short line per card; read one in full with "
+                       "`context`. Without project it lists the boards you can see. Use it before `propose`, so you do not file a "
+                       "card that exists. " + RULES,
+        "inputSchema": {"type": "object", "properties": {
+            "project": {**_STR, "description": "Backlog name, e.g. total-recall. Leave it out to list your boards."},
+            "text": {**_STR, "description": "Words that must all appear in the title or text (any case)."},
+            "status": {**_STR, "enum": ["open", "all", "todo", "in-progress", "needs-review", "done", "rejected"],
+                       "description": "Default open: everything not done or rejected."},
+            "epic": {**_STR, "description": "Only cards of this epic."},
+            "badge": {**_STR, "description": "Only cards with this badge (bug, no-regret, big-ticket, decision, ...)."},
+            "limit": {"type": "integer", "description": "Most cards to return, 1 to 200 (default 25)."}}},
+    },
+    {
+        "name": "propose",
+        "description": "File what you found as a new card in a backlog (status todo): a bug, a gap, a follow-up outside your card's "
+                       "Accept line. Give what is wrong, what to do and an Accept line a person can check. To ask a person to "
+                       "choose, give options (2 to 5) and the one you recommend: it becomes a decision card in their inbox, and "
+                       "you still never answer it. New cards start low (priority 200) unless you say otherwise; a person ranks "
+                       "them. Look with `find` first. " + RULES,
+        "inputSchema": {"type": "object", "required": ["project", "title", "what", "accept"], "properties": {
+            "project": {**_STR, "description": "Backlog name, e.g. total-recall."},
+            "title": {**_STR, "description": "One line that says the outcome, not the activity."},
+            "what": {**_STR, "description": "What is wrong or missing, and how you know (file, command, output)."},
+            "do": {**_STR, "description": "The change you suggest, as concretely as you can."},
+            "accept": {**_STR, "description": "How a person checks it is done: a command, a test or a thing to see."},
+            "badge": {**_STR, "description": "bug, no-regret, big-ticket, ... (ignored for a decision)."},
+            "priority": {"type": "integer", "description": "Lower is more urgent. Default 200 (after the planned work)."},
+            "blocked_by": {"type": "array", "items": _STR, "description": "Ids of cards that must close first."},
+            "options": {"type": "array", "description": "For a decision: 2 to 5 choices.", "items": {"type": "object",
+                        "required": ["key", "label"], "properties": {"key": _STR, "label": _STR, "detail": _STR}}},
+            "recommended": {**_STR, "description": "For a decision: the key of the option you recommend, and say why in what."},
+            "agent": _AGENT}},
+    },
+    {
         "name": "attach",
         "description": "Attach a file from this machine (a screenshot, a log, a document) to the card's timeline, with a caption. "
                        "Up to 15 MB. " + RULES,
@@ -96,6 +137,12 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 TOOL_NAMES = [t["name"] for t in TOOLS]
+LOCAL_ONLY = {"attach"}   # reads a file on the machine that runs the tools: never offered over HTTP
+
+# Where the tools reach the Hive, and with whose token. Over stdio that is HIVE and HIVE_TOKEN; over HTTP (POST /mcp/work) the
+# Hive sets it per call to itself with the caller's own token, so a teammate's agent keeps to that teammate's boards.
+_CONN: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("work_mcp_conn", default=None)
+_REMOTE: contextvars.ContextVar[bool] = contextvars.ContextVar("work_mcp_remote", default=False)
 
 
 class WorkError(Exception):
@@ -103,7 +150,13 @@ class WorkError(Exception):
 
 
 def _hive() -> str:
-    return os.environ.get("HIVE", "http://127.0.0.1:8000").rstrip("/")
+    conn = _CONN.get()
+    return conn[0] if conn else os.environ.get("HIVE", "http://127.0.0.1:8000").rstrip("/")
+
+
+def _token() -> str:
+    conn = _CONN.get()
+    return conn[1] if conn else os.environ.get("HIVE_TOKEN", "")
 
 
 def _agent(args: dict) -> str:
@@ -113,8 +166,8 @@ def _agent(args: dict) -> str:
 def http(method: str, path: str, body: dict | None = None, raw: bytes | None = None) -> Any:
     """One call to the Hive; JSON in (or the raw bytes of a file), JSON out."""
     headers = {} if raw is not None else {"Content-Type": "application/json"}
-    if os.environ.get("HIVE_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['HIVE_TOKEN']}"
+    if _token():
+        headers["Authorization"] = f"Bearer {_token()}"
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(_hive() + path, data=data, method=method, headers=headers)
     try:
@@ -169,9 +222,122 @@ def _card(args: dict) -> str:
     return urllib.parse.quote(c, safe="")
 
 
+OPEN = ("in-progress", "needs-review", "todo")   # the order find lists open cards in
+
+
+def lean(v: Any, top: bool = True) -> Any:
+    """Drop what says nothing (None, "", [], {}) below the top level: fewer tokens for the model, the same facts. The top level
+    is kept whole, because its keys are the tool's answer ({"task": null} means nothing is workable)."""
+    if isinstance(v, dict):
+        out = {k: lean(x, False) for k, x in v.items()}
+        return out if top else {k: x for k, x in out.items() if x not in (None, "", [], {})}
+    if isinstance(v, list):
+        return [lean(x, False) for x in v]
+    return v
+
+
+# In the inbox an agent only needs to know what waits and why: the buttons are for the person.
+_INBOX_DROP = ("choices", "choice_rec", "waited_seconds", "lenses", "suggestions", "trust_level")
+
+
+def _row(t: dict) -> dict:
+    m = t.get("metadata") or {}
+    return {"id": t["id"][:8], "status": t.get("status"), "priority": t.get("priority"), "title": t.get("title"),
+            "epic": m.get("epic"), "badge": m.get("badge"), "kind": m.get("kind"),
+            "held_by": m.get("claimed_by") if t.get("status") == "in-progress" else None,
+            "shelved": bool(m.get("shelf")) or None, "blocked": bool(t.get("open_blockers")) or None}
+
+
+def _boards() -> dict:
+    """Where am I: the boards this token may see, with how many cards each holds."""
+    got = http("GET", "/api/boards")
+    rows = [{"name": b.get("name"), "title": b.get("title") if b.get("title") != b.get("name") else None, "cards": b.get("count")}
+            for b in got.get("boards") or [] if not b.get("archived")]
+    return {"boards": rows, "message": "Name one as project to look through it."}
+
+
+def _find(args: dict) -> dict:
+    project = str(args.get("project") or "").strip()
+    if not project:
+        return _boards()
+    status = str(args.get("status") or "open")
+    try:
+        limit = max(1, min(200, int(args.get("limit") or 25)))
+    except (TypeError, ValueError):
+        raise WorkError("limit must be a number from 1 to 200") from None
+    one = status if status not in ("open", "all") else None
+    got = http("GET", "/api/tasks" + _q(project=project, status=one, limit=10000))
+    cards = got.get("results") or []
+    if status == "open":
+        cards = [t for t in cards if t.get("status") in OPEN]
+    words = str(args.get("text") or "").lower().split()
+    for key in ("epic", "badge"):
+        if args.get(key):
+            cards = [t for t in cards if str((t.get("metadata") or {}).get(key) or "").lower() == str(args[key]).lower()]
+    if words:
+        cards = [t for t in cards if all(w in (str(t.get("title")) + " " + str(t.get("description"))).lower() for w in words)]
+
+    def rank(t: dict) -> tuple:
+        st = t.get("status")
+        try:
+            pr = float(t.get("priority") or 999)
+        except (TypeError, ValueError):
+            pr = 999.0
+        return (OPEN.index(st) if st in OPEN else len(OPEN), pr)
+
+    cards.sort(key=rank)
+    out = {"project": project, "count": len(cards), "cards": [_row(t) for t in cards[:limit]]}
+    if len(cards) > limit:
+        out["more"] = f"{len(cards) - limit} more: narrow with text, epic or badge, or raise limit"
+    if not cards:
+        out["message"] = f"No card in {project} matches." + ("" if got.get("results") else " The backlog may be empty, or not yours.")
+    return out
+
+
+def _propose(args: dict) -> dict:
+    project, title = str(args.get("project") or "").strip(), str(args.get("title") or "").strip()
+    what, accept = str(args.get("what") or "").strip(), str(args.get("accept") or "").strip()
+    missing = [k for k, v in (("project", project), ("title", title), ("what", what), ("accept", accept)) if not v]
+    if missing:
+        raise WorkError(f"{', '.join(missing)} required: a card a person cannot check is not a card")
+    parts = [f"**What.** {what}"]
+    if str(args.get("do") or "").strip():
+        parts.append(f"**Do.** {str(args['do']).strip()}")
+    parts.append(f"**Accept.** {accept}")
+    meta: dict[str, Any] = {"created_by": _agent(args), "source": "work-mcp"}
+    options = args.get("options")
+    if options:
+        if not args.get("recommended"):
+            raise WorkError("a decision needs recommended: the key of the option you would pick (a person still decides)")
+        meta.update(kind="decide", badge="decision", options=options, recommended=args["recommended"])
+    elif args.get("badge"):
+        meta["badge"] = str(args["badge"])
+    if args.get("blocked_by"):
+        meta["blocked_by"] = [str(b) for b in args["blocked_by"]]
+    try:
+        priority = int(args["priority"]) if args.get("priority") is not None else (2 if options else 200)
+    except (TypeError, ValueError):
+        raise WorkError("priority must be a whole number (lower is more urgent)") from None
+    task = http("POST", "/api/tasks", {"title": title, "description": "\n\n".join(parts), "priority": priority,
+                                      "project": project, "metadata": meta})
+    return {"id": task.get("id"), "short": str(task.get("id", ""))[:8], "title": task.get("title"), "priority": priority,
+            "kind": "decision (waits in a person's inbox)" if options else "card (todo)"}
+
+
 def call_tool(name: str, args: dict) -> Any:
+    if _REMOTE.get() and name in LOCAL_ONLY:
+        raise WorkError(f"{name} reads a file on the machine that runs the tools, so it is not offered over HTTP: "
+                        "run `total-recall mcp --work` locally to attach files")
+    if name == "find":
+        return _find(args)
+    if name == "propose":
+        return _propose(args)
     if name == "inbox":
-        return http("GET", "/api/inbox" + _q(project=args.get("project")))
+        got = http("GET", "/api/inbox" + _q(project=args.get("project")))
+        for item in got.get("items") or []:
+            for k in _INBOX_DROP:
+                item.pop(k, None)
+        return got
     if name == "claim":
         project = str(args.get("project") or "").strip()
         if args.get("card"):
@@ -201,7 +367,14 @@ def call_tool(name: str, args: dict) -> Any:
         text = str(args.get("text") or "").strip()
         if not text:
             raise WorkError("text is required")
-        return http("POST", f"/api/tasks/{_card(args)}/comments", {"body": text, "author": _agent(args), "kind": kind})
+        got = http("POST", f"/api/tasks/{_card(args)}/comments", {"body": text, "author": _agent(args), "kind": kind})
+        try:   # progress on a card you hold renews its lease, so a long card is not taken from you mid-work
+            hb = http("POST", f"/api/tasks/{_card(args)}/heartbeat" + _q(agent=_agent(args)))
+            if isinstance(got, dict) and isinstance(hb, dict) and (hb.get("metadata") or {}).get("lease_expires"):
+                got["lease_renewed_until"] = hb["metadata"]["lease_expires"]
+        except WorkError:
+            pass   # not held by you (or not held at all): the comment stands, nothing else changes
+        return got
     if name == "release":
         reason = str(args.get("reason") or "").strip()
         if not reason:
@@ -254,7 +427,7 @@ SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 def handle(msg: dict) -> dict | None:
     """One JSON-RPC 2.0 message in, the response out (None for a notification). Hand-rolled on purpose: the official `mcp`
-    package changed its server API between 1.x and 2.x, and seven tools do not need it."""
+    package changed its server API between 1.x and 2.x, and a handful of tools do not need it."""
     method, mid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
 
     def ok(result: Any) -> dict:
@@ -273,7 +446,7 @@ def handle(msg: dict) -> dict | None:
     if method == "ping":
         return ok({})
     if method == "tools/list":
-        return ok({"tools": TOOLS})
+        return ok({"tools": [t for t in TOOLS if not (_REMOTE.get() and t["name"] in LOCAL_ONLY)]})
     if method == "tools/call":
         name = params.get("name")
         if name not in TOOL_NAMES:
@@ -284,8 +457,27 @@ def handle(msg: dict) -> dict | None:
             return ok({"content": [{"type": "text", "text": str(exc)}], "isError": True})
         except Exception as exc:  # a tool must never take the server down
             return ok({"content": [{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], "isError": True})
-        return ok({"content": [{"type": "text", "text": json.dumps(result, indent=2)}], "isError": False})
+        return ok({"content": [{"type": "text", "text": json.dumps(lean(result), indent=1)}], "isError": False})
     return fail(-32601, f"method not found: {method}")
+
+
+MAX_BATCH = 50   # messages in one HTTP batch: each may call the Hive, so a batch is bounded
+
+
+def handle_remote(msg: Any, base: str, token: str) -> Any:
+    """One JSON-RPC message (or a batch) that arrived over HTTP: the tools call the Hive at base with the caller's token.
+    Run it in a worker thread: the tools make blocking HTTP calls back to the Hive."""
+    _CONN.set((base.rstrip("/"), token))
+    _REMOTE.set(True)
+    if isinstance(msg, list):
+        if not msg or len(msg) > MAX_BATCH:
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": f"a batch holds 1 to {MAX_BATCH} messages"}}
+        outs = [handle(m) if isinstance(m, dict) else {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
+                for m in msg]
+        return [o for o in outs if o is not None] or None
+    if not isinstance(msg, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
+    return handle(msg)
 
 
 def serve(stdin: Any = None, stdout: Any = None) -> None:

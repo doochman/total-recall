@@ -303,7 +303,7 @@ tr timer my-loop 50 · tr report my-loop    # work for 50 minutes on the Hive's 
 ```
 
 Or as an MCP server for Claude Code and other hosts: `claude mcp add total-recall-work -- total-recall mcp --work`.
-It has seven tools, and no decide tool, because agents never answer decisions ([docs/WORK-MCP.md](WORK-MCP.md)).
+It has nine tools, and no decide tool, because agents never answer decisions ([docs/WORK-MCP.md](WORK-MCP.md)).
 
 | What | How |
 |---|---|

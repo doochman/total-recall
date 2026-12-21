@@ -13,7 +13,7 @@ import urllib.request
 import pytest
 
 ACCEPT = "**Accept.** true."
-SEVEN = ["inbox", "claim", "context", "evidence", "release", "done", "attach"]
+TOOLS = ["inbox", "claim", "context", "evidence", "release", "done", "find", "propose", "attach"]
 
 
 @pytest.fixture()
@@ -98,9 +98,9 @@ def client(hive):
     c.close()
 
 
-def test_lists_exactly_seven_tools(client):
+def test_lists_the_tools(client):
     tools = client.send("tools/list")["result"]["tools"]
-    assert sorted(t["name"] for t in tools) == sorted(SEVEN)
+    assert sorted(t["name"] for t in tools) == sorted(TOOLS)
     assert not any("decide" in t["name"] for t in tools)
     for t in tools:
         assert "never take a decision" in t["description"] and t["inputSchema"]["type"] == "object"
@@ -108,7 +108,7 @@ def test_lists_exactly_seven_tools(client):
 
 def test_list_flag_prints_the_names():
     out = subprocess.run([sys.executable, "-m", "total_recall", "mcp", "--work", "--list"], capture_output=True, text=True, check=True)
-    assert out.stdout.split() == SEVEN
+    assert out.stdout.split() == TOOLS
 
 
 def test_claim_evidence_release_and_done(client, hive):
@@ -122,6 +122,7 @@ def test_claim_evidence_release_and_done(client, hive):
 
     err, c = client.tool("evidence", card=short, text="ran it; not proven on Windows")
     assert not err and c["kind"] == "evidence" and c["author"] == "mcp-test"
+    assert c["lease_renewed_until"] > time.time() + 3600, "progress on a held card renews its lease"
     err, _ = client.tool("evidence", card=short, text="x", kind="bogus")
     assert err
 
@@ -192,3 +193,56 @@ def test_attach_puts_a_file_on_the_card(client, hive, tmp_path):
     assert [x["caption"] for x in listed] == ["the board at 390 px"]
     err, text = client.tool("attach", card=a[:8], path=str(tmp_path / "missing.png"))
     assert err and "Nothing was attached" in text
+
+
+def test_find_lists_open_cards_most_urgent_first_and_filters(client, hive):
+    a = _api(hive, "POST", "/api/tasks", {"title": "Export the board as CSV", "project": "p", "description": ACCEPT, "priority": 5,
+                                         "metadata": {"epic": "X", "badge": "bug"}})["id"]
+    b = _api(hive, "POST", "/api/tasks", {"title": "Sign-in by email", "project": "p", "description": "csv nowhere. " + ACCEPT,
+                                         "priority": 1})["id"]
+    c = _api(hive, "POST", "/api/tasks", {"title": "Old CSV work", "project": "p", "description": ACCEPT, "priority": 3})["id"]
+    _api(hive, "PATCH", f"/api/tasks/{c}", {"status": "done"})
+    _api(hive, "POST", "/api/tasks", {"title": "Another board", "project": "q", "description": ACCEPT})
+
+    err, got = client.tool("find", project="p")
+    assert not err and [x["id"] for x in got["cards"]] == [b[:8], a[:8]], "open only (the done card is left out), most urgent first"
+    assert "held_by" not in got["cards"][0], "empty fields are left out"
+    err, got = client.tool("find", project="p", text="csv")
+    assert not err and [x["id"] for x in got["cards"]] == [b[:8], a[:8]], "words match the title or the text"
+    err, got = client.tool("find", project="p", text="csv", status="all")
+    assert not err and got["count"] == 3
+    err, got = client.tool("find", project="p", badge="BUG")
+    assert not err and [x["id"] for x in got["cards"]] == [a[:8]] and got["cards"][0]["epic"] == "X"
+    err, got = client.tool("find", project="p", limit=1)
+    assert not err and len(got["cards"]) == 1 and got["more"].startswith("1 more")
+    err, got = client.tool("find", project="p", text="nothing-like-this")
+    assert not err and got["count"] == 0 and "matches" in got["message"]
+    err, got = client.tool("find")
+    assert not err and {"p", "q"} <= {b["name"] for b in got["boards"]}, "no project: the boards you can see"
+
+
+def test_propose_files_a_card_and_raises_a_decision_without_taking_it(client, hive):
+    err, got = client.tool("propose", project="p", title="The export drops emoji", what="tr export wrote ? for every emoji",
+                           do="encode as UTF-8", accept="a test with an emoji round-trips", badge="bug")
+    assert not err and got["kind"] == "card (todo)" and got["priority"] == 200
+    card = _api(hive, "GET", f"/api/tasks/{got['id']}")
+    assert card["status"] == "todo" and card["metadata"]["project"] == "p" and card["metadata"]["badge"] == "bug"
+    assert card["metadata"]["created_by"] == "mcp-test" and card["metadata"]["source"] == "work-mcp"
+    assert card["description"].startswith("**What.** tr export") and "**Do.** encode" in card["description"]
+    assert card["description"].endswith("**Accept.** a test with an emoji round-trips")
+
+    err, text = client.tool("propose", project="p", title="no accept", what="x", accept="")
+    assert err and "accept" in text
+    opts = [{"key": "a", "label": "CSV"}, {"key": "b", "label": "JSON"}]
+    err, text = client.tool("propose", project="p", title="Which export", what="w", accept="one chosen", options=opts)
+    assert err and "recommended" in text
+    err, got = client.tool("propose", project="p", title="Which export", what="CSV opens in a spreadsheet", accept="one chosen",
+                           options=opts, recommended="a")
+    assert not err and got["kind"].startswith("decision") and got["priority"] == 2
+    d = _api(hive, "GET", f"/api/tasks/{got['id']}")
+    assert d["metadata"]["kind"] == "decide" and d["metadata"]["recommended"] == "a" and d["status"] == "todo"
+    err, inbox = client.tool("inbox", project="p")
+    item = next(i for i in inbox["items"] if i["id"] == got["id"])
+    assert item["kind"] == "decide" and "choices" not in item, "the agent sees what waits, not the person's buttons"
+    err, text = client.tool("done", card=got["id"][:8])
+    assert err and "A decision is a person's" in text, "raising a decision never lets the agent take it"
