@@ -12,6 +12,7 @@ It changes nothing except in `install`, and `install` run twice changes nothing.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -169,6 +170,8 @@ def checks():
         "create a check at a heartbeat service, put its ping URL in LOOPD_HEARTBEAT_URL")
     rc, o = run(["gh", "auth", "status"])
     add("GitHub sign-in", "green" if rc == 0 else "red", "signed in: the loop can push its tr/ branches and open pull requests" if rc == 0 else "not signed in: a loop that may open pull requests cannot", "gh auth login")
+    for name, level, detail, fix in gh_identity_checks():
+        add(name, level, detail, fix)
     # 4b. the night shift and the early riser
     for name, level, detail, fix in nightshift_checks():
         add(name, level, detail, fix)
@@ -198,6 +201,70 @@ def nightshift_last(state=None, today=None):
     t = s.get("totals", {})
     bits = ", ".join(f"{t.get(k)} {k}" for k in ("green", "red", "flaky", "skipped", "blocked") if t.get(k))
     return {"status": s.get("status", "missing"), "night": s.get("night", last.name), "age_days": age, "detail": f"{s.get('night', last.name)} {s.get('status')}: {bits or 'no suites'}"}
+
+
+def repo_entries():
+    """repos.json (TR_REPOS_FILE, or ~/.config/total-recall/repos.json) and LOOPD_REPOS, as the loop service reads them."""
+    try:
+        raw = json.loads(Path(os.path.expanduser(os.environ.get("TR_REPOS_FILE", "~/.config/total-recall/repos.json"))).read_text())
+    except (OSError, ValueError):
+        raw = {}
+    try:
+        extra = json.loads(os.environ.get("LOOPD_REPOS", "{}") or "{}")
+    except ValueError:
+        extra = {}
+    return {**(raw if isinstance(raw, dict) else {}), **(extra if isinstance(extra, dict) else {})}
+
+
+def github_slug(remotes):
+    """owner/repo of the first GitHub remote in `git remote -v` output, or "". An ssh host alias that starts with github
+    (git@github-personal:owner/repo.git, for a second account's key) counts."""
+    for ln in remotes.splitlines():
+        m = re.search(r"[@/]github[\w.-]*[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?(?:\s|$)", ln)
+        if m:
+            return f"{m.group(1)}/{m.group(2)}"
+    return ""
+
+
+def run_env(cmd, env=None, timeout=15):
+    """run() with extra environment variables (a token for one command; never printed)."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})})
+        return r.returncode, r.stdout.strip()
+    except Exception as exc:
+        return 99, str(exc)
+
+
+def gh_identity_checks(entries=None, run_fn=None):
+    """[(name, level, detail, fix)], one per board whose repos.json entry names a gh_user: can that account push to the board's
+    GitHub repository. The loop opens that board's pull requests as that account (GH_TOKEN in the run's environment only)."""
+    run_fn = run_fn or run_env
+    out = []
+    for board, v in sorted((entries if entries is not None else repo_entries()).items()):
+        login = str(v.get("gh_user") or "").strip() if isinstance(v, dict) else ""
+        if not login:
+            continue
+        name = f"GitHub as {login} ({board})"
+        path = os.path.expanduser(str(v.get("path") or ""))
+        _, remotes = run_fn(["git", "-C", path, "remote", "-v"])
+        slug = github_slug(remotes)
+        if not slug:
+            out.append((name, "red", f"no github.com remote in {path or '(no path)'}, so there is nothing to open pull requests on",
+                        f"git -C {path} remote add origin git@github.com:<owner>/<repo>.git"))
+            continue
+        rc, tok = run_fn(["gh", "auth", "token", "--user", login])
+        if rc != 0 or not tok.strip():
+            out.append((name, "red", f"gh holds no sign-in for {login}: runs on this board push their branch but cannot open the pull request",
+                        f"gh auth login --hostname github.com   (sign in as {login}; gh keeps the other accounts, and the active one does not change the loop)"))
+            continue
+        rc, push = run_fn(["gh", "api", f"repos/{slug}", "--jq", ".permissions.push"], env={"GH_TOKEN": tok.strip()})
+        if rc == 0 and push.strip() == "true":
+            out.append((name, "green", f"{login} can push to {slug} and open its pull requests", ""))
+        elif rc == 0:
+            out.append((name, "red", f"{login} can see {slug} but may not push to it", f"give {login} write access to {slug}, or set gh_user for {board} to an account that has it"))
+        else:
+            out.append((name, "red", f"{login} cannot see {slug}", f"check the account and the repository name; give {login} access to {slug}, or set gh_user for {board} to an account that has it"))
+    return out
 
 
 def nightshift_checks(state=None, today=None, run_fn=None):

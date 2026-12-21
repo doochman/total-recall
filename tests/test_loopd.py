@@ -752,3 +752,90 @@ def test_the_reset_is_read_from_the_words_when_the_stream_gives_no_time(lp):
     until = lp._reset_from_text("10:50am", "Europe/Berlin", datetime(2026, 12, 11, 10, 33, tzinfo=berlin).timestamp())
     assert datetime.fromtimestamp(until, berlin) == datetime(2026, 12, 11, 10, 50, tzinfo=berlin)
     assert lp.allowance_seen({"type": "result", "result": "I raised the limit on the card; it resets the counter"}) is None
+
+
+# ── A board's pull requests are opened as the board's own GitHub account (card b3e6d7e9) ─────────────────────────────────────────
+SECRET = "gho_TESTTOKEN0123456789abcdef"
+
+
+def gh_stub(lp, monkeypatch, token=SECRET, rc=0):
+    """Stub `gh auth token --user <login>` and capture the environment of every agent started."""
+    asked, envs = [], []
+    real_run, real_popen = lp.subprocess.run, lp.subprocess.Popen
+
+    def fake_run(cmd, *a, **kw):
+        if list(cmd[:3]) == ["gh", "auth", "token"]:
+            asked.append(list(cmd))
+            assert "shell" not in kw
+            return lp.subprocess.CompletedProcess(cmd, rc, stdout=token + "\n" if rc == 0 else "", stderr="" if rc == 0 else "no account")
+        return real_run(cmd, *a, **kw)
+
+    def fake_popen(cmd, *a, **kw):
+        envs.append(kw.get("env"))
+        return real_popen(cmd, *a, **kw)
+
+    monkeypatch.setattr(lp.subprocess, "run", fake_run)
+    monkeypatch.setattr(lp.subprocess, "Popen", fake_popen)
+    return asked, envs
+
+
+def run_files_text(lp, rid):
+    d = lp.runs_dir() / rid
+    return (d / "meta.json").read_text() + (d / "settings.json").read_text()
+
+
+def test_a_board_with_a_gh_user_runs_with_that_accounts_token_and_only_there(lp, monkeypatch):
+    monkeypatch.setattr(lp, "GH_USERS", {"total-recall": "doochman"})
+    monkeypatch.setenv("GH_TOKEN", "inherited-from-the-service")
+    monkeypatch.setattr(lp, "AGENT_CMD", "echo {prompt}")
+    asked, envs = gh_stub(lp, monkeypatch)
+    run = lp.start_run("total-recall", "capable", 1, 1, "test")
+    assert asked == [["gh", "auth", "token", "--user", "doochman"]]
+    assert envs[-1]["GH_TOKEN"] == SECRET and envs[-1]["TR_AGENT"] == run["agent"]
+    wait_for(lambda: lp.RUN["cur"]["proc"].poll() is not None)
+    assert SECRET not in run_files_text(lp, run["id"]) and SECRET not in (lp.runs_dir() / run["id"] / "log.jsonl").read_text(), "the prompt (echoed) holds no token"
+    assert SECRET not in (lp.STATE / "audit.jsonl").read_text() and SECRET not in json.dumps(run)
+    assert "Pull requests cannot be opened" not in lp.recipe(run)
+    lp.stop_run("test")
+    lp.RUN["cur"] = None
+    run2 = lp.start_run("command-center", "capable", 1, 1, "test")
+    assert len(asked) == 1, "no gh call for a board without gh_user"
+    assert envs[-1]["GH_TOKEN"] == "inherited-from-the-service", "without gh_user nothing changes"
+    assert "gh" not in run2
+
+
+def test_a_board_whose_account_gives_no_token_still_runs_and_is_told_to_push_only(lp, monkeypatch):
+    monkeypatch.setattr(lp, "GH_USERS", {"total-recall": "doochman"})
+    monkeypatch.setenv("GH_TOKEN", "inherited-from-the-service")
+    asked, envs = gh_stub(lp, monkeypatch, rc=1)
+    run = lp.start_run("total-recall", "capable", 1, 1, "test")
+    assert run["gh"] == "unavailable" and "GH_TOKEN" not in envs[-1], "never the wrong account's token"
+    text = lp.recipe(run)
+    assert "Pull requests cannot be opened for this board" in text and "doochman" in text and "Push your tr/ branch only" in text
+
+
+def test_a_prompt_on_a_board_with_a_gh_user_gets_the_token_in_its_environment_only(pl, monkeypatch):
+    monkeypatch.setattr(pl, "GH_USERS", {"total-recall": "doochman"})
+    asked, envs = gh_stub(pl, monkeypatch)
+    entry = pl.add_prompt("say hello", "total-recall", "capable", "test")
+    assert pl.start_prompt(entry)
+    assert asked and envs[-1]["GH_TOKEN"] == SECRET
+    wait_for(lambda: pl.RUN["cur"]["proc"].poll() is not None)
+    d = pl.runs_dir() / ("p" + entry["id"])
+    assert SECRET not in (d / "meta.json").read_text() + (d / "settings.json").read_text() + (d / "log.jsonl").read_text()
+    assert SECRET not in (pl.STATE / "audit.jsonl").read_text()
+    gh_stub(pl, monkeypatch, rc=1)
+    assert "Pull requests cannot be opened" in pl.prompt_recipe(entry, "b", "unavailable")
+    assert "Pull requests cannot be opened" not in pl.prompt_recipe(entry, "b", "ok")
+
+
+def test_gh_user_comes_from_repos_json(tmp_path, monkeypatch):
+    f = tmp_path / "repos.json"
+    f.write_text(json.dumps({"web": {"path": str(tmp_path), "gh_user": "octo"}, "api": str(tmp_path), "lib": {"path": str(tmp_path)}}))
+    monkeypatch.setenv("TR_REPOS_FILE", str(f))
+    monkeypatch.delenv("LOOPD_REPOS", raising=False)
+    sys.path.insert(0, str(TOOLS))
+    sys.modules.pop("loopd", None)
+    mod = importlib.import_module("loopd")
+    assert mod.GH_USERS == {"web": "octo"}
+    assert mod.REPOS["web"] == str(tmp_path)

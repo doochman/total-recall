@@ -228,6 +228,13 @@ Each entry in `repos.json` can also say how to test that repository, which the u
 The loop allows exactly that command for a run on the board and tells the agent to run it, with the test paths in its worktree,
 before every push. A board with no test command is worked too, but a change there is committed, not pushed, and the card says so.
 
+An entry can also name the GitHub account the board's pull requests are opened as, `"gh_user": "<login>"`, for a computer whose
+`gh` holds more than one account (the active one may not be allowed on that repository). When a loop run or a prompt starts on
+that board, the loop service asks `gh auth token --user <login>` and gives the token to that run alone, as `GH_TOKEN` in its
+environment; it is never written to the run's files, the audit log or the prompt. If `gh` gives no token, the run still starts,
+pushes its `tr/` branch only, and the card says the pull request is still to be opened. `scripts/leave-desk doctor` shows one line
+per board with a `gh_user`: green when that account may push to the repository behind the board's GitHub remote, red with the fix.
+
 ## Pull requests on cards
 
 Put the card id in the branch (`tr/<first 8 characters>`) or write `card <8 characters>` in the pull request's title or body,
