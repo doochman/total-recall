@@ -99,6 +99,7 @@
   .sharelist .rm:hover, .sharelist .rm:focus-visible { color: var(--bad); border-color: var(--bad-soft); background: var(--bad-soft); }
   .addp { display: flex; gap: .5rem; flex-wrap: wrap; } .addp select { flex: 1 1 14rem; min-width: 0; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 42px; }
   .note { font-size: .88rem; color: var(--ink-2); background: var(--sunken); border-radius: 10px; padding: .55rem .75rem; margin: .7rem 0 0; }
+  .note--danger { color: var(--bad); background: var(--bad-soft); border-left: 3px solid var(--bad); }
   /* the role and board choices of a person: one card per role, each saying what it can do */
   .choice { border: 0; padding: 0; margin: .9rem 0 0; display: grid; gap: .4rem; } .choice legend { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .4rem; padding: 0; }
   .choice > label { display: flex; gap: .65rem; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 12px; padding: .6rem .75rem; cursor: pointer; min-height: 44px; }
@@ -2085,6 +2086,7 @@ async function teamHtml() {
   const row = (p) => `<li data-login="${esc(p.login)}">${avatar(p.name)}<span class="who__t"><span><b>${esc(p.name)}</b> · <span class="role">${esc(roleName(p.role))}</span> · ${esc(boardsSentence(p.projects))}</span>
     <small>${S.signin.on ? verifiedLine(p) : (p.login.startsWith('link:') ? 'Personal link' : esc(p.login))}${linkLife(p) ? ' · ' + (S.signin.on && p.kind !== 'link' ? 'agent token ' : '') + linkLife(p) : ''}</small>${S.signin.on && p.kind === 'link' && p.claim ? `<span class="claimact" role="group" aria-label="Their request to sign in as ${esc(p.claim.email)}"><button type="button" class="btn btn--primary" data-pclaim="yes">Approve</button><button type="button" class="btn" data-pclaim="no">Reject</button></span>` : ''}</span><button type="button" class="btn" data-pedit aria-label="Edit ${esc(p.name)}">Edit</button></li>`;
   return `<section class="set__sec"><div class="sec-head"><h3>People</h3><button type="button" class="btn btn--primary" data-pnew>Invite someone</button></div>
+      ${j.open_door ? `<p class="note note--danger" role="alert"><b>Anyone who reaches this board is an admin.</b> ${esc(j.open_door)}</p>` : ''}
       <p class="muted">A role says what someone can do; their boards say where. To share one board, use the Share button on that board.</p>
       <ul class="plist" aria-label="People">${host}${j.people.map(row).join('')}</ul>
       ${j.people.length ? '' : '<p class="note">Only you use this board now, and everyone who can reach it counts as you. Invite the first person: from then on the board checks everyone.</p>'}</section>
