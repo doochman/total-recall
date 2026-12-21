@@ -627,7 +627,11 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             metadata["created_by"] = _who_wrote(request)   # a caller that said who it is; the ledger says "api" for the rest
         _strict_refusal({"title": body.title, "description": body.description, "status": "todo", "priority": body.priority,
                          "metadata": metadata})
-        from . import task_decisions
+        from . import task_decisions, task_schema
+        if metadata.get("kind") not in (None, *task_schema.KINDS):
+            raise HTTPException(status_code=422, detail=(
+                f"metadata.kind is left out for work, or one of {', '.join(task_schema.KINDS)}. "
+                f"{metadata.get('kind')!r} sounds like a label: put it in metadata.badge or metadata.area."))
         problem = task_decisions.person_card_problem(body.title, metadata)
         if problem:
             raise HTTPException(status_code=422, detail=problem)
@@ -676,6 +680,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 raise HTTPException(status_code=403, detail=(
                     "A decision is a person's: it waits in their inbox. It is answered on the board (or POST /decide from a "
                     "bridge); it cannot be closed by moving it to " + body.status + "."))
+        if (body.metadata or {}).get("kind") is not None:
+            from . import task_schema
+            if body.metadata["kind"] not in task_schema.KINDS:
+                raise HTTPException(status_code=422, detail=(
+                    f"metadata.kind is left out (null) for work, or one of {', '.join(task_schema.KINDS)}; "
+                    "a label goes in metadata.badge or metadata.area."))
         if body.title is not None or body.metadata:
             # A card may not become one for a person without a choice (a work card turned into a decision, options taken
             # away). An older card that never had options can still be edited, and given them.
@@ -1128,6 +1138,10 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         if not await wq.submit(store.release_task, task_id, agent, reason):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
         did = await _ask(task, body.question or reason, body, agent) if body and body.options else None
+        if did:   # the give-back is answered by that decision: the inbox shows the decision, never this card beside it
+            now_meta = (await wq.run_read(store.get_task, task_id))["metadata"]
+            await wq.submit(store.update_task, task_id, None, None, None, None, None,
+                            {"released": {**(now_meta.get("released") or {}), "decision": did}})
         task_notes.add(db_path, task_id, f"**Given back.** {reason}" + (f"\n\nAsked as decision {did[:8]}." if did else ""),
                        agent, "note" if did else "question")
         bus.publish("task_update", {"id": task_id, "status": "todo"})

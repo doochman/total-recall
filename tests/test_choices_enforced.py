@@ -31,7 +31,7 @@ def _card(h, title, **meta):
 
 def _held(h, title="Work"):
     t = _card(h, title).json()["id"]
-    assert h.post("/api/tasks/next?project=p&agent=claude").json()["task"]["id"] == t
+    assert h.post(f"/api/tasks/{t}/claim?agent=claude").status_code == 200
     return t
 
 
@@ -109,3 +109,42 @@ def test_tr_reads_options_from_one_flag():
     flags, _ = tr.opts(["--options", "a=Keep it|b=Drop it", "--rec", "a"])
     assert tr.choice(flags) == {"options": [{"key": "a", "label": "Keep it"}, {"key": "b", "label": "Drop it"}], "recommended": "a"}
     assert tr.choice({}) == {}
+
+
+def test_the_inbox_shows_a_question_once_and_no_give_back_the_machine_made(hive):
+    """The decision a question opened is the person's; the card that waits for it is not shown beside it. A lease that ran out
+    asks nothing: the card is back in the queue, out of the person's way."""
+    from total_recall import task_inbox
+    t = _held(hive)
+    d = hive.post(f"/api/tasks/{t}/release?agent=claude&reason=Rows%20per%20order%3F",
+                  json={"options": OPTS, "recommended": "a"}).json()["decision"]
+    ids = lambda: {i["id"]: i["kind"] for i in task_inbox.inbox(hive.db, "p")["items"]}  # noqa: E731
+    assert ids() == {d: "decide"}, "one item: the decision"
+    assert hive.post(f"/api/tasks/{d}/decide", json={"choice": "a"}).status_code == 200
+    assert t not in ids(), "answered: the card goes back to the agents, not to the person"
+    e = _held(hive, "Expires")
+    with sqlite3.connect(hive.db) as db:
+        m = json.loads(db.execute("SELECT metadata_json FROM tasks WHERE id = ?", (e,)).fetchone()[0])
+        m.update(claimed_by=None, lease_expires=None, released={"by": "claude", "at": 1, "reason": "the lease ran out"})
+        db.execute("UPDATE tasks SET status = 'todo', metadata_json = ? WHERE id = ?", (json.dumps(m), e))
+    assert e not in ids(), "a lease that ran out is not a question"
+    g = _held(hive, "Given back")
+    hive.post(f"/api/tasks/{g}/release?agent=claude&reason=Needs%20the%20vault%20key%20from%20a%20person.")
+    assert ids().get(g) == "returned", "a give-back that says what it needs still reaches the person"
+
+
+def test_the_answer_is_written_on_the_card_that_asked(hive):
+    t = _held(hive)
+    d = hive.post(f"/api/tasks/{t}/release?agent=claude&reason=Rows%20per%20order%3F",
+                  json={"options": OPTS, "recommended": "a"}).json()["decision"]
+    hive.post(f"/api/tasks/{d}/decide", json={"choice": "b", "text": "per item is what finance reads"})
+    last = hive.get(f"/api/tasks/{t}/comments").json()["results"][-1]
+    assert last["body"].startswith(f"**Answered in {d[:8]}: Drop it.**") and "finance" in last["body"]
+
+
+def test_a_label_in_kind_is_refused_with_where_it_goes(hive):
+    r = _card(hive, "Copilot reads the rail", kind="api")
+    assert r.status_code == 422 and "metadata.area" in r.json()["detail"]
+    t = _card(hive, "Copilot reads the rail", area="api").json()["id"]
+    assert hive.patch(f"/api/tasks/{t}", json={"metadata": {"kind": "build"}}).status_code == 422
+    assert hive.patch(f"/api/tasks/{t}", json={"metadata": {"kind": None}}).status_code == 200, "clearing it is fine"

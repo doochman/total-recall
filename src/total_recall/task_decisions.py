@@ -149,4 +149,10 @@ def decide(db_path: str, task_id: str, choice: str, text: str = "", by: str = "t
         conn.close()
     body = f"**Decided: {label}.**" + (f"\n\n{text}" if text else "")
     task_notes.add(db_path, task_id, body, by, "decision")
+    if meta.get("asked_on"):   # the card that asked: the next agent reads the answer there, not only on the decision
+        try:
+            task_notes.add(db_path, str(meta["asked_on"]), f"**Answered in {task_id[:8]}: {label}.**" + (f"\n\n{text}" if text else ""),
+                           by, "note")
+        except task_notes.CommentError:
+            pass   # that card was deleted: the decision stands on its own
     return meta["decision"]
