@@ -32,7 +32,7 @@ backup and its copy. Run it after every change, and once a week.
 
 ## 4. Invite the squad
 
-On the board, **Team & access**: add each person with a role (viewer, guest, maintainer, admin) and the boards they see, and send
+On the board, **Settings › People**: add each person with a role (viewer, guest, maintainer, admin) and the boards they see, and send
 the invitation it writes. Each of them runs one line and is working in minutes, on their own clones, with their own Claude Code:
 [JOINING.md](JOINING.md). Their agent's work is signed with their name; their token reaches only their boards and cannot answer
 a decision.

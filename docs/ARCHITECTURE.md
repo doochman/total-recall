@@ -122,7 +122,7 @@ migration until it needs an index.
 
 **A. A teammate joins** (squads)
 
-1. The host invites them in Team & access and copies the invite (a link and one line).
+1. The host invites them in Settings › People and copies the invite (a link and one line).
 2. The teammate runs `uvx total-recall-board join '<link>'`.
 3. `join` reads `/whoami`, `/whoami/agent` and the boards' repository links; finds or clones each repository.
 4. `join` writes the squad (token mode 600, never inside a repository), installs itself as a tool, registers the work MCP and the skills.
@@ -155,7 +155,7 @@ migration until it needs an index.
 
 **E. A person leaves** (squads)
 
-1. The host removes them in Team & access.
+1. The host removes them in Settings › People.
 2. The Hive refuses their token at once, and so their agents; their live leases run out and come back as stalled.
 3. The ledger keeps everything they did, signed.
 

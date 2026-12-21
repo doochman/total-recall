@@ -24,7 +24,8 @@
   <a href="#build-on-it"><b>Build on it</b></a> ·
   <a href="#for-a-team">For a team</a> ·
   <a href="#learn-more">Docs</a> ·
-  <a href="https://doochman.github.io/total-recall/">Website</a>
+  <a href="https://doochman.github.io/total-recall/">Website</a> ·
+  <a href="https://doochman.github.io/total-recall/docs/reference.html">API reference</a>
 </p>
 
 <p align="center">
@@ -97,7 +98,7 @@ when a build breaks, post new decisions to a chat, chart the backlog, mirror ano
 
 | You want to | Use | Guide |
 |---|---|---|
-| Read or write cards from a script, CI or an app | **REST**: about 55 routes, OpenAPI at `/docs` on your Hive | [API.md](https://github.com/doochman/total-recall/blob/main/docs/API.md) |
+| Read or write cards from a script, CI or an app | **REST**: 73 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html) with its parameters | [API.md](https://github.com/doochman/total-recall/blob/main/docs/API.md) |
 | Let any AI agent work the backlog | **MCP**: nine tools, over stdio or Streamable HTTP at `/mcp/work` | [WORK-MCP.md](https://github.com/doochman/total-recall/blob/main/docs/WORK-MCP.md) |
 | React the moment something changes | **Webhooks**: a signed POST for every change | [WEBHOOKS.md](https://github.com/doochman/total-recall/blob/main/docs/WEBHOOKS.md) |
 | Catch up on what changed since you last looked | **The ledger**: `GET /api/events?since=<id>`, every state change in order | [API.md](https://github.com/doochman/total-recall/blob/main/docs/API.md#follow-changes) |

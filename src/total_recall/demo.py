@@ -19,33 +19,40 @@ def seed(path: str) -> None:
 
     now = time.time()
     with TestClient(make_hive_app(path)) as h:
-        def card(title, project, prio=50, accept="the change is merged and its test passes", status=None, **meta):
+        def card(title, project, prio=50, accept="the change is merged and its test passes", status=None, why=None, **meta):
+            what = why or f"**What.** {title.rstrip('.?')}."
             r = h.post("/api/tasks", json={"title": title, "project": project, "priority": prio, "metadata": meta,
-                                           "description": f"**What.** {title}." + (ACCEPT.format(accept) if accept else "")}).json()
+                                           "description": what + (ACCEPT.format(accept) if accept else "")}).json()
             if status:
                 h.patch(f"/api/tasks/{r['id']}", json={"status": status})
             return r["id"]
 
-        def decide(title, project, prio, opts, rec, **meta):
+        def decide(title, project, prio, opts, rec, why=None, **meta):
             return card(title, project, prio, accept=None, kind="decide", badge="fork", options=[{"key": k, "label": l, "detail": d} for k, l, d in opts],
-                        recommended=rec, **meta)
+                        recommended=rec, why=why, **meta)
 
-        pricing = decide("Decide: imports over 50 MB fail. Stream them, or raise the limit?", "web-app", 10,
+        imports = decide("Decide: imports over 50 MB fail. Stream them, or raise the limit?", "web-app", 10,
                          [("a", "Stream the file in chunks", "Any size works; about a day of work"),
                           ("b", "Raise the limit to 200 MB", "One line today; the next big file fails again"),
-                          ("c", "Stop early and explain the limit", "Clear, but the person is still stuck")], "a", lenses=["ux"], epic="I")
-        h.post(f"/api/tasks/{pricing}/comments", json={"author": "claude-groom", "kind": "opinion", "body": (
+                          ("c", "Stop early and explain the limit", "Clear, but the person is still stuck")], "a", lenses=["ux"], epic="I",
+                         why=("**What.** A customer's 120 MB project file fails to import: the server stops reading at 50 MB.\n\n"
+                              "**Why now.** Three cards wait on this answer: the progress bar, resuming a dropped import, and a 1 GB "
+                              "import in the tests."))
+        h.post(f"/api/tasks/{imports}/comments", json={"author": "claude-sonnet", "kind": "question", "body": (
+            "Found while testing the CSV import (#219): the 120 MB sample file fails after a two-minute upload. Streaming "
+            "fixes it for good; raising the limit only moves the wall. Which one?")})
+        h.post(f"/api/tasks/{imports}/comments", json={"author": "claude-groom", "kind": "opinion", "body": (
             "Lens: ux\n\n**What I see.** The size is checked after the upload, so people wait two minutes for an error.\n\n"
             "**What I would do.** Whatever is chosen, check the size before the upload starts.")})
-        auth = decide("Decide: which date format in the CSV export?", "web-app", 12,
+        dates = decide("Decide: which date format in the CSV export?", "web-app", 12,
                       [("a", "ISO 8601 (2026-12-21)", "Sorts and re-imports everywhere"),
                        ("b", "The reader's own format (21/12/2026)", "Friendlier to read, ambiguous to parse")], "a", epic="I")
         db = decide("Decide: move the job queue from Redis to Postgres", "api", 20,
                     [("a", "Postgres (SKIP LOCKED)", "One less service to run"), ("b", "Keep Redis", "Already works; one more moving part")], "a", epic="Q")
         for t in ("A progress bar for long imports", "Resume an import after the connection drops", "A 1 GB import in the test suite"):
-            card(t, "web-app", 30, blocked_by=[pricing], model_tier="capable", epic="I")
+            card(t, "web-app", 30, blocked_by=[imports], model_tier="capable", epic="I")
         for t in ("Export dates in the chosen format", "Say the date format on the export's help page"):
-            card(t, "web-app", 32, blocked_by=[auth], model_tier="capable", epic="I")
+            card(t, "web-app", 32, blocked_by=[dates], model_tier="capable", epic="I")
         card("Worker reads jobs with SKIP LOCKED", "api", 40, blocked_by=[db], model_tier="capable", epic="Q")
 
         rev = card("Export a project as CSV", "web-app", 25, status="needs-review", model_tier="capable", pr_state="green",
@@ -77,7 +84,7 @@ def seed(path: str) -> None:
         board_settings.put(path, "epics", {"I": "Imports that just work", "Q": "A faster, quieter API"}, "demo")
         conn = sqlite3.connect(path)
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id = ?", (now - 40 * 86400, old))
-        conn.execute("UPDATE tasks SET updated_at = ? WHERE id IN (?, ?)", (now - 3 * 86400, pricing, back))
+        conn.execute("UPDATE tasks SET updated_at = ? WHERE id IN (?, ?)", (now - 3 * 86400, imports, back))
         conn.commit()
         conn.close()
         assert live

@@ -1,0 +1,3924 @@
+{
+ "components": {
+  "schemas": {
+   "BulkStoreItem": {
+    "properties": {
+     "metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Metadata"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "tier": {
+      "default": "episodic",
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "BulkStoreItem",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "PromoteRequest": {
+    "properties": {
+     "to_tier": {
+      "title": "To Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to_tier"
+    ],
+    "title": "PromoteRequest",
+    "type": "object"
+   },
+   "SearchRequest": {
+    "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
+     "hybrid": {
+      "default": true,
+      "title": "Hybrid",
+      "type": "boolean"
+     },
+     "k": {
+      "default": 10,
+      "title": "K",
+      "type": "integer"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     },
+     "tier": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tier"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "SearchRequest",
+    "type": "object"
+   },
+   "StoreRequest": {
+    "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Metadata"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "tier": {
+      "default": "episodic",
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "StoreRequest",
+    "type": "object"
+   },
+   "SyncRequest": {
+    "description": "File diff payload sent by thin client.",
+    "properties": {
+     "client_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Id"
+     },
+     "content": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "strategy": {
+      "default": "functions",
+      "title": "Strategy",
+      "type": "string"
+     },
+     "tier": {
+      "default": "semantic",
+      "title": "Tier",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "SyncRequest",
+    "type": "object"
+   },
+   "TaskCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Metadata"
+     },
+     "priority": {
+      "default": 10,
+      "title": "Priority",
+      "type": "integer"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "title": "TaskCreateRequest",
+    "type": "object"
+   },
+   "TaskUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branch"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Metadata"
+     },
+     "priority": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priority"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "TaskUpdateRequest",
+    "type": "object"
+   },
+   "UpdateRequest": {
+    "properties": {
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "UpdateRequest",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "The board's API: cards, claims, comments, decisions, the event ledger and the inbox, for agents, the board and your own tools. Send `Authorization: Bearer <token>`. A person's token keeps to their boards. Guide: https://doochman.github.io/total-recall/docs/api.html",
+  "title": "Total Recall Hive"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/attachments/{att_id}": {
+   "delete": {
+    "description": "Remove one attached file.",
+    "operationId": "api_attachment_delete_api_attachments__att_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "att_id",
+      "required": true,
+      "schema": {
+       "title": "Att Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Attachment Delete",
+    "tags": [
+     "Cards"
+    ]
+   },
+   "get": {
+    "description": "One attached file, served with its content type.",
+    "operationId": "api_attachment_get_api_attachments__att_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "att_id",
+      "required": true,
+      "schema": {
+       "title": "Att Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Attachment Get",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/attempts": {
+   "get": {
+    "description": "Recorded attempts, filtered by model or card.",
+    "operationId": "api_attempts_api_attempts_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "model",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Model"
+      }
+     },
+     {
+      "in": "query",
+      "name": "card",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Card"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Attempts",
+    "tags": [
+     "Runs and timers"
+    ]
+   },
+   "post": {
+    "description": "Record one attempt at a card by a runner: the model, the outcome and the cost, so the three-times rule has data.",
+    "operationId": "api_attempt_record_api_attempts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Attempt Record",
+    "tags": [
+     "Runs and timers"
+    ]
+   }
+  },
+  "/api/attempts/summary": {
+   "get": {
+    "description": "Attempts summed per model: how often each passes on the first try.",
+    "operationId": "api_attempts_summary_api_attempts_summary_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "model",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Model"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Attempts Summary",
+    "tags": [
+     "Runs and timers"
+    ]
+   }
+  },
+  "/api/boards": {
+   "get": {
+    "description": "The boards the caller sees (a person's token: their boards only), with card counts.",
+    "operationId": "api_boards_api_boards_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "archived",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Archived",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Boards",
+    "tags": [
+     "Boards and people"
+    ]
+   },
+   "post": {
+    "description": "Create an empty board: {title, name?, description?, share_with?}. share_with (logins, or \"*\") is an admin's.",
+    "operationId": "api_board_create_api_boards_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Create",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/boards/{name}": {
+   "patch": {
+    "description": "Change a board's title, description or archived flag: its creator or an admin.",
+    "operationId": "api_board_update_api_boards__name__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Update",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/boards/{name}/access": {
+   "get": {
+    "description": "Who sees this board and why (logins only for its managers).",
+    "operationId": "api_board_access_api_boards__name__access_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Access",
+    "tags": [
+     "Boards and people"
+    ]
+   },
+   "patch": {
+    "description": "Share a board with people already on the People page: PATCH {add?, remove?} or PUT {people}. Its creator or an admin.",
+    "operationId": "api_board_share_api_boards__name__access_patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Share",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/bulk-store": {
+   "post": {
+    "description": "Store multiple memories in a single request.",
+    "operationId": "api_bulk_store_api_bulk_store_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "items": {
+         "$ref": "#/components/schemas/BulkStoreItem"
+        },
+        "title": "Items",
+        "type": "array"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Bulk Store",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/clock": {
+   "get": {
+    "description": "The server's time and the timers that are running.",
+    "operationId": "api_clock_api_clock_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Clock",
+    "tags": [
+     "Runs and timers"
+    ]
+   }
+  },
+  "/api/context": {
+   "get": {
+    "description": "Return a formatted context string ready for prompt injection.",
+    "operationId": "api_context_api_context_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "task",
+      "required": true,
+      "schema": {
+       "title": "Task",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_chars",
+      "required": false,
+      "schema": {
+       "default": 2000,
+       "title": "Max Chars",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Context",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/events": {
+   "get": {
+    "description": "The ledger: every state change, in order (task_events.py). card may be a short id; since is an event id.",
+    "operationId": "api_events_api_events_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "card",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Card"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Since",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 500,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Events",
+    "tags": [
+     "Following changes"
+    ]
+   },
+   "post": {
+    "description": "A line from a tool: {kind: 'source.action', card?, actor, data}.",
+    "operationId": "api_event_post_api_events_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Event Post",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/export": {
+   "get": {
+    "description": "A board's whole record to take anywhere (board_export.py): cards, comments, attachments listed, decisions, the ledger.\nfmt=markdown gives the board as a document. With no project, every board (not for a person's token: hive_scope.py).",
+    "operationId": "api_export_api_export_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fmt",
+      "required": false,
+      "schema": {
+       "default": "json",
+       "title": "Fmt",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ledger",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "Ledger",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Export",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/groom": {
+   "get": {
+    "description": "The grooming queue: cards that need refining, re-ranking or a second opinion through a lens.",
+    "operationId": "api_groom_api_groom_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Groom",
+    "tags": [
+     "People's choices"
+    ]
+   }
+  },
+  "/api/inbox": {
+   "get": {
+    "description": "What waits on a person, most freeing first: decisions, reviews, questions, given-back and stalled cards, person steps.\nEach item carries its choices and the one recommended.",
+    "operationId": "api_inbox_api_inbox_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Inbox",
+    "tags": [
+     "People's choices"
+    ]
+   }
+  },
+  "/api/insights": {
+   "get": {
+    "description": "How work flows, from the timeline: decision wait, lead and cycle time, give-backs, per agent (task_insights.py).",
+    "operationId": "api_insights_api_insights_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 14,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Insights",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/ladder": {
+   "get": {
+    "description": "The trust ladder: the level each kind of work has earned from the ledger (task_trust.py). A person merges at every level.",
+    "operationId": "api_ladder_api_ladder_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Ladder",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/links": {
+   "get": {
+    "description": "Every board's links that this token may see.",
+    "operationId": "api_all_board_links_api_links_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api All Board Links",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/lint": {
+   "get": {
+    "description": "What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, and more.",
+    "operationId": "api_lint_api_lint_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "open_only",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "Open Only",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Lint",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/memories/{mem_id}": {
+   "delete": {
+    "description": "Delete one memory.",
+    "operationId": "api_delete_api_memories__mem_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mem_id",
+      "required": true,
+      "schema": {
+       "title": "Mem Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Delete",
+    "tags": [
+     "Memory (older)"
+    ]
+   },
+   "get": {
+    "description": "One memory by id, without its embedding.",
+    "operationId": "api_recall_api_memories__mem_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mem_id",
+      "required": true,
+      "schema": {
+       "title": "Mem Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Recall",
+    "tags": [
+     "Memory (older)"
+    ]
+   },
+   "patch": {
+    "description": "Replace the text of an existing memory (re-embeds it).",
+    "operationId": "api_update_api_memories__mem_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mem_id",
+      "required": true,
+      "schema": {
+       "title": "Mem Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Update",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/memories/{mem_id}/promote": {
+   "post": {
+    "description": "Move a memory to a different tier.",
+    "operationId": "api_promote_api_memories__mem_id__promote_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mem_id",
+      "required": true,
+      "schema": {
+       "title": "Mem Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PromoteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Promote",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/nightshift": {
+   "get": {
+    "description": "The night shift's latest summary.json and the last nights' statuses (the folder is TR_NIGHTSHIFT_DIR; see docs/NIGHT-SHIFT.md).",
+    "operationId": "api_nightshift_api_nightshift_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "nights",
+      "required": false,
+      "schema": {
+       "default": 14,
+       "title": "Nights",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Nightshift",
+    "tags": [
+     "Server"
+    ]
+   }
+  },
+  "/api/people/{login}": {
+   "get": {
+    "description": "One person on the board's People page: name, role and boards, never their token. For bridges (trello.py) that answer\nas a person and must apply that person's role. A person's own token cannot call it (hive_scope.py lets them reach work only).",
+    "operationId": "api_person_api_people__login__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "login",
+      "required": true,
+      "schema": {
+       "title": "Login",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Person",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/pilot": {
+   "get": {
+    "description": "The pilot report: decision wait, throughput, first-try passes, struggles, inbox minutes, time to join (pilot.py).",
+    "operationId": "api_pilot_api_pilot_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 14,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Pilot",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/projects/{project}/links": {
+   "get": {
+    "description": "One board's links: its architecture, target UI/UX, docs, repository and running environments.",
+    "operationId": "api_board_links_api_projects__project__links_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "title": "Project",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Links",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/prs": {
+   "get": {
+    "description": "The merge queue: every open pull request linked from a card, in the order to merge (stacks in order).",
+    "operationId": "api_prs_api_prs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Prs",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/recent": {
+   "get": {
+    "description": "List the k most recently stored memories.",
+    "operationId": "api_recent_api_recent_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "k",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "title": "K",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tier"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Recent",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/roles": {
+   "get": {
+    "description": "Each role's name and one plain line of what it can do (people.py), and what \"every board\" means.",
+    "operationId": "api_roles_api_roles_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Roles",
+    "tags": [
+     "Boards and people"
+    ]
+   }
+  },
+  "/api/schema": {
+   "get": {
+    "description": "The card schema: statuses, kinds, metadata keys and what each means.",
+    "operationId": "api_schema_api_schema_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Schema",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/search": {
+   "get": {
+    "description": "Search the memory library by meaning and words. Not part of the backlog API: to find cards, use GET /api/tasks?q=.",
+    "operationId": "api_search_api_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "k",
+      "required": false,
+      "schema": {
+       "default": 10,
+       "title": "K",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tier"
+      }
+     },
+     {
+      "in": "query",
+      "name": "hybrid",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "Hybrid",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Search",
+    "tags": [
+     "Memory (older)"
+    ]
+   },
+   "post": {
+    "description": "The same memory search with a JSON body.",
+    "operationId": "api_search_post_api_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Search Post",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/server": {
+   "get": {
+    "description": "What a host checks (total-recall server-check): the mode, the tokens in force, the people and their links, the disk.\nNever a token or a name. Not for a person's token (hive_scope.py).",
+    "operationId": "api_server_api_server_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Server",
+    "tags": [
+     "Server"
+    ]
+   }
+  },
+  "/api/shelf": {
+   "post": {
+    "description": "Which open cards nobody touched for ``days``; with apply=true they move to the later shelf (reversible).",
+    "operationId": "api_shelf_api_shelf_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "title": "Days",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "apply",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Apply",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "default": "groom",
+       "title": "By",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Shelf",
+    "tags": [
+     "People's choices"
+    ]
+   }
+  },
+  "/api/stats": {
+   "get": {
+    "description": "Counts from the memory store and the number of live stream clients. Memory-era: not part of the backlog API.",
+    "operationId": "api_stats_api_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Stats",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/store": {
+   "post": {
+    "description": "Store one memory (the older memory library). Not part of the backlog API.",
+    "operationId": "api_store_api_store_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoreRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Store",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/stream": {
+   "get": {
+    "description": "Server-Sent Events stream — clients receive live memory updates.",
+    "operationId": "api_stream_api_stream_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Stream",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/sync": {
+   "post": {
+    "description": "Receive a file update from a thin-client live_sync daemon.\n\nThe server chunks, embeds, and stores the file content — the client\nsends only a raw file payload, no local SQLite required.",
+    "operationId": "api_sync_api_sync_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Sync",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/tagged/{tag}": {
+   "get": {
+    "description": "Return all memories whose metadata.__tag__ equals *tag*, newest first.",
+    "operationId": "api_by_tag_api_tagged__tag__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tag",
+      "required": true,
+      "schema": {
+       "title": "Tag",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api By Tag",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/tasks": {
+   "get": {
+    "description": "Cards by priority. status is one status, open (not done or rejected) or all; q keeps cards whose title or text holds every\nword; offset pages (next_offset says where the next page starts).",
+    "operationId": "api_task_list_api_tasks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task List",
+    "tags": [
+     "Cards"
+    ]
+   },
+   "post": {
+    "description": "File a card. Give title, project, priority (lower is sooner) and a description with an **Accept.** line a person can\ncheck. metadata holds the rest: badge, epic, blocked_by, model_tier, and for a decision kind=decide with 2 or more\noptions and recommended. Anything for a person without a choice is refused with 422 saying what to send. created_by\ncomes from X-TR-Agent and the token's person.",
+    "operationId": "api_task_create_api_tasks_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Create",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/draft": {
+   "post": {
+    "description": "A card drafted from one sentence (nothing is saved): ``{card, problems, model, needs_work}``. See task_draft.py.",
+    "operationId": "api_task_draft_api_tasks_draft_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Draft",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/next": {
+   "post": {
+    "description": "Claim (and return) the highest-priority 'todo' task an agent may work, marking it\nin-progress. With ?agent= the claim has an owner and a lease. Returns {\"task\": null}\nwhen nothing is workable. Writes are serialised, so two callers never get one task.",
+    "operationId": "api_task_next_api_tasks_next_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "agent",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent"
+      }
+     },
+     {
+      "in": "query",
+      "name": "lease_seconds",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Lease Seconds"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tier"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Next",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/reorder": {
+   "post": {
+    "description": "Put the cards in ``ids`` in that order, using the priorities they already hold (see task_ops.reorder).",
+    "operationId": "api_task_reorder_api_tasks_reorder_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Reorder",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}": {
+   "delete": {
+    "description": "Delete a card and its attachments. Prefer trash through /act: it can be undone.",
+    "operationId": "api_task_delete_api_tasks__task_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Delete",
+    "tags": [
+     "Cards"
+    ]
+   },
+   "get": {
+    "description": "One card, by its id or a prefix of 6 or more characters, with its links: open_blockers and the cards it blocks.",
+    "operationId": "api_task_get_api_tasks__task_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Get",
+    "tags": [
+     "Cards"
+    ]
+   },
+   "patch": {
+    "description": "Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it\nis a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an\nedit made from a stale copy (409).",
+    "operationId": "api_task_update_api_tasks__task_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskUpdateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Update",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/act": {
+   "post": {
+    "description": "What a person chose for a card that waits on them (task_actions.py): back, later, done, trash, restore, or other with\nwords. For the board and for bridges with the operator's token; a person's own token cannot (hive_scope.py).",
+    "operationId": "api_task_act_api_tasks__task_id__act_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Act",
+    "tags": [
+     "People's choices"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/attachments": {
+   "get": {
+    "description": "The files attached to a card, oldest first.",
+    "operationId": "api_task_attachments_api_tasks__task_id__attachments_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Attachments",
+    "tags": [
+     "Cards"
+    ]
+   },
+   "post": {
+    "description": "Attach a file to a card: the request body is the file, name says its type by extension. Up to 15 MB.",
+    "operationId": "api_task_attach_api_tasks__task_id__attachments_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "caption",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Caption",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "default": "api",
+       "title": "By",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Attach",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/claim": {
+   "post": {
+    "description": "Claim one named card (status in-progress, held by ``agent`` with a lease), as /api/tasks/next does for the next one.\n409 when someone else holds it on a live lease; 422 for a decision, a person step or a closed card.",
+    "operationId": "api_task_claim_api_tasks__task_id__claim_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "agent",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent"
+      }
+     },
+     {
+      "in": "query",
+      "name": "lease_seconds",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Lease Seconds"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Claim",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/comments": {
+   "get": {
+    "description": "A card's timeline: comments, evidence, events and decisions, oldest first.",
+    "operationId": "api_task_comments_api_tasks__task_id__comments_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Comments",
+    "tags": [
+     "Cards"
+    ]
+   },
+   "post": {
+    "description": "Post to a card's timeline. kind is note, evidence, question, handover, opinion or event. A question to a person needs\noptions and recommended; on a card that is not a decision it opens a decision the card waits for.",
+    "operationId": "api_task_comment_api_tasks__task_id__comments_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Comment",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/context": {
+   "get": {
+    "description": "The context pack: what an agent should read before it starts this card, inside a character budget (task_context.py).",
+    "operationId": "api_task_context_api_tasks__task_id__context_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "budget",
+      "required": false,
+      "schema": {
+       "default": 16000,
+       "title": "Budget",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Context",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/decide": {
+   "post": {
+    "description": "Answer a decision: choice is an option's key, or other with text. For bridges (Slack, Trello) calling with the\noperator's token on a person's behalf; a person's own token is refused, because agents never decide.",
+    "operationId": "api_task_decide_api_tasks__task_id__decide_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Decide",
+    "tags": [
+     "People's choices"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/handoff": {
+   "post": {
+    "description": "The hand-in note for a closed card: {summary, files?, checks?, by?}. One memory (memory_type handoff, tags card/epic/project),\nand the same text on the timeline as a handover note (task_handoff.py).",
+    "operationId": "api_task_handoff_api_tasks__task_id__handoff_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Handoff",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/heartbeat": {
+   "post": {
+    "description": "Renew the lease on a card you hold (agent must match). 409 when another agent holds it or no one does.",
+    "operationId": "api_task_heartbeat_api_tasks__task_id__heartbeat_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "agent",
+      "required": true,
+      "schema": {
+       "title": "Agent",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "lease_seconds",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Lease Seconds"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Heartbeat",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/release": {
+   "post": {
+    "description": "Give a held card back. A reason that asks a person something (a question mark) brings options in the body, and\nbecomes a decision the card waits for: everything that reaches a person is a choice.",
+    "operationId": "api_task_release_api_tasks__task_id__release_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "agent",
+      "required": true,
+      "schema": {
+       "title": "Agent",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reason",
+      "required": true,
+      "schema": {
+       "title": "Reason",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Release",
+    "tags": [
+     "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/unshelve": {
+   "post": {
+    "description": "Take a card off the later shelf, back into the queue.",
+    "operationId": "api_unshelve_api_tasks__task_id__unshelve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "default": "the host",
+       "title": "By",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Unshelve",
+    "tags": [
+     "People's choices"
+    ]
+   }
+  },
+  "/api/timers/{name}": {
+   "delete": {
+    "description": "Stop a named timer.",
+    "operationId": "api_timer_stop_api_timers__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Timer Stop",
+    "tags": [
+     "Runs and timers"
+    ]
+   },
+   "get": {
+    "description": "One timer: when it started, when it ends, and the report of what happened while it ran.",
+    "operationId": "api_timer_get_api_timers__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Timer Get",
+    "tags": [
+     "Runs and timers"
+    ]
+   },
+   "post": {
+    "description": "Start a named timer for a timed run (minutes), with an owner and a note.",
+    "operationId": "api_timer_start_api_timers__name__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "minutes",
+      "required": true,
+      "schema": {
+       "title": "Minutes",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "owner",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Owner",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "note",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Note",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Timer Start",
+    "tags": [
+     "Runs and timers"
+    ]
+   }
+  },
+  "/api/timers/{name}/report": {
+   "get": {
+    "description": "What the loop that ran under this timer did: done, given back, decisions raised and answered, cards discovered, cards still held.",
+    "operationId": "api_timer_report_api_timers__name__report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fmt",
+      "required": false,
+      "schema": {
+       "default": "json",
+       "title": "Fmt",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Timer Report",
+    "tags": [
+     "Runs and timers"
+    ]
+   },
+   "post": {
+    "description": "Write the loop's report as a handover comment on a card (usually the sprint's map card).",
+    "operationId": "api_timer_report_post_api_timers__name__report_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "card",
+      "required": true,
+      "schema": {
+       "title": "Card",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "author",
+      "required": false,
+      "schema": {
+       "default": "hive",
+       "title": "Author",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Timer Report Post",
+    "tags": [
+     "Runs and timers"
+    ]
+   }
+  },
+  "/health": {
+   "get": {
+    "description": "Liveness probe — no auth required.",
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Health",
+    "tags": [
+     "Server"
+    ]
+   }
+  },
+  "/mcp/messages": {
+   "post": {
+    "description": "Receive a JSON-RPC request from an MCP client and process it.\n\nThe connection needs a read token; a tool that changes memory needs the tier the REST route for the same act needs (write),\nso a read-only token can search and recall over MCP and can no longer remember or delete.",
+    "operationId": "mcp_messages_mcp_messages_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Mcp Messages",
+    "tags": [
+     "Agents over MCP"
+    ]
+   }
+  },
+  "/mcp/sse": {
+   "get": {
+    "description": "MCP SSE transport endpoint.\n\nClients connect here (GET) and receive a `endpoint` event that tells\nthem where to POST JSON-RPC messages.  Subsequent tool call results\nare pushed back over this SSE connection.",
+    "operationId": "mcp_sse_mcp_sse_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Mcp Sse",
+    "tags": [
+     "Agents over MCP"
+    ]
+   }
+  },
+  "/mcp/work": {
+   "get": {
+    "description": "No server-to-client stream is offered: every answer comes back on its POST.",
+    "operationId": "mcp_work_stream_mcp_work_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Mcp Work Stream",
+    "tags": [
+     "Agents over MCP"
+    ]
+   },
+   "post": {
+    "description": "The work MCP (inbox, claim, context, find, propose, evidence, release, done) over HTTP. Point an MCP client that\nspeaks Streamable HTTP at this URL with `Authorization: Bearer <your token>`. Writing tools need a write token.",
+    "operationId": "mcp_work_mcp_work_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Mcp Work",
+    "tags": [
+     "Agents over MCP"
+    ]
+   }
+  }
+ },
+ "tags": [
+  {
+   "description": "File, read, change and comment on cards.",
+   "name": "Cards"
+  },
+  {
+   "description": "What an agent does: take a card on a lease, read its context, keep it, give it back, hand it in.",
+   "name": "Working a card"
+  },
+  {
+   "description": "Decisions and a person's choices on a card: what waits on people, and the answers.",
+   "name": "People's choices"
+  },
+  {
+   "description": "The work tools for agent hosts, over Streamable HTTP.",
+   "name": "Agents over MCP"
+  },
+  {
+   "description": "Boards, their links, who may open them, and roles.",
+   "name": "Boards and people"
+  },
+  {
+   "description": "The ledger, the live stream, and views of a whole board.",
+   "name": "Following changes"
+  },
+  {
+   "description": "Timed runs and what runners tried.",
+   "name": "Runs and timers"
+  },
+  {
+   "description": "Health and the server's own state.",
+   "name": "Server"
+  },
+  {
+   "description": "The memory library Total Recall started as. Not needed for the backlog.",
+   "name": "Memory (older)"
+  }
+ ]
+}

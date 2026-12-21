@@ -1,12 +1,13 @@
 name: Pages
 
-# The project's site (site/index.html) on GitHub Pages, with the pictures it shares with the README (docs/img).
+# The project's site (site/index.html) on GitHub Pages, with the pictures it shares with the README (docs/img) and the docs:
+# the guides in docs/*.md as pages and the route reference from docs/openapi.json (scripts/build_site_docs.py).
 # Turn it on once: Settings > Pages > Source: GitHub Actions. GitHub's free plan serves Pages only for a public repository, so
 # while this one is private both jobs are skipped instead of failing.
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/img/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "docs/**", "scripts/build_site_docs.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,11 +25,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
       - name: Put the site together
         run: |
+          pip install markdown==3.7
           mkdir -p _site/img
           cp -r site/. _site/
           cp docs/img/*.png docs/img/*.svg docs/img/*.gif _site/img/
+          python scripts/build_site_docs.py site _site
           touch _site/.nojekyll
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -58,7 +64,8 @@ jobs:
           want="$(grep -o '<title>[^<]*</title>' site/index.html | head -1)"
           for i in $(seq 24); do
             got="$(curl -fsSL "$URL" | grep -o '<title>[^<]*</title>' | head -1 || true)"
-            [ -n "$want" ] && [ "$got" = "$want" ] && curl -fsS -o /dev/null "${URL}img/logo.png" && { echo "live: $URL $got"; exit 0; }
+            [ -n "$want" ] && [ "$got" = "$want" ] && curl -fsS -o /dev/null "${URL}img/logo.png" \
+              && curl -fsS -o /dev/null "${URL}docs/reference.html" && { echo "live: $URL $got"; exit 0; }
             sleep 5
           done
           echo "::error::$URL did not serve the site (title wanted: $want, got: ${got:-nothing})"; exit 1

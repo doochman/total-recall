@@ -461,6 +461,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/stats", dependencies=[Depends(require_read)])
     async def api_stats():
+        """Counts from the memory store and the number of live stream clients. Memory-era: not part of the backlog API."""
         stats = await wq.run_read(store.stats)
         stats["connected_clients"] = bus.client_count
         stats["uptime_s"] = round(time.time() - (_server_start[0] if _server_start else time.time()), 1)
@@ -468,6 +469,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/store", dependencies=[Depends(require_write)])
     async def api_store(body: StoreRequest):
+        """Store one memory (the older memory library). Not part of the backlog API."""
         _agent = body.agent_id or store.agent_id
 
         def _store_with_agent():
@@ -491,6 +493,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         project: str | None = None,
         _auth: str = Depends(require_read),
     ):
+        """Search the memory library by meaning and words. Not part of the backlog API: to find cards, use GET /api/tasks?q=."""
         results = await wq.run_read(
             store.search, q, k=k, tier=tier, hybrid=hybrid, project=project,
         )
@@ -507,6 +510,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         body: SearchRequest,
         _auth: str = Depends(require_read),
     ):
+        """The same memory search with a JSON body."""
         _agent = body.agent_id or store.agent_id
 
         def _search_with_agent():
@@ -527,6 +531,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/memories/{mem_id}", dependencies=[Depends(require_read)])
     async def api_recall(mem_id: str):
+        """One memory by id, without its embedding."""
         entry = await wq.run_read(store.recall, mem_id)
         if entry is None:
             raise HTTPException(status_code=404, detail="Memory not found")
@@ -535,6 +540,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.delete("/api/memories/{mem_id}", dependencies=[Depends(require_write)])
     async def api_delete(mem_id: str):
+        """Delete one memory."""
         ok = await wq.submit(store.delete, mem_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Memory not found")
@@ -620,6 +626,10 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks", dependencies=[Depends(require_write)])
     async def api_task_create(body: TaskCreateRequest, request: Request):
+        """File a card. Give title, project, priority (lower is sooner) and a description with an **Accept.** line a person can
+        check. metadata holds the rest: badge, epic, blocked_by, model_tier, and for a decision kind=decide with 2 or more
+        options and recommended. Anything for a person without a choice is refused with 422 saying what to send. created_by
+        comes from X-TR-Agent and the token's person."""
         metadata = dict(body.metadata or {})
         if body.project:
             metadata["project"] = body.project
@@ -672,6 +682,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/tasks/{task_id}", dependencies=[Depends(require_read)])
     async def api_task_get(task_id: str):
+        """One card, by its id or a prefix of 6 or more characters, with its links: open_blockers and the cards it blocks."""
         task = await wq.run_read(store.get_task, task_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
@@ -680,6 +691,9 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
     async def api_task_update(task_id: str, body: TaskUpdateRequest, request: Request):
+        """Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it
+        is a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an
+        edit made from a stale copy (409)."""
         if body.status in ("done", "rejected"):
             # A decision is a person's. The board answers it in its own session (the Explorer writes the database itself), a
             # bridge through /decide, and a person's "trash" or "done" through /act: never a status change through this route,
@@ -765,6 +779,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
     async def api_task_delete(task_id: str):
+        """Delete a card and its attachments. Prefer trash through /act: it can be undone."""
         ok = await wq.submit(store.delete_task, task_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Task not found")
@@ -780,6 +795,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks/{task_id}/attachments", dependencies=[Depends(require_write)])
     async def api_task_attach(task_id: str, request: Request, name: str, caption: str = "", by: str = "api"):
+        """Attach a file to a card: the request body is the file, name says its type by extension. Up to 15 MB."""
         from starlette.concurrency import run_in_threadpool
 
         from . import task_files
@@ -793,6 +809,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/tasks/{task_id}/attachments", dependencies=[Depends(require_read)])
     async def api_task_attachments(task_id: str):
+        """The files attached to a card, oldest first."""
         from . import task_files
         if await wq.run_read(store.get_task, task_id) is None:
             raise HTTPException(status_code=404, detail="Task not found")
@@ -801,6 +818,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/attachments/{att_id}", dependencies=[Depends(require_read)])
     async def api_attachment_get(att_id: str):
+        """One attached file, served with its content type."""
         from fastapi.responses import Response as _Response
 
         from . import task_files
@@ -813,6 +831,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.delete("/api/attachments/{att_id}", dependencies=[Depends(require_write)])
     async def api_attachment_delete(att_id: str):
+        """Remove one attached file."""
         from . import task_files
         if not task_files.remove(db_path, att_id):
             raise HTTPException(status_code=404, detail="Attachment not found")
@@ -822,6 +841,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks/{task_id}/comments", dependencies=[Depends(require_write)])
     async def api_task_comment(task_id: str, body: dict):
+        """Post to a card's timeline. kind is note, evidence, question, handover, opinion or event. A question to a person needs
+        options and recommended; on a card that is not a decision it opens a decision the card waits for."""
         from . import task_decisions, task_notes
         if body.get("kind") == "question":
             # A question to a person is a choice. On a decision it is about that decision's options; anywhere else it brings
@@ -853,6 +874,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/tasks/{task_id}/comments", dependencies=[Depends(require_read)])
     async def api_task_comments(task_id: str):
+        """A card's timeline: comments, evidence, events and decisions, oldest first."""
         from . import task_notes
         if await wq.run_read(store.get_task, task_id) is None:
             raise HTTPException(status_code=404, detail="Task not found")
@@ -912,11 +934,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
     # ── A board's links (board_settings.py): its architecture, target UI/UX, docs, repository and environments.
     @app.get("/api/projects/{project}/links", dependencies=[Depends(require_read)])
     async def api_board_links(project: str):
+        """One board's links: its architecture, target UI/UX, docs, repository and running environments."""
         from . import board_settings
         return {"project": project, "links": board_settings.board_links(db_path, project), "kinds": board_settings.LINK_KINDS}
 
     @app.get("/api/links", dependencies=[Depends(require_read)])
     async def api_all_board_links(request: Request):
+        """Every board's links that this token may see."""
         from . import board_settings
         from . import people as _people
         boards = board_settings.all_board_links(db_path)
@@ -984,7 +1008,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         except KeyError as exc:
             raise _board_error(exc) from None
 
-    @app.api_route("/api/boards/{name}/access", methods=["PATCH", "PUT"], dependencies=[Depends(require_write)])
+    @app.patch("/api/boards/{name}/access", dependencies=[Depends(require_write)])
+    @app.put("/api/boards/{name}/access", dependencies=[Depends(require_write)], include_in_schema=False)   # an alias: one operation id
     async def api_board_share(name: str, request: Request, body: dict):
         """Share a board with people already on the People page: PATCH {add?, remove?} or PUT {people}. Its creator or an admin."""
         from . import boards as _boards
@@ -1049,11 +1074,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/schema", dependencies=[Depends(require_read)])
     async def api_schema():
+        """The card schema: statuses, kinds, metadata keys and what each means."""
         from . import task_schema
         return task_schema.schema()
 
     @app.get("/api/lint", dependencies=[Depends(require_read)])
     async def api_lint(project: str | None = None, open_only: bool = True):
+        """What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, and more."""
         from . import task_schema
         tasks = await wq.run_read(store.list_tasks, None, 10_000, project)
         every = await wq.run_read(store.list_tasks, None, 10_000, None)
@@ -1081,6 +1108,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks/{task_id}/heartbeat", dependencies=[Depends(require_write)])
     async def api_task_heartbeat(task_id: str, agent: str, lease_seconds: float | None = None):
+        """Renew the lease on a card you hold (agent must match). 409 when another agent holds it or no one does."""
         if not await wq.submit(store.heartbeat_task, task_id, agent, lease_seconds):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
         return await wq.run_read(store.get_task, task_id)
@@ -1198,11 +1226,14 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/inbox", dependencies=[Depends(require_read)])
     async def api_inbox(project: str | None = None):
+        """What waits on a person, most freeing first: decisions, reviews, questions, given-back and stalled cards, person steps.
+        Each item carries its choices and the one recommended."""
         from . import task_inbox
         return await wq.run_read(task_inbox.inbox, db_path, project)
 
     @app.get("/api/groom", dependencies=[Depends(require_read)])
     async def api_groom(project: str | None = None, limit: int = 50):
+        """The grooming queue: cards that need refining, re-ranking or a second opinion through a lens."""
         from . import task_inbox
         if not 1 <= limit <= 500:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
@@ -1266,6 +1297,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks/{task_id}/unshelve", dependencies=[Depends(require_write)])
     async def api_unshelve(task_id: str, by: str = "the host"):
+        """Take a card off the later shelf, back into the queue."""
         from . import task_inbox
         if not await wq.submit(task_inbox.unshelve, db_path, task_id, by):
             raise HTTPException(status_code=404, detail="Task not found")
@@ -1288,6 +1320,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/tasks/{task_id}/decide", dependencies=[Depends(require_write)])
     async def api_task_decide(task_id: str, body: dict):
+        """Answer a decision: choice is an option's key, or other with text. For bridges (Slack, Trello) calling with the
+        operator's token on a person's behalf; a person's own token is refused, because agents never decide."""
         from . import task_decisions
         try:
             decision = task_decisions.decide(db_path, task_id, body.get("choice", ""), body.get("text", ""), body.get("by", "the host"))
@@ -1300,11 +1334,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/clock")
     async def api_clock():
+        """The server's time and the timers that are running."""
         from . import task_clock
         return {**task_clock.now(), "timers": task_clock.running(db_path)}
 
     @app.post("/api/timers/{name}", dependencies=[Depends(require_write)])
     async def api_timer_start(name: str, minutes: float, owner: str = "", note: str = ""):
+        """Start a named timer for a timed run (minutes), with an owner and a note."""
         from . import task_clock
         try:
             return task_clock.start(db_path, name, minutes, owner, note)
@@ -1313,6 +1349,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/timers/{name}", dependencies=[Depends(require_read)])
     async def api_timer_get(name: str):
+        """One timer: when it started, when it ends, and the report of what happened while it ran."""
         from . import task_clock
         timer = task_clock.get(db_path, name)
         if timer is None:
@@ -1363,6 +1400,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.delete("/api/timers/{name}", dependencies=[Depends(require_write)])
     async def api_timer_stop(name: str):
+        """Stop a named timer."""
         from . import task_clock
         return {"stopped": task_clock.stop(db_path, name)}
 
@@ -1370,6 +1408,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/attempts", dependencies=[Depends(require_write)])
     async def api_attempt_record(body: dict):
+        """Record one attempt at a card by a runner: the model, the outcome and the cost, so the three-times rule has data."""
         from . import task_attempts
         try:
             return task_attempts.record(db_path, body)
@@ -1378,11 +1417,13 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/attempts", dependencies=[Depends(require_read)])
     async def api_attempts(model: str | None = None, card: str | None = None, limit: int = 200):
+        """Recorded attempts, filtered by model or card."""
         from . import task_attempts
         return {"results": task_attempts.rows(db_path, model, card, limit)}
 
     @app.get("/api/attempts/summary", dependencies=[Depends(require_read)])
     async def api_attempts_summary(model: str | None = None):
+        """Attempts summed per model: how often each passes on the first try."""
         from . import task_attempts
         return {"results": task_attempts.summary(db_path, model)}
 

@@ -22,6 +22,16 @@ All notable changes to **total-recall** are documented here.
 - The header no longer pushes the page sideways between 1100 and 1200 px wide; the toast's Undo is readable.
 
 ### Docs and site
+- **The docs are on the website now**, beside the landing page: the guide, joining, teams, hosting, sharing, Slack and Trello,
+  the API guide, the work MCP, webhooks, the work loop, architecture and the security model, each with a sidebar and a "On this
+  page" list, on a phone as well as a desk.
+- **Every route, on one page**: all 73 operations of the Hive's API, grouped (cards, working a card, people's choices, MCP,
+  boards and people, following changes, runs, server, memory), each with its parameters and a curl line, and a filter.
+  It is drawn from `docs/openapi.json`, which `scripts/build_site_docs.py openapi` writes from the code and a test keeps true;
+  every route now has a docstring, and `PUT /api/boards/{name}/access` no longer duplicates its operation id.
+- **New pictures from the demo**: a decision through a UX lens (why it matters, the opinion, the agent's question) and
+  Settings › People. The old ones still showed a pricing decision. The docs say Settings › People, as the board does.
+- The landing page's links go to these pages instead of GitHub, and printing it shows every section.
 - **New README and site pictures from a new demo:** the questions an agent really asks mid-work, each with an honest one-line
   trade-off, in place of a pricing example that read like a pitch. `scripts/readme-pictures.cjs` makes them the same way each time.
 - The Pages deploy queues instead of cancelling (two quick merges no longer leave a red "cancelled"), and checks the live site

@@ -50,7 +50,7 @@ per new decision. Claude remote control opens a session on your computer from th
 | any time | Grooming agent | Refines cards with no Accept line, re-ranks cards whose blockers closed, and gives second opinions through lenses |
 | evening | **You, 2 minutes** | *The last 14 days* panel: how long decisions waited for you, what landed, what each agent finished and gave back |
 
-<p align="center"><img src="img/drawer-lenses.png" width="620" alt="A decision card: second opinions through lenses, UX and Cost asked for; a UX opinion from the grooming agent says what it sees, the risk and what it would do"></p>
+<p align="center"><img src="img/drawer-lenses.png" width="620" alt="A decision card through a lens: why it matters (a 120 MB import fails; three cards wait on it), the UX opinion the grooming agent left (the size is checked only after a two-minute upload; check it before), and the question the agent asked in the timeline."></p>
 
 **Second opinions through lenses.** On any card, ask for a second look through a lens: *fork* (is there a cheaper or
 reversible path?), *UX*, *security*, *data* or *cost*. The grooming agent answers on the card in three parts: what it sees,
@@ -68,7 +68,7 @@ Everyone works the same cards through the same contract. What differs is what ea
 
 | Role | Who | Claims work | Writes evidence | Decides | Merges | Spends tokens |
 |---|---|:-:|:-:|:-:|:-:|:-:|
-| **Host (admin)** | You, at the desk; anyone you make admin in **Settings › Team & access** | – | ✓ | **✓** | **✓** | prompts |
+| **Host (admin)** | You, at the desk; anyone you make admin in **Settings › People** | – | ✓ | **✓** | **✓** | prompts |
 | **Maintainer** | Someone you trust with the cards of their projects | – | ✓ | ✓ | – | – |
 | **Guest** | A colleague you invite with a link | – | comments | suggests only | – | – |
 | **Viewer** | Someone who only reads their projects | – | – | – | – | – |
@@ -137,7 +137,7 @@ Each open card shows its level, and `tr ladder` shows the evidence.
 
 ## A board for your team
 
-<p align="center"><img src="img/settings-team.png" width="840" alt="Settings, Team and access: a grid with a row per person and a column per board. Maya Chen is a maintainer of web-app, Priya Raman a viewer of api and web-app, Sam Okafor a guest of api. Below it, Invite someone: a name, a role, the boards they can open."></p>
+<p align="center"><img src="img/settings-team.png" width="840" alt="Settings, People: Alex, the admin at this computer, sees every board; Maya Chen is a maintainer of web-app, Priya Raman a viewer of api and web-app, Sam Okafor a guest of api. Below, what each role can do."></p>
 
 Everything a person changes about the board lives behind one button: **your name, top right** (on a phone, *Settings* in
 the tab bar or the menu). What a role may not use is not shown, and the server refuses it anyway.
@@ -145,7 +145,7 @@ the tab bar or the menu). What a role may not use is not shown, and the server r
 | Settings | Who sees it | What it is for |
 |---|---|---|
 | **You** | everyone | your role and the boards you see, text size, theme, notifications, sign out |
-| **Team & access** | admins | *Who can open which board*: tick a box or change a role and it is saved. *Invite someone* makes a personal link, shown once |
+| **People** | admins | Each person, their role and the boards they see; **Edit** changes them. *Invite someone* makes a personal link, shown once |
 | **AI model** | maintainers and admins | the model that drafts and grooms your cards: the board's own, or your own key for Claude, OpenAI or OpenRouter, with a *Test* button |
 | **Epics** | admins | the board's epics: a short code and what each delivers. The board filters by them and shows their progress |
 | **Board links** | admins, and each board's creator for their own board | each board's own places: its architecture page, the running target UI/UX, docs, README, repository and deployed environments. They show under the board's name, in every card and at the top of every agent's context pack |
@@ -169,7 +169,7 @@ add cards to it. Its title and description show at the top of the board.
 - **Who may create one:** maintainers and admins (on your own desk, you). A maintainer who sees only some boards sees the new
   one too, automatically. Viewers and guests do not get the button, and the server refuses them anyway.
 - **Who sees it:** at first, you (and everyone who sees every board). An admin may choose people when creating it. Then
-  **share it from the board itself** (below), or an admin ticks it in **Settings › Team & access**.
+  **share it from the board itself** (below), or an admin ticks it in **Settings › People**.
 - **Changing it:** the person who created it, or an admin, can edit its title and description, or **archive** it. There is no
   delete: an archived board leaves the switcher (*Show archived* brings it back) and its cards stay where they are.
 - **From a shell or an agent:** `tr boards` lists them with their cards, `tr board new <name> --title "..." --description
@@ -337,9 +337,9 @@ backup every night, checks it, and keeps the newest five plus weekly copies, so 
 |---|---|
 | The Explorer | This machine only. `EXPLORER_TOKEN` adds a token |
 | The Hive | `HIVE_SECRET` makes every route need a token, and MCP writes need a write token. Keep it off shared networks |
-| Other people | Each with a role and their projects, from **Settings › Team & access** on the board; over a private network |
+| Other people | Each with a role and their projects, from **Settings › People** on the board; over a private network |
 
-**Sharing the board.** You are the host. Open **Settings › Team & access** on the board, invite someone with a role (viewer, guest,
+**Sharing the board.** You are the host. Open **Settings › People** on the board, invite someone with a role (viewer, guest,
 maintainer or admin) and the projects they see, and send them the personal link it makes. Until you add someone, the board
 is yours alone. They reach it over a private network, for example:
 
