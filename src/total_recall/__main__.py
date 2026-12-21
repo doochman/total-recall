@@ -1410,6 +1410,10 @@ def main() -> None:
         "--no-browser", action="store_true", dest="no_browser",
         help="Do not auto-open the dashboard in the default browser",
     )
+    p_explore.add_argument(
+        "--hive", default=None, metavar="URL",
+        help="The Hive's address as your teammates reach it, for their join line and agent settings (default: $TR_HIVE_PUBLIC_URL)",
+    )
 
     # ── hive-server ───────────────────────────────────────────────────────────
     p_hive = sub.add_parser(
@@ -2248,6 +2252,8 @@ def main() -> None:
     elif args.cmd == "demo":
         _cmd_demo(args)
     elif args.cmd == "explore":
+        if getattr(args, "hive", None):
+            os.environ["TR_HIVE_PUBLIC_URL"] = args.hive.rstrip("/")   # what "Connect your agent" and join give teammates
         _cmd_explore(args.db or _default_db(), args.port, args.host, args.force,
                      no_browser=getattr(args, "no_browser", False))
     elif args.cmd == "hive-server":

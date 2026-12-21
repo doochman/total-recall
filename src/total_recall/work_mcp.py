@@ -143,6 +143,7 @@ LOCAL_ONLY = {"attach"}   # reads a file on the machine that runs the tools: nev
 # Hive sets it per call to itself with the caller's own token, so a teammate's agent keeps to that teammate's boards.
 _CONN: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("work_mcp_conn", default=None)
 _REMOTE: contextvars.ContextVar[bool] = contextvars.ContextVar("work_mcp_remote", default=False)
+_WHO: contextvars.ContextVar[str] = contextvars.ContextVar("work_mcp_agent", default="")   # the agent of the call in hand
 
 
 class WorkError(Exception):
@@ -168,6 +169,8 @@ def http(method: str, path: str, body: dict | None = None, raw: bytes | None = N
     headers = {} if raw is not None else {"Content-Type": "application/json"}
     if _token():
         headers["Authorization"] = f"Bearer {_token()}"
+    if _WHO.get():
+        headers["X-TR-Agent"] = _WHO.get()   # so the ledger names the agent on every change, not "api"
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(_hive() + path, data=data, method=method, headers=headers)
     try:
@@ -304,7 +307,7 @@ def _propose(args: dict) -> dict:
     if str(args.get("do") or "").strip():
         parts.append(f"**Do.** {str(args['do']).strip()}")
     parts.append(f"**Accept.** {accept}")
-    meta: dict[str, Any] = {"created_by": _agent(args), "source": "work-mcp"}
+    meta: dict[str, Any] = {"source": "work-mcp"}   # created_by: the Hive fills it from X-TR-Agent and the token's person
     options = args.get("options")
     if options:
         if not args.get("recommended"):
@@ -325,6 +328,7 @@ def _propose(args: dict) -> dict:
 
 
 def call_tool(name: str, args: dict) -> Any:
+    _WHO.set(_agent(args))
     if _REMOTE.get() and name in LOCAL_ONLY:
         raise WorkError(f"{name} reads a file on the machine that runs the tools, so it is not offered over HTTP: "
                         "run `total-recall mcp --work` locally to attach files")

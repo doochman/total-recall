@@ -81,6 +81,7 @@ def call(method, path, body=None, raw=None):
     headers = {} if raw is not None else {'Content-Type': 'application/json'}
     if TOKEN:
         headers['Authorization'] = 'Bearer ' + TOKEN
+    headers['X-TR-Agent'] = AGENT          # the ledger names who made the change, never just "api"
     try:
         with urllib.request.urlopen(urllib.request.Request(H + path, data=data, method=method, headers=headers), timeout=60) as r:
             return json.load(r)
