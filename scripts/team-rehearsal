@@ -8,12 +8,15 @@ database, and every step over HTTP with the token of the person (or that person'
 Two teams, Web (Maya, lead; Vic, viewer) and Payments (Raj, lead; Lee, added by Raj), three boards. Maya's agent needs work from
 Payments: it may not wait on a card it cannot open, so it asks; Payments' agent does not touch the request until Raj accepts it on
 the board; then it claims it, hands in and closes it, and Maya's card is free again with the hand-in in its context. A second
-request is declined on the board and comes back to Maya as a question. The portfolio shows each person only what they see.
+request is declined on the board and comes back to Maya as a question. Each team connects its own receiver to its own board (a
+webhook its lead sets up), and the Hive's own delivery loop signs and sends it only that board's changes. The portfolio shows each
+person only what they see, and the requests between their teams.
 Nothing here is mocked; the processes are stopped at the end. Needs the hive extra (pip install -e '.[hive]')."""
 from __future__ import annotations
 
 import json
 import os
+import threading
 import secrets
 import socket
 import subprocess
@@ -58,6 +61,31 @@ def call(base: str, method: str, path: str, token: str | None, body: object = No
         return code, raw.decode("utf-8", "replace")
 
 
+class Receiver:
+    """A team's own tool: a real HTTP server that records every webhook post."""
+
+    def __init__(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        self.got: list[tuple[dict, bytes]] = []
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                outer.got.append(({k.lower(): v for k, v in self.headers.items()}, self.rfile.read(int(self.headers.get("Content-Length") or 0))))
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = HTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.srv.server_port}/hook"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def events(self) -> list[dict]:
+        return [json.loads(b) for _, b in self.got]
+
+
 def wait_up(url: str, proc: subprocess.Popen, name: str) -> None:
     for _ in range(150):
         if proc.poll() is not None:
@@ -79,7 +107,8 @@ def main() -> int:
     secret = secrets.token_urlsafe(24)
     hport, bport = free_port(), free_port()
     hive, board = f"http://127.0.0.1:{hport}", f"http://127.0.0.1:{bport}"
-    env = {**os.environ, "TR_SERVER_MODE": "1", "HIVE_SECRET": secret, "TOTAL_RECALL_DB": db, "PYTHONPATH": str(ROOT / "src")}
+    env = {**os.environ, "TR_SERVER_MODE": "1", "HIVE_SECRET": secret, "TOTAL_RECALL_DB": db, "PYTHONPATH": str(ROOT / "src"),
+           "TR_WEBHOOK_ALLOW_PRIVATE": "1", "TR_WEBHOOK_EVERY": "2", "TR_BOARD_HOOKS": "1"}   # the receivers are on this computer
     for v in ("TR_BOARD_OWNERS", "TR_BOARD_GUEST_PROJECTS", "TR_TRUST_TAILSCALE"):
         env.pop(v, None)
     log = open(work / "servers.log", "w")
@@ -120,6 +149,22 @@ def main() -> int:
         check(code == 403, "a lead cannot give his team another board", code)
         code, got = call(hive, "GET", "/api/boards", tok["Lee"])
         check(code == 200 and {b["name"] for b in got["boards"]} == {"payments-api", "payments-ledger"}, "Lee now sees Payments' boards, and only those", got)
+
+        print("\nEach team connects its own tools to its own board")
+        from total_recall import webhooks as _wh
+        web_rx, pay_rx = Receiver(), Receiver()
+        code, got = call(board, "POST", "/boards/web-app/webhooks", tok["Maya"], {"url": web_rx.url})
+        check(code == 200 and str(got["webhook"].get("secret", "")).startswith("whsec_"), "Maya, Web's lead, adds a webhook on the board", got)
+        web_secret = got["webhook"]["secret"]
+        code, got = call(hive, "POST", "/api/boards/payments-api/webhooks", tok["Raj"], {"url": pay_rx.url, "kinds": ["request", "status"]})
+        check(code == 200, "Raj adds Payments' through the API, for requests and status changes", got)
+        pay_secret = got["webhook"]["secret"] if code == 200 else ""
+        code, _ = call(board, "POST", "/boards/web-app/webhooks", tok["Vic"], {"url": web_rx.url})
+        check(code == 403, "Vic, a viewer on Web, cannot", code)
+        code, _ = call(hive, "GET", "/api/boards/web-app/webhooks", tok["Raj"])
+        check(code == 404, "and Raj cannot even see Web's", code)
+        code, got = call(board, "GET", "/boards/web-app/webhooks", tok["Maya"])
+        check(code == 200 and web_secret not in json.dumps(got), "the secret is never shown again", got)
 
         print("\nMaya's agent needs Payments' work")
         code, got = call(hive, "POST", "/api/tasks", op, {"title": "Ledger reconciliation (internal)", "project": "payments-ledger",
@@ -204,7 +249,31 @@ def main() -> int:
         code, got = call(hive, "GET", "/api/inbox?project=web-app", tok["Maya"])
         check(any(i["id"] == card for i in got.get("items") or []), "as a question in her inbox", got)
 
+        print("\nEach team's receiver got its own board's changes, from the Hive itself")
+        deadline = time.time() + 12
+        while time.time() < deadline and not (any(e["kind"] == "comment" for e in web_rx.events())
+                                              and any(e["kind"] == "request.accept" for e in pay_rx.events())):
+            time.sleep(0.5)
+        time.sleep(2.5)                                           # one more pass, so nothing is still on its way
+        web_ev, pay_ev = web_rx.events(), pay_rx.events()
+        check(bool(web_ev) and all(e["project"] == "web-app" for e in web_ev), f"Web's receiver got {len(web_ev)} posts, all about web-app", web_ev)
+        check({"created", "comment"} <= {e["kind"] for e in web_ev}, "among them her card being made and the decline's question", [e["kind"] for e in web_ev])
+        check(all(_wh.verify(web_secret, b, h.get("x-tr-signature", "")) for h, b in web_rx.got), "every one signed with Web's own secret")
+        check(not any("Ledger" in (e.get("title") or "") for e in web_ev + pay_ev), "no post anywhere names the ledger card", web_ev + pay_ev)
+        check(bool(pay_ev) and all(e["project"] == "payments-api" for e in pay_ev)
+              and {e["kind"].split(".")[0] for e in pay_ev} <= {"request", "status"}, f"Payments' got {len(pay_ev)}: only payments-api, only the kinds it chose",
+              [(e["project"], e["kind"]) for e in pay_ev])
+        check("request.accept" in {e["kind"] for e in pay_ev} and all(_wh.verify(pay_secret, b, h.get("x-tr-signature", "")) for h, b in pay_rx.got),
+              "including Raj's accept, signed with Payments' secret", [e["kind"] for e in pay_ev])
+        code, got = call(board, "GET", "/boards/web-app/webhooks", tok["Maya"])
+        rows = (got.get("webhooks") or [{}])[0].get("deliveries") or [] if code == 200 else []
+        check(bool(rows) and all(200 <= r["status"] < 300 for r in rows), "Maya sees the deliveries on the board, all answered", rows[:3])
+
         print("\nThe portfolio, per person")
+        code, got = call(hive, "GET", "/api/portfolio", tok["Maya"])
+        states = {r["id"]: (r["state"], r.get("reason")) for r in got.get("requests") or []}
+        check(states.get(rid, ("",))[0] == "done" and states.get(rid2) == ("declined", "The finance team owns this export"),
+              "Maya's portfolio lists both requests: one delivered, one declined with its reason", got.get("requests"))
         code, got = call(hive, "GET", "/api/portfolio", tok["Lee"])
         check(code == 200 and {b["name"] for b in got["boards"]} == {"payments-api", "payments-ledger"}, "Lee sees Payments' boards only", got)
         code, got = call(hive, "GET", "/api/portfolio", tok["Ada"])

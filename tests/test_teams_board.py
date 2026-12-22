@@ -117,3 +117,42 @@ def test_the_portfolio_page_and_its_numbers_are_scoped(org):
     api = next(b for b in everyone["boards"] if b["name"] == "payments-api")
     assert api["requests_waiting"] == 1 and api["requests_in"] == 1
     assert [t["name"] for t in c.get("/teams", headers=h["raj"]).json()["teams"]] == ["payments"]
+
+
+def test_settings_teams_on_the_board_admin_makes_lead_adds_viewer_cannot(org):
+    c, h = org["c"], org["h"]
+    sam = _add(c, "Sam", "maintainer", [], "sam@x.com")
+    # the host (an admin) makes a team from Settings › Teams
+    r = c.post("/teams", json={"title": "Data", "boards": ["payments-ledger"], "members": ["sam@x.com"], "leads": ["sam@x.com"]})
+    assert r.status_code == 200, r.text
+    assert "payments-ledger" in [b["name"] for b in c.get("/boards", headers=sam).json()["boards"]]
+    # a maintainer cannot make one; a lead adds and removes members of their own team only
+    assert c.post("/teams", headers=h["maya"], json={"title": "Rogue"}).status_code == 403
+    assert c.patch("/teams/web", headers=h["maya"], json={"add_members": ["sam@x.com"]}).status_code == 200
+    assert "web-app" in [b["name"] for b in c.get("/boards", headers=sam).json()["boards"]]
+    assert c.patch("/teams/web", headers=h["maya"], json={"add_boards": ["payments-api"]}).status_code == 403
+    assert c.patch("/teams/payments", headers=h["maya"], json={"remove_members": ["raj@x.com"]}).status_code in (403, 404)
+    assert c.patch("/teams/web", headers=h["vic"], json={"remove_members": ["maya@x.com"]}).status_code == 403
+    assert c.delete("/teams/data", headers=h["maya"]).status_code == 403
+    assert c.delete("/teams/data").status_code == 200
+    assert "payments-ledger" not in [b["name"] for b in c.get("/boards", headers=sam).json()["boards"]]
+
+
+def test_settings_webhooks_on_the_board(org, monkeypatch):
+    from total_recall import board_hooks
+    c, h, db = org["c"], org["h"], org["db"]
+    monkeypatch.setenv("TR_WEBHOOK_ALLOW_PRIVATE", "1")
+    got = []
+    # Maya leads the web team: she sets up its board's hook on the board; Vic (a viewer on the team) cannot even list them
+    r = c.post("/boards/web-app/webhooks", headers=h["maya"], json={"url": "http://127.0.0.1:9/hook", "kinds": ["comment"]})
+    assert r.status_code == 200, r.text
+    hook = r.json()["webhook"]
+    assert c.get("/boards/web-app/webhooks", headers=h["vic"]).status_code == 403
+    assert c.post("/boards/payments-api/webhooks", headers=h["maya"], json={"url": "http://127.0.0.1:9/x"}).status_code == 404
+    c.post(f"/tasks/{org['card']}/comments", headers=h["maya"], json={"body": "hello"})
+    sent = board_hooks.look(db, post=lambda url, body, head: got.append((url, body, head)) or 204)
+    assert sent[hook["id"]] == 1 and got[0][0] == "http://127.0.0.1:9/hook"
+    from total_recall import webhooks
+    assert webhooks.verify(hook["secret"], got[0][1], got[0][2]["X-TR-Signature"])
+    assert c.patch(f"/boards/web-app/webhooks/{hook['id']}", headers=h["maya"], json={"paused": True}).json()["webhook"]["paused"]
+    assert c.delete(f"/boards/web-app/webhooks/{hook['id']}", headers=h["maya"]).json()["ok"]

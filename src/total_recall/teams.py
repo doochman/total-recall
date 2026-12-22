@@ -530,8 +530,18 @@ def portfolio(db_path: str, person: Mapping[str, Any] | None = None, now: float 
                  "requests_waiting": 0, "requests_in": 0, "requests_out": 0, "waits_on_other_boards": 0, "closed_7d": 0,
                  "decision_waits": []} for n in names}
     links: dict[tuple[str, str], int] = {}
+    asks: list[dict[str, Any]] = []
     for c in cards.values():
         m, b = c["meta"], c["meta"].get("project")
+        req = m.get("request") if isinstance(m.get("request"), dict) else None
+        if req and (b in names or req.get("from_board") in names) and (c["status"] in OPEN or c["updated"] > now - 7 * DAY):
+            # a request either side can read (the asking side reads the card it asked for): what it is and where it stands
+            asks.append({"id": c["id"], "title": c["title"], "to_board": b, "from_board": req.get("from_board"),
+                         "from_card": req.get("from_card") if req.get("from_board") in names else None,
+                         "state": "done" if c["status"] == "done" else req.get("state"), "status": c["status"],
+                         "asked_by": req.get("by"), "age_hours": round(max(0.0, now - float(req.get("at") or c["created"])) / 3600, 1),
+                         "reason": req.get("reason") if req.get("state") == DECLINED else None,
+                         "incoming": b in names, "outgoing": req.get("from_board") in names})
         if b not in stats:
             continue
         s = stats[b]
@@ -579,4 +589,5 @@ def portfolio(db_path: str, person: Mapping[str, Any] | None = None, now: float 
         out_teams.append({"name": t["name"], "title": t["title"], "boards": t["boards"], "members": len(t["members"]), **total})
     return {"teams": out_teams, "boards": out_boards,
             "dependencies": [{"from": a, "to": z, "open": n} for (a, z), n in sorted(links.items(), key=lambda kv: -kv[1])],
+            "requests": sorted(asks, key=lambda r: ({"waiting": 0, "accepted": 1}.get(r["state"], 2), -r["age_hours"])),
             "at": now}

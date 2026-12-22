@@ -518,6 +518,8 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),
     ("GET", re.compile(r"^/(portfolio|portfolio\.json|teams|request-boards)$"), "read"),           # teams and the portfolio: what the person sees (teams.py)   # the boards a person sees, who sees one, the roles
     ("PATCH", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),                # share a board: its creator or an admin (boards.py)
+    ("*", re.compile(r"^/boards/[A-Za-z0-9._-]+/webhooks(/[a-f0-9]+(/test)?)?$"), "edit"),   # its webhooks: creator, admin or team lead (board_hooks.py)
+    ("*", re.compile(r"^/teams(/[a-z0-9-]+)?$"), "edit"),                           # make or change a team: admins, a lead its members (teams.py)
     ("PUT", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),
     ("PUT", re.compile(r"^/settings/links/[A-Za-z0-9._-]+$"), "edit"),           # a board's links: its creator or an admin (boards.py)
     ("POST", re.compile(r"^/boards$"), "edit"),                                    # create one (boards.py: share_with is an admin's)

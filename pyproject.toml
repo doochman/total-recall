@@ -159,7 +159,7 @@ omit     = ["tools/build_repo_map.py"]
 [tool.coverage.report]
 skip_empty = true
 precision  = 0
-fail_under = 70   # measured 72% on 2026-12-15 (src, tools and scripts); CI fails below this
+fail_under = 70   # measured 75% of lines, 69% of branches on 2026-12-22 (src, tools and scripts); CI fails below this
 
 [tool.ruff]
 extend-exclude = ["benchmarks/runner_bench/fixture"]   # a deliberately broken fixture the runner benchmark repairs

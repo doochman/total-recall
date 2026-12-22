@@ -9,13 +9,13 @@
 <style>
   :root {
     --bg: #F5F2EC; --surface: #FFFFFF; --sunken: #ECE8E0; --ink: #1B1A22; --ink-2: #55525F; --ink-3: #6F6B7A; --line: #DDD8CE;
-    --accent: #5B45E0; --accent-soft: #ECE8FF; --good: #177A52; --warn: #9A5B00; --warn-soft: #FCEBCB; --bad: #B3261E;
+    --accent: #5B45E0; --accent-soft: #ECE8FF; --good: #177A52; --good-soft: #DDF3E8; --warn: #9A5B00; --warn-soft: #FCEBCB; --bad: #B3261E;
     --shadow: 0 1px 2px rgba(27,26,34,.06), 0 6px 20px rgba(27,26,34,.06);
     --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
   }
   [data-theme="dark"] {
     --bg: #150F26; --surface: #211A38; --sunken: #1A1430; --ink: #F3F0FF; --ink-2: #C5BEDD; --ink-3: #A39CBF; --line: #3A3157;
-    --accent: #A99BFF; --accent-soft: #2E2552; --good: #6EE7B7; --warn: #FCD34D; --warn-soft: #3B2E0E; --bad: #FCA5A5;
+    --accent: #A99BFF; --accent-soft: #2E2552; --good: #6EE7B7; --good-soft: #143629; --warn: #FCD34D; --warn-soft: #3B2E0E; --bad: #FCA5A5;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
   }
   * { box-sizing: border-box; }
@@ -59,7 +59,13 @@
     th, td { padding-left: .4rem; padding-right: .4rem; } th { font-size: .68rem; } }
   .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; padding: 1.2rem 1.4rem; max-width: 46rem; }
   .empty code, .lead code { background: var(--sunken); padding: .05rem .35rem; border-radius: 6px; font-size: .88em; }
-  @media (max-width: 640px) { main { padding: 1rem .9rem 3rem; } .nums { grid-template-columns: repeat(2, 1fr); } }
+  .reqs { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem 1.6rem; }
+  .reqs h3 { font-size: .95rem; margin: 0 0 .5rem; }
+  .reqs ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
+  .req { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .6rem .8rem; display: grid; gap: .2rem; }
+  .req a { font-weight: 650; color: inherit; } .req .st { justify-self: start; } .req .st.hot { background: var(--warn-soft); color: var(--warn); }
+  .req .st.ok { background: var(--good-soft); color: var(--good); } .req .why { font-style: italic; color: var(--ink-2); }
+  @media (max-width: 640px) { .reqs { grid-template-columns: 1fr; } main { padding: 1rem .9rem 3rem; } .nums { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
@@ -106,6 +112,20 @@ function render(p) {
     ? `<ul class="waits">${p.dependencies.map((d) => `<li>${boardLink(d.from)}<span class="arrow" aria-label="waits on">→</span>${boardLink(d.to)}
         <span class="n">${d.open === 1 ? 'one card' : `${d.open} cards`}</span></li>`).join('')}</ul>`
     : '<p class="muted">Nothing on your boards waits on another team right now.</p>');
+  const rq = p.requests || [];
+  const STATE = { waiting: ['Waiting to be accepted', 'hot'], accepted: ['Accepted: being worked', ''], declined: ['Declined', 'hot'], done: ['Delivered', 'ok'] };
+  const reqRow = (r) => { const [label, cls] = STATE[r.state] || [r.state, ''];
+    return `<li class="req"><span class="chip st ${cls}">${esc(label)}</span>
+      <a href="/board?project=${encodeURIComponent(r.incoming ? r.to_board : r.from_board)}#card=${encodeURIComponent(r.id)}">${esc(r.title)}</a>
+      <span class="muted">${esc(r.from_board || '?')} <span aria-label="asked">→</span> ${esc(r.to_board)} · ${hours(r.age_hours)} ago${r.asked_by ? ` · by ${esc(r.asked_by)}` : ''}</span>
+      ${r.reason ? `<span class="why">“${esc(r.reason)}”</span>` : ''}</li>`; };
+  out.push('<h2>Requests between teams</h2>');
+  if (!rq.length) out.push('<p class="muted">No open requests, and none closed this week. A card that needs another team\'s work asks them from <b>Order of work › Ask another team</b>.</p>');
+  else {
+    const inc = rq.filter((r) => r.incoming), outg = rq.filter((r) => r.outgoing && !r.incoming);
+    out.push(`<div class="reqs">${inc.length ? `<section><h3>Asked of your boards</h3><ul>${inc.map(reqRow).join('')}</ul></section>` : ''}
+      ${outg.length ? `<section><h3>Asked by your boards</h3><ul>${outg.map(reqRow).join('')}</ul></section>` : ''}</div>`);
+  }
   out.push('<h2>Every board</h2>');
   out.push(`<div class="tablewrap"><table><thead><tr><th scope="col">Board</th><th scope="col">Team</th><th scope="col">Open</th><th scope="col">Being worked</th>
     <th scope="col">To review</th><th scope="col">Decisions</th><th scope="col">Oldest decision</th><th scope="col">Median wait (14 d)</th>

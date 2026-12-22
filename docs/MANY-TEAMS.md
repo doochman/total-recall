@@ -18,7 +18,10 @@ everywhere they go ([SECURITY-MODEL.md](SECURITY-MODEL.md)).
 | A team's lead | add and remove the team's members |
 | Everyone | see the teams they are on, and teams that share a board with them |
 
-Make a team with the command line or the API. People must be on **Settings › People** first, and boards must exist.
+Make a team on the board (**Settings › Teams**), with the command line or with the API. People must be on **Settings › People**
+first, and boards must exist. On **Settings › Teams** everyone sees their teams and who is on them. A lead adds people by their
+login and removes them, an admin makes and changes teams, and a board's creator opens or closes the board to requests from other
+teams.
 
 ```bash
 tr-board teams create "Payments" --boards payments-api,payments-ledger --members raj@x.com,lee@x.com --leads raj@x.com
@@ -82,6 +85,17 @@ boards with open requests between them.
 
 It shows each person only the boards they see. An admin sees all of them, and a viewer on one team sees that team's boards.
 
+Under **Requests between teams** it lists each request either side can read: those asked of your boards and those your boards
+asked. Each shows where it stands (waiting to be accepted, accepted, declined with the reason, or delivered), how long ago it was
+asked and by whom. The asking team never learns the receiving team's other cards; the receiving team never learns the asking
+card's id.
+
+## Each team's own tools
+
+A team connects its own chat bot, CI job or dashboard to its own boards: **Settings › Webhooks**, for the board's creator, an
+admin, or the team's lead. Every change on that board, and only that board, is posted to the team's address, signed with that
+hook's own secret. See [Webhooks](WEBHOOKS.md#a-boards-own-webhooks).
+
 ## Try it
 
 ```bash
@@ -90,13 +104,14 @@ scripts/team-rehearsal
 
 It starts a Hive in server mode and the board, each as its own process, on a scratch database. Then it runs two teams through
 the whole flow over HTTP with each person's own token: making the teams, a refused blocker, a request, triage on the board, the
-delivery, a decline and the portfolio. It prints one line per check and runs in CI (`tests/test_team_rehearsal.py`).
+delivery, a decline, each team's own webhook (delivered by the Hive itself to a real receiver, and checked for its signature and
+that it names no other board's card) and the portfolio. It prints one line per check and runs in CI
+(`tests/test_team_rehearsal.py`).
 
 ## Not built yet
 
 - **A different role per board** (an editor on your own board and a reader on another team's). One role per person is a
   recorded security decision. Changing it is a decision for the owner, not a default.
-- **A notification channel per team.** Today one set of channels serves the server. Channels per team wait on the decision
-  about webhooks managed from the board.
-- **Teams on the board's Settings page.** Teams are made with the command line or the API for now. The board shows them on the
-  portfolio.
+- **Slack, Teams or Discord per team** in their own message format ([NOTIFY.md](NOTIFY.md) is still one set for the server). A
+  team can point a board webhook at its own small relay today.
+- **Adding someone to a team from a list.** A lead adds people by login; only an admin sees the whole People page.

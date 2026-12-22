@@ -167,12 +167,33 @@ exact edits and one-file fixes reliably and little more: a tool, not a worker
 50 agents at a p95 of 73 ms, and a board of 52,000 cards at 29 ms
 ([results](https://doochman.github.io/total-recall/docs/architecture.html#data-and-scale)).
 
-## Status
+## Maturity
 
-Young, and in daily use: 0.5 is the first public release, run by its author as a squad server on several real projects.
-Nearly 1,500 tests run in CI on Python 3.10 to 3.13, with CodeQL and OpenSSF Scorecard on every change. Next: two people on
-one squad server daily, decisions from Slack and Trello, and an outside squad joining in under ten minutes. The roadmap and
-its gates are on [the website](https://doochman.github.io/total-recall/#roadmap).
+**Beta.** 0.5.2 is the first public release. Its author runs it as a squad server every day on several real projects; it is not
+yet proven with a second daily user or a second team. Measured on 22 December 2026:
+
+| | |
+|---|---|
+| Tests | 1,528 pass in CI on Python 3.10 to 3.13, none failing; CodeQL and OpenSSF Scorecard on every change |
+| Coverage, everything | 75% of lines, 69% of branches (the package, the board and the scripts; CI fails below 70%) |
+| Coverage, the backlog | 88% of lines, 83% of branches (the API, access rules, teams, cards, the inbox, the board) |
+| How tests run | about 260 call functions directly, 760 drive the API or the board with each person's token, 520 are in files that start real processes |
+| End to end | a 55-check rehearsal runs two teams on a real server in server mode on every build; every API example on the site is re-run |
+| Least covered | the older memory library (4% to 34%) and paths that need outside services (email sign-in, Slack, Trello) |
+| Real use | one squad server: 8 boards, 1,472 cards, 729 closed, 330 decisions answered by people; used on each of the last 14 days by one person, on one day by a second |
+
+Reproduce: `pytest --cov --cov-branch` and `scripts/team-rehearsal`.
+
+**Roadmap.** Each step has a gate from real use ([details and gates](https://doochman.github.io/total-recall/#roadmap)):
+
+1. **Release and use it daily.** Built. Gate not met: it needs two people using it daily for two weeks.
+2. **Decide where you already are** (Slack, Teams, Discord, Trello, webhooks, the phone app). Mostly built; a week of a
+   stakeholder deciding from Slack or Trello is next.
+3. **Safe to rely on** (verified sign-in, secret redaction, expiring links, backups and a restore drill, load tests). Mostly
+   built; an outside squad joining in under ten minutes is next.
+4. **Many teams on one server** (teams, requests between teams, the portfolio, each board's own webhooks). Built; proven only in
+   the rehearsal so far, not yet by two real teams.
+5. **Organisation** (Postgres, two Hive instances, an outside security review). Later, when a written limit is crossed.
 
 <details><summary><b>Do I need Claude? Can I use local models?</b></summary>
 

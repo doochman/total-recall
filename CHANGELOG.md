@@ -17,7 +17,14 @@ All notable changes to **total-recall** are documented here.
   waits on whom.
 - **A card can wait only on cards you can open.** `blocked_by` with a personal token refuses a card on a board you cannot see,
   and says to ask that team; a hidden blocker shows its board and status, never its title.
-- `scripts/team-rehearsal` runs two teams through all of it on a real Hive and board in server mode, in CI.
+- **A board's own webhooks.** Its creator, an admin or its team's lead adds them on **Settings › Webhooks** (or
+  `/api/boards/{name}/webhooks`): only that board's changes, signed with the hook's own secret, delivered by the Hive itself, with
+  the last 20 deliveries, test, pause and remove. Private addresses are refused unless the host allows them.
+- **Settings › Teams** on the board: your teams and who is on them; leads add and remove members, admins make and change teams,
+  a board's creator opens or closes it to requests.
+- **The portfolio lists the requests between teams**, each with where it stands and, when declined, why.
+- `PATCH /api/boards/{name}` takes `requests` (open or closed), as the board already did.
+- `scripts/team-rehearsal` runs two teams through all of it on a real Hive and board in server mode, in CI (55 checks).
 
 ### For agents and the tools you build
 - **The work MCP signs with your `X-TR-Agent` header**, says when a board name is misspelt (and refuses to file a card on a
@@ -35,6 +42,9 @@ All notable changes to **total-recall** are documented here.
 - The header no longer pushes the page sideways between 1100 and 1200 px wide; the toast's Undo is readable.
 
 ### Docs and site
+- **Maturity, measured**, in the README and on the site (`#roadmap`): beta; 1,528 tests; coverage 75% of lines and 69% of
+  branches overall, 88% and 83% in the backlog itself; the 55-check team rehearsal; real use; and each roadmap step's gate with
+  where it stands now. A new step, "Many teams on one server", is built and not yet used by two real teams.
 - **Worked API examples, proven on every build.** The 22 routes you use most show a call in curl, Python and JavaScript and the
   answer a real Hive gave to it (`docs/api-examples.json`, run against the demo board). A test runs each one again and the Python
   tab as written, so an example cannot rot. Put your Hive's address in once and every example on the site uses it.
