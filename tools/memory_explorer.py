@@ -447,13 +447,44 @@ async def route_tasks(request: Request) -> JSONResponse:
         finally:
             conn.close()
         person = _person(request)
+        from total_recall import teams as _teams
+        # Requests this person's boards made of other teams: not theirs to work, so not on their board, but theirs to read
+        # (the card that waits on one shows it, and opens it read-only). Only for people with a list of boards.
+        shared = [t for t in tasks if not _people.sees(person, (t.get("metadata") or {}).get("project"))
+                  and _teams.sees_card(person, t.get("metadata"))]
         tasks = [t for t in tasks if _people.sees(person, (t.get("metadata") or {}).get("project"))]
         files, notes = _tf.counts(_db_path_global), _tn.counts(_db_path_global)
-        for t in tasks:
+        for t in tasks + shared:
             t["attachments"], t["comments"] = files.get(t["id"], 0), notes.get(t["id"], 0)
-        return JSONResponse({"tasks": tasks, "count": len(tasks)})
+        return JSONResponse({"tasks": tasks, "count": len(tasks), "shared": shared})
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+async def route_task_ask(request: Request) -> JSONResponse:
+    """POST /tasks/{id}/ask {board, title, accept, description?, priority?} — ask another team for work this card needs: a request
+    on their board, shared with this one (read and comment only), and this card waits on it (teams.ask)."""
+    from total_recall import teams as _teams
+    try:
+        data = await request.json()
+    except Exception:
+        return JSONResponse({"error": "send JSON"}, status_code=400)
+    if not isinstance(data, dict):
+        return JSONResponse({"error": "send a JSON object"}, status_code=400)
+    desc = str(data.get("description") or "").strip()
+    accept = " ".join(str(data.get("accept") or "").split())
+    if accept:
+        desc = (desc + "\n\n" if desc else "") + "**Accept.** " + accept
+    person = _person(request)
+    try:
+        priority = int(data.get("priority", 10))
+        made = _teams.ask(_db_path_global, request.path_params["task_id"], str(data.get("board") or ""), str(data.get("title") or ""),
+                          desc, priority, (person or {}).get("name") or "board")
+    except KeyError:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    except (TypeError, ValueError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    return JSONResponse(made)
 
 
 async def route_task_projects(request: Request) -> JSONResponse:
@@ -514,6 +545,16 @@ async def route_task_update(request: Request) -> JSONResponse:
         except (TypeError, ValueError):
             prio = None
         meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else None
+        if data.get("status") is not None or (meta and "request" in meta):
+            from total_recall import teams as _teams
+            conn = _conn()
+            try:
+                was = task_ops.get(conn, task_id)
+            finally:
+                conn.close()
+            problem = was and _teams.update_problem(was.get("metadata"), data.get("status"), meta)
+            if problem:
+                return JSONResponse({"error": problem}, status_code=409)
         given = {k: (str(data[k]) if data.get(k) is not None else None) for k in ("title", "status", "branch", "description")}
         if all(v is None for v in given.values()) and prio is None and meta is None:
             return JSONResponse({"error": "nothing to update"}, status_code=400)
@@ -666,9 +707,10 @@ async def route_board_change(request: Request) -> JSONResponse:
     try:
         data = await request.json()
         if not isinstance(data, dict):
-            raise ValueError("send {title?, description?, archived?}")
+            raise ValueError("send {title?, description?, archived?, requests?}")
         board = _boards.update(_db_path_global, _person(request), name, title=data.get("title"), description=data.get("description"),
-                               archived=None if data.get("archived") is None else bool(data.get("archived")))
+                               archived=None if data.get("archived") is None else bool(data.get("archived")),
+                               requests=data.get("requests"))
     except KeyError:
         return JSONResponse({"error": "Not found"}, status_code=404)
     except _boards.Refused as exc:
@@ -1188,6 +1230,27 @@ async def route_unshelve(request: Request) -> JSONResponse:
     from total_recall import task_inbox as _ti
     ok = _ti.unshelve(_db_path_global, request.path_params["task_id"], _actor(request, None))
     return JSONResponse({"ok": ok}, status_code=200 if ok else 404)
+
+
+async def route_portfolio(request: Request):
+    """GET /portfolio — the teams and boards this person sees, side by side (tools/portfolio.html); /portfolio.json is its data
+    (total_recall.teams.portfolio): open work, decisions waiting, requests between teams and the dependencies between boards."""
+    from total_recall import teams as _teams
+    if request.url.path.endswith(".json"):
+        return JSONResponse(_teams.portfolio(_db_path_global, _person(request)))
+    return HTMLResponse(headers={"Cache-Control": "no-store"}, content=(_HERE / "portfolio.html").read_text(encoding="utf-8"))
+
+
+async def route_teams(request: Request) -> JSONResponse:
+    """GET /teams — the teams this person sees, with their boards and members (total_recall.teams)."""
+    from total_recall import teams as _teams
+    return JSONResponse({"teams": _teams.list_teams(_db_path_global, _person(request))})
+
+
+async def route_request_boards(request: Request) -> JSONResponse:
+    """GET /request-boards[?exclude=board] — where this person may ask for work: the open boards of every team (teams.request_targets)."""
+    from total_recall import teams as _teams
+    return JSONResponse({"boards": _teams.request_targets(_db_path_global, _person(request), request.query_params.get("exclude") or "")})
 
 
 async def route_vision(request: Request) -> HTMLResponse:
@@ -1999,6 +2062,29 @@ class BoardAccess:
     def __init__(self, app):
         self.app = app
 
+    def _card_of(self, path: str) -> tuple[bool, dict]:
+        """(is this path about one card, that card's metadata). A card that does not exist has none."""
+        from total_recall import task_files as _tf
+        from total_recall import task_ops
+        m, f = self._TASK.match(path), self._FILE.match(path)
+        if not m and not f:
+            return False, {}
+        task_id = m.group(1) if m else ((_tf.get(_db_path_global, f.group(1)) or {}).get("task_id") or "")
+        conn = _conn()
+        try:
+            card = task_ops.get(conn, task_id) if task_id else None
+        finally:
+            conn.close()
+        return True, ((card or {}).get("metadata") or {})
+
+    @staticmethod
+    def _shared_ok(person: dict, meta: dict, method: str, path: str) -> bool:
+        """A request another team's board holds for one of this person's boards: they read it and comment, nothing else (teams.py)."""
+        from total_recall import teams as _teams
+        if not _teams.sees_card(person, meta):
+            return False
+        return method in ("GET", "HEAD") or (method == "POST" and path.endswith("/comments"))
+
     def _project_of(self, path: str) -> tuple[bool, str | None]:
         """(is this path about one card, that card's project). A card that does not exist has no project."""
         from total_recall import task_files as _tf
@@ -2110,8 +2196,8 @@ class BoardAccess:
         if person["role"] == _people.ADMIN:
             if person.get("projects") is not None:
                 # An admin given some boards gets the same card check as everyone (lists already hide the rest; the Hive agrees).
-                about_a_card, project = self._project_of(path)
-                if about_a_card and not _people.sees(person, project):
+                about_a_card, meta = self._card_of(path)
+                if about_a_card and not _people.sees(person, meta.get("project")) and not self._shared_ok(person, meta, method, path):
                     return await JSONResponse({"error": "Not found"}, status_code=404)(scope, receive, send)
             return await self.app(scope, receive, send)
         if path in ("/", "/memory") and method == "GET":   # the memory explorer is the host's: everyone else goes to the board
@@ -2130,8 +2216,8 @@ class BoardAccess:
                 return await JSONResponse({"error": f"Not found: {path}. Cards are under /api/tasks on the Hive (its /docs "
                                                     "lists every route), or /tasks on the board."}, status_code=404)(scope, receive, send)
             return await JSONResponse({"error": _people.REFUSAL}, status_code=403)(scope, receive, send)
-        about_a_card, project = self._project_of(path)
-        if about_a_card and not _people.sees(person, project):
+        about_a_card, meta = self._card_of(path)
+        if about_a_card and not _people.sees(person, meta.get("project")) and not self._shared_ok(person, meta, method, path):
             return await JSONResponse({"error": "Not found"}, status_code=404)(scope, receive, send)
         return await self.app(scope, receive, send)
 
@@ -2244,10 +2330,15 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/tasks/reorder",   route_task_reorder, methods=["POST"]),
             Route("/tasks/draft",     route_task_draft,   methods=["POST"]),
             Route("/tasks/{task_id}/groom", route_task_groom, methods=["POST"]),
+            Route("/tasks/{task_id}/ask", route_task_ask, methods=["POST"]),
             Route("/tasks/{task_id}", route_task_update, methods=["PATCH"]),
             Route("/tasks/{task_id}/history", route_task_history, methods=["GET"]),
             Route("/board",           route_board),
             Route("/vision",          route_vision),
+            Route("/portfolio",       route_portfolio),
+            Route("/portfolio.json",  route_portfolio),
+            Route("/teams",           route_teams),
+            Route("/request-boards",  route_request_boards),
             Route("/inbox",           route_inbox),
             Route("/prompts",         route_prompt, methods=["POST"]),
             Route("/ai/test",         route_ai_test, methods=["POST"]),

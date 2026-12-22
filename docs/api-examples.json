@@ -25,6 +25,7 @@
      "archived": false,
      "count": 6,
      "registered": false,
+     "requests": "open",
      "can_change": true,
      "can_manage": true,
      "audience": {
@@ -41,6 +42,7 @@
      "archived": false,
      "count": 17,
      "registered": false,
+     "requests": "open",
      "can_change": true,
      "can_manage": true,
      "audience": {
@@ -222,6 +224,7 @@
     "returned": 0,
     "stalled": 1,
     "you": 1,
+    "request": 0,
     "red": 0
    },
    "working": [
@@ -299,7 +302,8 @@
     "project": "web-app"
    },
    "open_blockers": [],
-   "blocks": []
+   "blocks": [],
+   "blockers": []
   }
  },
  "PATCH /api/tasks/{task_id}": {
@@ -685,6 +689,7 @@
     "archived": false,
     "count": 0,
     "registered": true,
+    "requests": "open",
     "can_change": true,
     "can_manage": true,
     "audience": {

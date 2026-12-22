@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teams · Total Recall</title>
+<meta name="theme-color" content="#5B45E0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%235B45E0%27/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #F5F2EC; --surface: #FFFFFF; --sunken: #ECE8E0; --ink: #1B1A22; --ink-2: #55525F; --ink-3: #6F6B7A; --line: #DDD8CE;
+    --accent: #5B45E0; --accent-soft: #ECE8FF; --good: #177A52; --warn: #9A5B00; --warn-soft: #FCEBCB; --bad: #B3261E;
+    --shadow: 0 1px 2px rgba(27,26,34,.06), 0 6px 20px rgba(27,26,34,.06);
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  [data-theme="dark"] {
+    --bg: #150F26; --surface: #211A38; --sunken: #1A1430; --ink: #F3F0FF; --ink-2: #C5BEDD; --ink-3: #A39CBF; --line: #3A3157;
+    --accent: #A99BFF; --accent-soft: #2E2552; --good: #6EE7B7; --warn: #FCD34D; --warn-soft: #3B2E0E; --bad: #FCA5A5;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: .8rem 1.4rem;
+           display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; }
+  header .muted { margin-left: auto; }
+  main { max-width: 1400px; margin: 0 auto; padding: 1.2rem 1.4rem 4rem; }
+  .muted { color: var(--ink-3); font-size: .9rem; }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .7rem; }
+  .lead { color: var(--ink-2); max-width: 60rem; margin: .2rem 0 1rem; }
+  .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+  .team { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; box-shadow: var(--shadow); }
+  .team h3 { margin: 0 0 .2rem; font-size: 1.1rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .45rem 0 .8rem; }
+  .chip { background: var(--sunken); border-radius: 999px; padding: .1rem .6rem; font-size: .8rem; font-weight: 650; color: var(--ink-2); text-decoration: none; }
+  a.chip:hover { background: var(--accent-soft); color: var(--accent); }
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .num { background: var(--sunken); border-radius: 10px; padding: .5rem .6rem; }
+  .num b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .num span { font-size: .78rem; color: var(--ink-3); font-weight: 650; }
+  .num.hot { background: var(--warn-soft); } .num.hot b { color: var(--warn); }
+  .waits { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; max-width: 46rem; }
+  .waits li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .6rem .9rem; display: flex; align-items: center; gap: .7rem; }
+  .waits .arrow { color: var(--ink-3); }
+  .waits .n { margin-left: auto; font-weight: 750; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .92rem; }
+  th, td { text-align: right; padding: .5rem .7rem; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); background: var(--sunken); }
+  tr:last-child td { border-bottom: 0; }
+  td.hot { color: var(--warn); font-weight: 750; }
+  .tablewrap { overflow-x: auto; }
+  td .chip { white-space: nowrap; }
+  /* A phone keeps what someone acts on: the board, open work, decisions, requests to triage, what waits on another team. */
+  @media (max-width: 640px) { th:nth-child(2), td:nth-child(2), th:nth-child(4), td:nth-child(4), th:nth-child(5), td:nth-child(5),
+    th:nth-child(7), td:nth-child(7), th:nth-child(8), td:nth-child(8), th:nth-child(11), td:nth-child(11) { display: none; }
+    th, td { padding-left: .4rem; padding-right: .4rem; } th { font-size: .68rem; } }
+  .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; padding: 1.2rem 1.4rem; max-width: 46rem; }
+  .empty code, .lead code { background: var(--sunken); padding: .05rem .35rem; border-radius: 6px; font-size: .88em; }
+  @media (max-width: 640px) { main { padding: 1rem .9rem 3rem; } .nums { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Teams</h1>
+  <a href="/board">← The board</a>
+  <span class="muted" id="at" aria-live="polite"></span>
+</header>
+<main id="main"><p class="muted">Loading…</p></main>
+<script>
+document.documentElement.dataset.theme = localStorage.getItem('tr-theme') || 'light';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hours = (h) => h == null ? '–' : h < 1 ? '<1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
+const boardLink = (b) => `<a class="chip" href="/board?project=${encodeURIComponent(b)}">${esc(b)}</a>`;
+const num = (n, label, hot) => `<div class="num${hot ? ' hot' : ''}"><b>${esc(n)}</b><span>${esc(label)}</span></div>`;
+
+function teamCard(t) {
+  return `<article class="team" aria-labelledby="t-${esc(t.name)}">
+    <h3 id="t-${esc(t.name)}">${esc(t.title)}</h3>
+    <span class="muted">${t.members === 1 ? 'one person' : `${t.members} people`} · ${t.boards.length === 1 ? 'one board' : `${t.boards.length} boards`}</span>
+    <div class="chips">${t.boards.map(boardLink).join('') || '<span class="muted">No boards you can see</span>'}</div>
+    <div class="nums">
+      ${num(t.open, 'open')}${num(t.in_progress, 'being worked')}${num(t.needs_review, 'to review', t.needs_review > 0)}
+      ${num(t.decisions, `decisions · oldest ${hours(t.oldest_decision_hours)}`, t.oldest_decision_hours > 4)}
+      ${num(t.requests_waiting, 'requests to triage', t.requests_waiting > 0)}${num(t.waits_on_other_boards, 'waiting on another team', t.waits_on_other_boards > 0)}
+    </div>
+    <p class="muted" style="margin:.7rem 0 0">${t.closed_7d} closed this week · ${t.requests_in} asked of them · ${t.requests_out} asked by them</p>
+  </article>`;
+}
+
+function render(p) {
+  const out = [];
+  out.push(`<p class="lead">Each team works its own boards with its own agents. A team that needs another team's work <b>asks</b> from the card
+    that needs it; the request waits in the other team's inbox until a person there accepts or declines it. Numbers are for the boards you can see.</p>`);
+  if (!p.teams.length) {
+    out.push(`<div class="empty"><b>No teams yet.</b> An admin makes one from boards and people already on this board:
+      <code>tr-board teams create "Payments" --boards payments-api --members raj,lee --leads raj</code>, or <code>POST /api/teams</code>.
+      The boards below still work as before.</div>`);
+  } else {
+    out.push(`<div class="teams">${p.teams.map(teamCard).join('')}</div>`);
+  }
+  out.push('<h2>Who waits on whom</h2>');
+  out.push(p.dependencies.length
+    ? `<ul class="waits">${p.dependencies.map((d) => `<li>${boardLink(d.from)}<span class="arrow" aria-label="waits on">→</span>${boardLink(d.to)}
+        <span class="n">${d.open === 1 ? 'one card' : `${d.open} cards`}</span></li>`).join('')}</ul>`
+    : '<p class="muted">Nothing on your boards waits on another team right now.</p>');
+  out.push('<h2>Every board</h2>');
+  out.push(`<div class="tablewrap"><table><thead><tr><th scope="col">Board</th><th scope="col">Team</th><th scope="col">Open</th><th scope="col">Being worked</th>
+    <th scope="col">To review</th><th scope="col">Decisions</th><th scope="col">Oldest decision</th><th scope="col">Median wait (14 d)</th>
+    <th scope="col">Requests to triage</th><th scope="col">Waiting on others</th><th scope="col">Closed (7 d)</th></tr></thead><tbody>
+    ${p.boards.map((b) => `<tr><td>${boardLink(b.name)}</td><td>${esc(b.teams.join(', ') || '–')}</td><td>${b.open}</td><td>${b.in_progress}</td>
+      <td class="${b.needs_review ? 'hot' : ''}">${b.needs_review}</td><td>${b.decisions}</td><td class="${b.oldest_decision_hours > 4 ? 'hot' : ''}">${hours(b.oldest_decision_hours)}</td>
+      <td>${hours(b.median_decision_hours_14d)}</td><td class="${b.requests_waiting ? 'hot' : ''}">${b.requests_waiting}</td><td>${b.waits_on_other_boards}</td><td>${b.closed_7d}</td></tr>`).join('')
+      || '<tr><td colspan="11" class="muted">No boards yet.</td></tr>'}
+    </tbody></table></div>`);
+  document.getElementById('main').innerHTML = out.join('');
+  document.getElementById('at').textContent = 'Updated ' + new Date(p.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+async function load() {
+  try {
+    const r = await fetch('/portfolio.json', { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    render(await r.json());
+  } catch (err) {
+    document.getElementById('main').innerHTML = `<div class="empty"><b>The portfolio did not load.</b> ${esc(err.message)}</div>`;
+  }
+}
+load();
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+</script>
+</body>
+</html>

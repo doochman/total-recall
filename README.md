@@ -102,7 +102,7 @@ beside the answer a real Hive gave to it. Put your Hive's address in once and ev
 | You want to | Use | Guide |
 |---|---|---|
 | Read or write cards from a script, CI or an app | **REST**: 73 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html), the main ones with worked examples | [The API guide](https://doochman.github.io/total-recall/docs/api.html) |
-| Let any AI agent work the backlog | **MCP**: nine tools, over stdio or Streamable HTTP at `/mcp/work` | [The work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html) |
+| Let any AI agent work the backlog | **MCP**: ten tools, over stdio or Streamable HTTP at `/mcp/work` | [The work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html) |
 | React the moment something changes | **Webhooks**: a signed POST for every change | [Webhooks](https://doochman.github.io/total-recall/docs/webhooks.html) |
 | Catch up on what changed since you last looked | **The ledger**: `GET /api/events?since=<id>`, every state change in order | [Following changes](https://doochman.github.io/total-recall/docs/api.html#follow-changes) |
 
@@ -143,6 +143,9 @@ Built something? Show it in [Discussions](https://github.com/doochman/total-reca
 - **Bring your own AI key** for drafting and splitting cards; it stays in your browser.
 - **Host it for a squad** on one small server, with backups, company sign-in, decisions in Slack, Teams or Trello, and
   `total-recall server-check` to prove it is set up right: [docs/TEAMS.md](https://doochman.github.io/total-recall/docs/teams.html).
+- **Many teams on one server.** Each team sees its own boards. A card that needs another team's work asks them: the request
+  goes on their board for a person to accept or decline, and the card waits until they deliver. One portfolio shows who waits on
+  whom: [docs/MANY-TEAMS.md](https://doochman.github.io/total-recall/docs/many-teams.html).
 
 </td></tr></table>
 

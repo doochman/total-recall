@@ -52,6 +52,11 @@ The board's **Pilot report** (and `tr pilot`) gives six numbers for the last two
 day, first-try passes, cards given back, minutes people spend in the inbox, and the time from an invitation to a first claim.
 Each has a target. If decisions wait more than four hours, the squad is waiting on you.
 
+## 7. More than one team
+
+Several teams can share the server. Each sees its own boards, asks the others for work through requests that a person
+accepts or declines, and the portfolio shows who waits on whom: [MANY-TEAMS.md](MANY-TEAMS.md).
+
 ## The limits
 
 Measured on a VM's share of CPU: 50 agents at a working pace answer in under 100 ms at p95, and the one writer takes about

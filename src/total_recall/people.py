@@ -515,7 +515,8 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
     ("POST", re.compile(r"^/presence$"), "read"),
     ("PUT", re.compile(r"^/whoami/name$"), "read"),                                    # your own name: anyone the board knows
-    ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),   # the boards a person sees, who sees one, the roles
+    ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),
+    ("GET", re.compile(r"^/(portfolio|portfolio\.json|teams|request-boards)$"), "read"),           # teams and the portfolio: what the person sees (teams.py)   # the boards a person sees, who sees one, the roles
     ("PATCH", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),                # share a board: its creator or an admin (boards.py)
     ("PUT", re.compile(r"^/boards/[A-Za-z0-9._-]+/access$"), "edit"),
     ("PUT", re.compile(r"^/settings/links/[A-Za-z0-9._-]+$"), "edit"),           # a board's links: its creator or an admin (boards.py)
@@ -524,7 +525,7 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
     ("POST", re.compile(r"^/tasks/[^/]+/act$"), "edit"),                 # a person's choice on a card: back, later, done, trash
-    ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve))$"), "edit"),
+    ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve|ask))$"), "edit"),
     ("PATCH", re.compile(r"^/tasks/[^/]+$"), "edit"),
     ("DELETE", re.compile(r"^/attachments/[^/]+$"), "edit"),
     ("DELETE", re.compile(r"^/tasks/[^/]+$"), "delete"),

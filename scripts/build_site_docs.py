@@ -29,7 +29,8 @@ SITE = "https://doochman.github.io/total-recall"
 PAGES = [
     ("Start", [("GUIDE.md", "guide", "The guide"), ("JOINING.md", "joining", "Joining a squad")]),
     ("For a team", [("TEAMS.md", "teams", "Teams"), ("HOSTING.md", "hosting", "Hosting"),
-                    ("SHARING-THE-BOARD.md", "sharing", "Sharing the board"), ("NOTIFY.md", "notify", "Slack, Teams, Discord"),
+                    ("SHARING-THE-BOARD.md", "sharing", "Sharing the board"),
+                    ("MANY-TEAMS.md", "many-teams", "Many teams"), ("NOTIFY.md", "notify", "Slack, Teams, Discord"),
                     ("TRELLO.md", "trello", "Trello"), ("NIGHT-SHIFT.md", "night-shift", "The night shift")]),
     ("Build on it", [("API.md", "api", "The API guide"), (None, "reference", "Every route"), ("WORK-MCP.md", "work-mcp", "The work MCP"),
                      ("WEBHOOKS.md", "webhooks", "Webhooks"), ("HARNESS.md", "harness", "The work loop")]),
@@ -47,6 +48,8 @@ GROUPS = [
      r"/(next|claim|heartbeat|release|handoff|context)$|^/api/tasks/next$"),
     ("People's choices", "Decisions and a person's choices on a card: what waits on people, and the answers.",
      r"/(act|decide|unshelve)$|^/api/(inbox|groom|shelf)$"),
+    ("Many teams", "Teams, requests between teams' boards, and the portfolio of every board you see.",
+     r"^/api/(teams|portfolio|request-boards)|/ask$"),
     ("Agents over MCP", "The work tools for agent hosts, over Streamable HTTP.", r"^/mcp/"),
     ("Boards and people", "Boards, their links, who may open them, and roles.", r"^/api/(boards|projects|links|roles|people)"),
     ("Following changes", "The ledger, the live stream, and views of a whole board.",

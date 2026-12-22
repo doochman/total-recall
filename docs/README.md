@@ -8,6 +8,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 |---|---|
 | [The guide](GUIDE.md) | The inbox in depth, how people and agents share the work, roles and the trust ladder, the board's settings, the architecture, and running and sharing it |
 | [Running it for a team](TEAMS.md) | The host's checklist, from a server to a squad working it, each step linked |
+| [Many teams](MANY-TEAMS.md) | Teams, requests between teams' boards, and the portfolio of every board you see |
 | [Sharing the board](SHARING-THE-BOARD.md) | Inviting people, roles, and reaching the board over a private network |
 | [Joining a squad](JOINING.md) | From your personal link to the backlog on your own clones: `total-recall join`, `tr-board`, the doctor |
 | [Hosting on a server](HOSTING.md) | Server mode, the slim image, and one free-tier Google Cloud VM behind Tailscale |
@@ -24,7 +25,7 @@ New here? Start with the [README](../README.md): what Total Recall is, a one-min
 |---|---|
 | [The agent contract](HARNESS.md) | Claiming a card, the context pack, evidence, handing work back |
 | [The board's API](API.md) | Connect your own tools: tokens, cards, recipes, following changes, errors |
-| [The work MCP](WORK-MCP.md) | The nine tools any agent host can use, locally or over HTTP, and why there is no decide tool |
+| [The work MCP](WORK-MCP.md) | The ten tools any agent host can use, locally or over HTTP, and why there is no decide tool |
 | [API reference](api/) · [CLI reference](cli/) · [The Hive](hive/) | The HTTP API, the command line, and the server |
 
 ## Background

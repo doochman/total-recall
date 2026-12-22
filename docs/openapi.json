@@ -1774,6 +1774,26 @@
     ]
    }
   },
+  "/api/portfolio": {
+   "get": {
+    "description": "Every board and team the caller sees, side by side: open work, decisions waiting (and the oldest), requests in and out,\nwhat waits on another board, what closed this week, and the open dependencies between boards.",
+    "operationId": "api_portfolio_api_portfolio_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Portfolio",
+    "tags": [
+     "Many teams"
+    ]
+   }
+  },
   "/api/projects/{project}/links": {
    "get": {
     "description": "One board's links: its architecture, target UI/UX, docs, repository and running environments.",
@@ -1934,6 +1954,48 @@
     "summary": "Api Recent",
     "tags": [
      "Memory (older)"
+    ]
+   }
+  },
+  "/api/request-boards": {
+   "get": {
+    "description": "Where the caller may ask for work: every open board that belongs to a team, with its title and its team's title (names\nonly; the cards stay that team's). Ask one with POST /api/tasks/{id}/ask.",
+    "operationId": "api_request_boards_api_request_boards_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "exclude",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Exclude",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Request Boards",
+    "tags": [
+     "Many teams"
     ]
    }
   },
@@ -2726,7 +2788,7 @@
     ]
    },
    "get": {
-    "description": "One card, by its id or a prefix of 6 or more characters, with its links: open_blockers and the cards it blocks.",
+    "description": "One card, by its id or a prefix of 6 or more characters, with its links: open_blockers and the cards it blocks, and\nblockers: what the caller may know of each card it waits on (its board and status; its title only when they may read it).",
     "operationId": "api_task_get_api_tasks__task_id__get",
     "parameters": [
      {
@@ -2864,6 +2926,59 @@
     "summary": "Api Task Act",
     "tags": [
      "People's choices"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/ask": {
+   "post": {
+    "description": "Ask another team for work this card needs: {board, title, description (with an **Accept.** line), priority?}. Files a\nrequest card on their board, shared with this card's board (read and comment only), and this card waits on it. It\nbecomes work for their agents once a person on their team accepts it; declined, the reason comes back here as a question.",
+    "operationId": "api_task_ask_api_tasks__task_id__ask_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Ask",
+    "tags": [
+     "Many teams"
     ]
    }
   },
@@ -3143,7 +3258,7 @@
   },
   "/api/tasks/{task_id}/context": {
    "get": {
-    "description": "The context pack: what an agent should read before it starts this card, inside a character budget (task_context.py).",
+    "description": "The context pack: what an agent should read before it starts this card, inside a character budget (task_context.py).\nA card it waits on that the caller may not read appears as its board and status only.",
     "operationId": "api_task_context_api_tasks__task_id__context_get",
     "parameters": [
      {
@@ -3471,6 +3586,197 @@
     "summary": "Api Unshelve",
     "tags": [
      "People's choices"
+    ]
+   }
+  },
+  "/api/teams": {
+   "get": {
+    "description": "The teams the caller sees (one they are on, or one with a board they see), with their boards and members.",
+    "operationId": "api_teams_api_teams_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Teams",
+    "tags": [
+     "Many teams"
+    ]
+   },
+   "post": {
+    "description": "Make a team (admins): {title, name?, description?, boards?, members?, leads?}. Members see the team's boards.",
+    "operationId": "api_team_create_api_teams_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Team Create",
+    "tags": [
+     "Many teams"
+    ]
+   }
+  },
+  "/api/teams/{name}": {
+   "delete": {
+    "description": "Remove a team (admins). Boards and cards stay; members lose the boards only this team gave them.",
+    "operationId": "api_team_delete_api_teams__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Team Delete",
+    "tags": [
+     "Many teams"
+    ]
+   },
+   "get": {
+    "description": "One team: its boards, its members (logins only for those who manage it) and what the caller may change.",
+    "operationId": "api_team_api_teams__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Team",
+    "tags": [
+     "Many teams"
+    ]
+   },
+   "patch": {
+    "description": "Change a team: {add_members?, remove_members?} (admins and its leads); {title?, description?, add_boards?,\nremove_boards?, add_leads?, remove_leads?} (admins). A member who leaves loses the boards no other team of theirs gives.",
+    "operationId": "api_team_change_api_teams__name__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Team Change",
+    "tags": [
+     "Many teams"
     ]
    }
   },
@@ -3895,6 +4201,10 @@
   {
    "description": "Decisions and a person's choices on a card: what waits on people, and the answers.",
    "name": "People's choices"
+  },
+  {
+   "description": "Teams, requests between teams' boards, and the portfolio of every board you see.",
+   "name": "Many teams"
   },
   {
    "description": "The work tools for agent hosts, over Streamable HTTP.",

@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Rehearse many teams on one board server, for real: a Hive in server mode and the board, each its own process, on a scratch
+database, and every step over HTTP with the token of the person (or that person's agent) who would take it.
+
+    scripts/team-rehearsal              run it; prints one line per check and exits 1 if any fails
+    scripts/team-rehearsal --keep       leave the scratch database and say where it is
+
+Two teams, Web (Maya, lead; Vic, viewer) and Payments (Raj, lead; Lee, added by Raj), three boards. Maya's agent needs work from
+Payments: it may not wait on a card it cannot open, so it asks; Payments' agent does not touch the request until Raj accepts it on
+the board; then it claims it, hands in and closes it, and Maya's card is free again with the hand-in in its context. A second
+request is declined on the board and comes back to Maya as a question. The portfolio shows each person only what they see.
+Nothing here is mocked; the processes are stopped at the end. Needs the hive extra (pip install -e '.[hive]')."""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+RESULTS: list[tuple[bool, str]] = []
+
+
+def check(ok: bool, what: str, detail: object = "") -> bool:
+    RESULTS.append((bool(ok), what))
+    print(f"  {'PASS' if ok else 'FAIL'}  {what}" + (f"\n        {str(detail)[:400]}" if not ok and detail != "" else ""))
+    return bool(ok)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def call(base: str, method: str, path: str, token: str | None, body: object = None) -> tuple[int, object]:
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})}
+    req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw = r.read()
+            code = r.status
+    except urllib.error.HTTPError as e:
+        raw, code = e.read(), e.code
+    try:
+        return code, json.loads(raw or b"null")
+    except ValueError:
+        return code, raw.decode("utf-8", "replace")
+
+
+def wait_up(url: str, proc: subprocess.Popen, name: str) -> None:
+    for _ in range(150):
+        if proc.poll() is not None:
+            raise SystemExit(f"{name} stopped while starting (exit {proc.returncode})")
+        try:
+            urllib.request.urlopen(url, timeout=1)
+            return
+        except Exception:
+            time.sleep(0.2)
+    raise SystemExit(f"{name} did not answer at {url}")
+
+
+def main() -> int:
+    keep = "--keep" in sys.argv
+    from total_recall import people
+
+    work = Path(tempfile.mkdtemp(prefix="tr-teams-"))
+    db = str(work / "org.db")
+    secret = secrets.token_urlsafe(24)
+    hport, bport = free_port(), free_port()
+    hive, board = f"http://127.0.0.1:{hport}", f"http://127.0.0.1:{bport}"
+    env = {**os.environ, "TR_SERVER_MODE": "1", "HIVE_SECRET": secret, "TOTAL_RECALL_DB": db, "PYTHONPATH": str(ROOT / "src")}
+    for v in ("TR_BOARD_OWNERS", "TR_BOARD_GUEST_PROJECTS", "TR_TRUST_TAILSCALE"):
+        env.pop(v, None)
+    log = open(work / "servers.log", "w")
+    procs: list[subprocess.Popen] = []
+    try:
+        procs.append(subprocess.Popen([sys.executable, "-m", "total_recall", "hive-server", "--db", db, "--port", str(hport),
+                                       "--no-browser", "--log-level", "warning"], env=env, stdout=log, stderr=log))
+        wait_up(hive + "/health", procs[-1], "the Hive")
+        procs.append(subprocess.Popen([sys.executable, str(ROOT / "tools" / "memory_explorer.py"), "--db", db, "--port", str(bport),
+                                       "--no-browser", "--hive", hive], env=env, stdout=log, stderr=log))
+        wait_up(board + "/health", procs[-1], "the board")
+        print(f"Hive {hive} and board {board} in server mode, database {db}\n")
+
+        op = secret
+        print("The host sets up")
+        for title in ("Web app", "Payments API", "Payments ledger"):
+            code, got = call(hive, "POST", "/api/boards", op, {"title": title})
+            check(code == 200, f"board {title} made", got)
+        tok = {}
+        for name, role, login in (("Ada", "admin", "ada@x.com"), ("Maya", "maintainer", "maya@x.com"),
+                                  ("Raj", "maintainer", "raj@x.com"), ("Lee", "viewer", "lee@x.com"), ("Vic", "viewer", "vic@x.com")):
+            _, tok[name] = people.add_person(db, name, role, None if role == "admin" else [], login)
+        code, _ = call(hive, "GET", "/api/tasks?project=web-app", None)
+        check(code in (401, 403), "server mode: no token, no backlog", code)
+
+        print("\nAn admin makes the teams; a lead manages their own")
+        code, got = call(hive, "POST", "/api/teams", tok["Ada"], {"title": "Web", "boards": ["web-app"], "members": ["maya@x.com", "vic@x.com"],
+                                                                 "leads": ["maya@x.com"]})
+        check(code == 200, "Ada makes Web", got)
+        code, got = call(hive, "POST", "/api/teams", tok["Ada"], {"title": "Payments", "boards": ["payments-api", "payments-ledger"],
+                                                                 "members": ["raj@x.com"], "leads": ["raj@x.com"]})
+        check(code == 200, "Ada makes Payments", got)
+        code, _ = call(hive, "POST", "/api/teams", tok["Maya"], {"title": "Mine", "boards": ["web-app"]})
+        check(code == 403, "a maintainer cannot make a team", code)
+        code, got = call(hive, "PATCH", "/api/teams/payments", tok["Raj"], {"add_members": ["lee@x.com"]})
+        check(code == 200, "Raj, Payments' lead, adds Lee", got)
+        code, _ = call(hive, "PATCH", "/api/teams/payments", tok["Raj"], {"add_boards": ["web-app"]})
+        check(code == 403, "a lead cannot give his team another board", code)
+        code, got = call(hive, "GET", "/api/boards", tok["Lee"])
+        check(code == 200 and {b["name"] for b in got["boards"]} == {"payments-api", "payments-ledger"}, "Lee now sees Payments' boards, and only those", got)
+
+        print("\nMaya's agent needs Payments' work")
+        code, got = call(hive, "POST", "/api/tasks", op, {"title": "Ledger reconciliation (internal)", "project": "payments-ledger",
+                                                          "description": "**Accept.** Totals match."})
+        secret_card = got["id"]
+        code, got = call(hive, "POST", "/api/tasks", tok["Maya"], {"title": "Show refund status at checkout", "project": "web-app",
+                                                                   "description": "**Accept.** Checkout shows refunded, pending or failed."})
+        check(code == 200, "Maya files a card on web-app", got)
+        card = got["id"]
+        code, got = call(hive, "GET", f"/api/tasks/{secret_card}", tok["Maya"])
+        check(code == 404, "Maya cannot open a ledger card (it does not exist for her)", code)
+        code, got = call(hive, "PATCH", f"/api/tasks/{card}", tok["Maya"], {"metadata": {"blocked_by": [secret_card]}})
+        check(code == 422 and "/ask" in json.dumps(got), "waiting on it by id is refused, and says to ask", got)
+        code, got = call(hive, "GET", "/api/request-boards?exclude=web-app", tok["Maya"])
+        check(code == 200 and [b["name"] for b in got["boards"]] == ["payments-api", "payments-ledger"], "the directory lists the boards she may ask", got)
+        code, got = call(hive, "POST", f"/api/tasks/{card}/ask", tok["Vic"], {"board": "payments-api", "title": "x", "description": "**Accept.** y"})
+        check(code == 403, "Vic, a viewer, cannot ask", code)
+        code, got = call(hive, "POST", f"/api/tasks/{card}/ask", tok["Maya"], {
+            "board": "payments-api", "title": "Expose refund status on the payments API",
+            "description": "Checkout needs it.\n\n**Accept.** GET /refunds/{id} returns refunded, pending or failed."})
+        check(code == 200, "Maya's agent asks payments-api", got)
+        rid = got["request"]["id"]
+        code, got = call(hive, "GET", f"/api/tasks/{card}", tok["Maya"])
+        check(rid in got["metadata"]["blocked_by"] and got["blockers"][0]["request"] == "waiting", "her card waits on the request", got)
+        code, got = call(hive, "POST", "/api/tasks/next?project=web-app&agent=web-agent", tok["Maya"])
+        check(code == 200 and got.get("task") is None, "so no agent picks her card up meanwhile", got)
+        code, _ = call(hive, "GET", f"/api/tasks/{rid}", tok["Maya"])
+        check(code == 200, "she can read the request on Payments' board", code)
+        code, _ = call(hive, "POST", f"/api/tasks/{rid}/comments", tok["Maya"], {"body": "By Friday if you can", "kind": "note"})
+        check(code == 200, "and comment on it", code)
+        code, _ = call(hive, "PATCH", f"/api/tasks/{rid}", tok["Maya"], {"title": "mine now"})
+        check(code == 403, "but not change it", code)
+        code, _ = call(hive, "POST", f"/api/tasks/{rid}/claim?agent=web-agent", tok["Maya"])
+        check(code == 403, "nor claim it", code)
+
+        print("\nPayments triages it on the board")
+        code, got = call(hive, "POST", "/api/tasks/next?project=payments-api&agent=pay-agent", tok["Raj"])
+        check(code == 200 and got.get("task") is None, "Payments' agent does not take a request nobody accepted", got)
+        code, got = call(board, "GET", "/inbox?project=payments-api", tok["Raj"])
+        item = next((i for i in (got.get("items") or []) if i["id"] == rid), None) if code == 200 else None
+        check(bool(item) and item["kind"] == "request" and {"accept", "decline"} <= {c["key"] for c in item["choices"]},
+              "Raj's inbox has it to triage, with accept and decline", got)
+        code, got = call(board, "GET", "/tasks", tok["Maya"])
+        check(code == 200 and rid in {t["id"] for t in got["shared"]} and rid not in {t["id"] for t in got["tasks"]},
+              "on Maya's board it is shared to read, not a card to work", got)
+        code, got = call(board, "POST", f"/tasks/{rid}/act", tok["Raj"], {"action": "accept"})
+        check(code == 200, "Raj accepts it on the board", got)
+
+        print("\nPayments' agent delivers")
+        code, got = call(hive, "POST", "/api/tasks/next?project=payments-api&agent=pay-agent", tok["Raj"])
+        check(code == 200 and (got.get("task") or {}).get("id") == rid, "now Payments' agent claims it", got)
+        code, got = call(hive, "GET", f"/api/tasks/{rid}/context", tok["Raj"])
+        check(code == 200 and "Show refund status" in got.get("text", ""), "its context names the card that asked", got)
+        code, got = call(hive, "POST", f"/api/tasks/{rid}/handoff", tok["Raj"], {
+            "summary": "GET /refunds/{id} returns status; in api/refunds.py, tested in test_refunds.py", "agent": "pay-agent"})
+        check(code == 200, "it hands in what it did", got)
+        code, got = call(hive, "PATCH", f"/api/tasks/{rid}", tok["Raj"], {"status": "done"})
+        check(code == 200, "Raj closes it", got)
+
+        print("\nMaya's card is free again")
+        code, got = call(hive, "GET", f"/api/tasks/{card}/context", tok["Maya"])
+        check(code == 200 and "GET /refunds/{id} returns status" in got.get("text", ""), "her card's context carries Payments' hand-in", got)
+        code, got = call(hive, "GET", f"/api/tasks/{card}/comments", tok["Maya"])
+        bodies = " ".join(n["body"] for n in got.get("results") or [])
+        check("accepted the request" in bodies and "delivered" in bodies, "her card was told it was accepted and delivered", bodies)
+        code, got = call(hive, "POST", "/api/tasks/next?project=web-app&agent=web-agent", tok["Maya"])
+        check(code == 200 and (got.get("task") or {}).get("id") == card, "and her agent picks it up", got)
+
+        print("\nA request declined")
+        code, got = call(hive, "POST", f"/api/tasks/{card}/ask", tok["Maya"], {"board": "payments-ledger", "title": "Refund ledger export",
+                                                                                "description": "**Accept.** A CSV per month."})
+        rid2 = got["request"]["id"]
+        code, got = call(hive, "POST", f"/api/tasks/{card}/release?agent=web-agent&reason=Waiting+on+payments-ledger", tok["Maya"])
+        check(code == 200, "her agent gives the card back while it waits (what ask_team tells it to do)", got)
+        code, _ = call(board, "POST", f"/tasks/{rid2}/act", tok["Raj"], {"action": "decline"})
+        check(code == 422, "a decline needs a reason", code)
+        code, _ = call(board, "POST", f"/tasks/{rid2}/act", tok["Raj"], {"action": "decline", "text": "The finance team owns this export"})
+        check(code == 200, "Raj declines it with one", code)
+        code, got = call(hive, "GET", f"/api/tasks/{card}/comments", tok["Maya"])
+        check(any("declined the request" in n["body"] and "finance team" in n["body"] for n in got.get("results") or []),
+              "the reason comes back to Maya's card", got)
+        code, got = call(hive, "GET", "/api/inbox?project=web-app", tok["Maya"])
+        check(any(i["id"] == card for i in got.get("items") or []), "as a question in her inbox", got)
+
+        print("\nThe portfolio, per person")
+        code, got = call(hive, "GET", "/api/portfolio", tok["Lee"])
+        check(code == 200 and {b["name"] for b in got["boards"]} == {"payments-api", "payments-ledger"}, "Lee sees Payments' boards only", got)
+        code, got = call(hive, "GET", "/api/portfolio", tok["Ada"])
+        check(code == 200 and {b["name"] for b in got["boards"]} >= {"web-app", "payments-api", "payments-ledger"}
+              and [t["name"] for t in got["teams"]] == ["payments", "web"], "Ada sees every board and both teams", got)
+        code, got = call(board, "GET", "/portfolio", tok["Vic"])
+        check(code == 200 and "portfolio.json" in str(got), "the portfolio page opens on the board", code)
+        code, got = call(board, "GET", "/portfolio.json", tok["Vic"])
+        check(code == 200 and {b["name"] for b in got["boards"]} == {"web-app"}, "and shows Vic only Web's board", got)
+    finally:
+        for p in procs:
+            p.terminate()
+        for p in procs:
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        log.close()
+    failed = [w for ok, w in RESULTS if not ok]
+    print(f"\n{len(RESULTS) - len(failed)} of {len(RESULTS)} checks passed" + (f"; failed: {'; '.join(failed)}" if failed else ""))
+    if keep or failed:
+        print(f"scratch database and server log kept in {work}")
+    else:
+        import shutil
+        shutil.rmtree(work, ignore_errors=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -13,7 +13,7 @@ import urllib.request
 import pytest
 
 ACCEPT = "**Accept.** true."
-TOOLS = ["inbox", "claim", "context", "evidence", "release", "done", "find", "propose", "attach"]
+TOOLS = ["inbox", "claim", "context", "evidence", "release", "done", "find", "propose", "ask_team", "attach"]
 
 
 @pytest.fixture()
@@ -247,3 +247,23 @@ def test_propose_files_a_card_and_raises_a_decision_without_taking_it(client, hi
     assert item["kind"] == "decide" and "choices" not in item, "the agent sees what waits, not the person's buttons"
     err, text = client.tool("done", card=got["id"][:8])
     assert err and "A decision is a person's" in text, "raising a decision never lets the agent take it"
+
+
+def test_ask_team_files_a_request_the_card_waits_on(client, hive):
+    mine = _api(hive, "POST", "/api/tasks", {"title": "checkout shows refunds", "project": "web", "description": ACCEPT})["id"]
+    _api(hive, "POST", "/api/tasks", {"title": "an existing card", "project": "payments", "description": ACCEPT})
+    assert client.tool("ask_team", card=mine[:8]) == (False, {"boards": []})          # no teams yet: nothing listed, a name still works
+    err, got = client.tool("ask_team", card=mine[:8], board="payments", title="Expose refund status", what="Checkout needs it",
+                      accept="GET /refunds/{id} returns its status")
+    assert not err, got
+    rid = got["request"]["id"]
+    assert got["waiting"] == mine and "waits on it" in got["next"]
+    card = _api(hive, "GET", f"/api/tasks/{mine}")
+    assert rid in card["metadata"]["blocked_by"] and card["blockers"][0]["request"] == "waiting"
+    req = _api(hive, "GET", f"/api/tasks/{rid}")
+    assert req["metadata"]["project"] == "payments" and "**Accept.** GET /refunds/{id}" in req["description"]
+    _, nothing = client.tool("claim", project="payments")        # a waiting request is no agent's work yet
+    assert nothing["task"] is None or nothing["task"]["id"] != rid
+    for bad in ({"board": "web", "title": "x", "accept": "y"}, {"board": "nowhere", "title": "x", "accept": "y"},
+                {"board": "payments", "title": "x"}):
+        assert client.tool("ask_team", card=mine, **bad)[0], bad

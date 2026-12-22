@@ -109,7 +109,11 @@ def _brief(card, notes) -> str:
     return "\n".join(parts)
 
 
-def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | None:
+def pack(db_path: str, task_id: str, budget: int = 16000, viewer: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """The context pack for one card. ``viewer`` is the person whose token asks (None: the operator): a card it waits on that they
+    may not read (another team's board, not a request shared with theirs) shows as its board and status only, and no other card
+    of a board they do not see is quoted."""
+    from . import teams as _teams
     conn = sqlite3.connect(db_path, timeout=5)
     try:
         cards = _cards(conn)
@@ -133,9 +137,12 @@ def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | No
                                        f"Coordinate with {who or 'whoever holds it'} before you change these."))
         sections.append(("Other cards changing the same files now", clash))
 
-        blockers = [cards[b] for b in meta.get("blocked_by") or [] if isinstance(b, str) and b in cards]
+        every_blocker = [cards[b] for b in meta.get("blocked_by") or [] if isinstance(b, str) and b in cards]
+        blockers = [b for b in every_blocker if _teams.sees_card(viewer, b["meta"])]
+        hidden = [b for b in every_blocker if b not in blockers]
         decisions = [b for b in blockers if isinstance(b["meta"].get("decision"), dict)]
         decisions += [c for c in cards.values() if isinstance(c["meta"].get("decision"), dict) and c not in decisions and c["id"] != task_id
+                      and _teams.sees_card(viewer, c["meta"])
                       and (task_id[:8] in c["description"] or task_id[:8] in str(c["meta"]["decision"].get("text") or ""))]
         sections.append(("Answered decisions it depends on", [(d["id"][:8], _brief(d, [])) for d in decisions]))
 
@@ -149,6 +156,8 @@ def pack(db_path: str, task_id: str, budget: int = 16000) -> dict[str, Any] | No
                 handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']}\n  " + notes[-1]["body"].strip()[:1200]))
             elif b not in decisions:
                 handed.append((b["id"][:8], f"- {b['id'][:8]} [{b['status']}] {b['title']} (nothing handed in yet)"))
+        handed += [(b["id"][:8], f"- {b['id'][:8]} [{b['status']}] a card on {b['meta'].get('project') or 'another board'} that you cannot "
+                                 "open. Ask that team through a request (POST /api/tasks/<this card>/ask) to see their work.") for b in hidden]
         sections.append(("What its blockers handed in", handed))
 
         epic, project = meta.get("epic"), meta.get("project")

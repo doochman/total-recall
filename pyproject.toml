@@ -104,6 +104,7 @@ packages = ["src/total_recall"]
 "tools/memory_explorer.html" = "total_recall/_explorer/memory_explorer.html"
 "tools/board.html" = "total_recall/_explorer/board.html"
 "tools/vision.html" = "total_recall/_explorer/vision.html"
+"tools/portfolio.html" = "total_recall/_explorer/portfolio.html"
 "tools/static" = "total_recall/_explorer/static"
 "tools/proposals" = "total_recall/_explorer/proposals"
 "scripts/tr" = "total_recall/_cli/tr_board.py"
@@ -133,6 +134,7 @@ include = [
     "tools/memory_explorer.html",
     "tools/board.html",
     "tools/vision.html",
+    "tools/portfolio.html",
     "tools/static/",
     "tools/proposals/",
     "scripts/tr",

@@ -174,6 +174,17 @@ they may edit (maintainer or admin), and admins. The rules (`src/total_recall/bo
 *what* someone may do, which is where a forgotten path widens access. If it is ever needed, it is a separate map (board to a lower
 role, the person's role the ceiling), never a change to `projects`.
 
+**Teams and requests (MANY-TEAMS.md).** A team changes only `projects`: joining gives a person the team's boards, leaving takes
+away those no other team of theirs gives, and a person who sees every board is never changed. Roles are untouched, so the decision
+above stands. Only an admin makes a team or changes its boards; a lead changes its members. One thing reaches across boards, a
+**request**: a card filed on another team's board that names the asking board in `metadata.shared_with`. People on the asking
+board may read it and comment on it, on the Hive (`PersonScope`) and on the board (`BoardAccess`); any other method on it is 403, and
+they still see nothing else on that board. A request nobody accepted is not offered to agents, cannot be claimed, worked or closed,
+and its `request` state changes only through accept or decline (`teams.update_problem`), so a token cannot skip the person who
+triages. `blocked_by` set with a personal token takes only cards that person can read; a card that waits on one they cannot read
+shows its board and status, never its title, in the card and in the context pack. The directory of boards to ask
+(`/api/request-boards`) lists board names and team titles, not cards; a board that closes requests leaves it.
+
 **Fixed in the access review (17 Dec 2026).** An invite without boards used to see every board (now refused unless it says
 `scope: "all"` or `projects: null`); a list mixing `"*"` with names is refused; an admin limited to some boards could open single
 cards of other boards on the board (now 404, as on the Hive); in server mode with no `TR_BOARD_OWNERS`, the last admin can no

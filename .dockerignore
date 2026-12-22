@@ -20,6 +20,7 @@ tools/
 !tools/memory_explorer.html
 !tools/board.html
 !tools/vision.html
+!tools/portfolio.html
 !tools/proposals/
 !tools/proposals/**
 !tools/static/

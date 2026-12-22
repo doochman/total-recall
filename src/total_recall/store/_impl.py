@@ -2736,6 +2736,8 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
             meta = task.get("metadata") or {}
             if self.is_decision(task) or meta.get("kind") in ("map", "prompt", "you", "person") or meta.get("shelf") == "later" or self.open_blockers(task):
                 continue
+            if isinstance(meta.get("request"), dict) and meta["request"].get("state") == "waiting":
+                continue                     # a request from another team is work only once a person here accepts it (teams.py)
             # A card an agent gave back (a question, a blocker, nothing left for an agent) comes after every other workable card,
             # for every agent: each loop run has its own agent name, and a given-back card at the top of the board stopped two
             # unattended runs in a row (dogfood sprints, 2026-12-15). Once nothing else is left it is offered again (its blocker
@@ -2776,6 +2778,8 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
             raise self.ClaimRefused("a decision or a person step is a person's: an agent does not claim it")
         if task["status"] in self._TASK_CLOSED:
             raise self.ClaimRefused(f"it is {task['status']}: there is nothing left to claim")
+        if isinstance(meta.get("request"), dict) and meta["request"].get("state") == "waiting":
+            raise self.ClaimRefused("it is a request from another team that nobody here has accepted yet: a person accepts it in the inbox")
         holder = meta.get("claimed_by")
         if (task["status"] == "in-progress" and holder and (meta.get("lease_expires") or 0) > time.time()
                 and holder != agent and not str(holder).startswith(f"{agent} (")):

@@ -115,7 +115,8 @@ def list_boards(db_path: str, person: Mapping[str, Any] | None = None, archived:
         entry = reg.get(name) or {}
         board = {"name": name, "title": entry.get("title") or name, "description": entry.get("description") or "",
                  "created_by": entry.get("created_by") or "", "created_at": entry.get("created_at"),
-                 "archived": bool(entry.get("archived")), "count": counts.get(name, 0), "registered": name in reg}
+                 "archived": bool(entry.get("archived")), "count": counts.get(name, 0), "registered": name in reg,
+                 "requests": "closed" if entry.get("requests") == "closed" else "open"}
         board["can_change"] = board["can_manage"] = may_change(who, board)
         seen_by = {p["login"] for p in everyone if people.sees(p, name)} | owners
         board["audience"] = {"count": len(seen_by), "only_you": not (seen_by - {who.get("login") or ""})}
@@ -320,8 +321,8 @@ def may_set_links(db_path: str, person: Mapping[str, Any] | None, name: str) -> 
 
 
 def update(db_path: str, person: Mapping[str, Any] | None, name: str, title: str | None = None, description: str | None = None,
-           archived: bool | None = None) -> dict[str, Any]:
-    """Change a board's title, description or archived flag. KeyError: no such board (or not one this person sees)."""
+           archived: bool | None = None, requests: str | None = None) -> dict[str, Any]:
+    """Change a board's title, description, archived flag, or whether other teams may ask it for work (requests: open | closed). KeyError: no such board (or not one this person sees)."""
     who = _who(person)
     board = next((b for b in list_boards(db_path, who, archived=True) if b["name"] == name), None)
     if board is None:
@@ -338,5 +339,9 @@ def update(db_path: str, person: Mapping[str, Any] | None, name: str, title: str
         entry["description"] = d
     if archived is not None:
         entry["archived"] = bool(archived)
+    if requests is not None:
+        if requests not in ("open", "closed"):
+            raise ValueError("requests is open (other teams may ask this board for work) or closed")
+        entry["requests"] = requests
     board_settings.put(db_path, key(name), entry, _by(who))
     return next(b for b in list_boards(db_path, who, archived=True) if b["name"] == name)

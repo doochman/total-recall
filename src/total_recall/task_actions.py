@@ -12,6 +12,8 @@ Actions, each written to the card's timeline with who and why:
 * ``done``     a person's step is done
 * ``trash``    no longer relevant: rejected, with the reason; ``restore`` undoes it
 * ``other``    something else, in words: a note on the card; for work the agents hold or gave back, it also goes back to them
+* ``accept``   a request from another team's board becomes work for this team's agents (teams.py)
+* ``decline``  a request from another team is closed, with the reason, which goes back to the asking card as a question
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ import sqlite3
 import time
 from typing import Any
 
-ACTIONS = ("back", "later", "done", "trash", "restore", "other", "undecide")
+ACTIONS = ("back", "later", "done", "trash", "restore", "other", "undecide", "accept", "decline")
 UNDO_SECONDS = 600   # a decision can be taken back by the person who made it for ten minutes (card 1e93a5aa); after that, a new card
 
 # What each kind of inbox item offers, and which one is recommended: (choices, recommended key).
@@ -41,6 +43,10 @@ _CHOICES: dict[str, tuple[list[dict[str, str]], str]] = {
                  {"key": "later", "label": "Not now: the later shelf"}], "back"),
     "you": ([{"key": "done", "label": "Done: I did it"},
              {"key": "later", "label": "Not now: the later shelf"}], "done"),
+    "request": ([{"key": "accept", "label": "Accept: it becomes work for our agents", "detail": "The asking team sees it accepted"},
+                 {"key": "decline", "label": "Decline, with the reason", "detail": "The reason goes back to the asking team",
+                  "needs_text": "1"},
+                 {"key": "later", "label": "Not now: the later shelf"}], "accept"),
 }
 
 # A give-back whose reason names something a person must do is better parked than retried at once.
@@ -83,6 +89,13 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
     action, text, by = str(action or "").strip(), str(text or "").strip(), (by or "a person")[:80]
     if action not in ACTIONS:
         raise ActionError(f"action is one of {', '.join(ACTIONS)}")
+    if action in ("accept", "decline"):
+        from . import teams
+        try:
+            r = teams.triage(db_path, task_id, action == "accept", text, by)
+        except ValueError as exc:
+            raise ActionError(str(exc)) from None
+        return {"action": action, "status": r["status"]}
     conn = sqlite3.connect(db_path, timeout=5)
     try:
         row = conn.execute("SELECT status, metadata_json FROM tasks WHERE id = ?", (task_id,)).fetchone()
@@ -99,6 +112,10 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
             new_status, meta = ("todo" if status == "in-progress" else status), {**meta, **unheld, "shelf": "later"}
             line = "**On the later shelf.**"
         elif action == "done":
+            from . import teams
+            problem = teams.update_problem(meta, "done")
+            if problem:
+                raise ActionError(problem)
             new_status, line = "done", "**Done.**"
         elif action == "trash":
             if status == "rejected":
@@ -136,6 +153,9 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
     finally:
         conn.close()
     task_notes.add(db_path, task_id, line + (f"\n\n{text}" if text else ""), by, "note")
+    if action == "done" and status != "done":
+        from . import teams
+        teams.on_closed(db_path, {"id": task_id, "status": "done", "metadata": meta}, by)
     if action == "undecide" and meta.get("asked_on"):   # the card that asked had the answer written on it: withdraw it there too
         try:
             task_notes.add(db_path, str(meta["asked_on"]), f"**Answer withdrawn in {task_id[:8]}:** {meta['undone']['was']} no longer "
