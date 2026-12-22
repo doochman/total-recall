@@ -185,6 +185,14 @@ triages. `blocked_by` set with a personal token takes only cards that person can
 shows its board and status, never its title, in the card and in the context pack. The directory of boards to ask
 (`/api/request-boards`) lists board names and team titles, not cards; a board that closes requests leaves it.
 
+**A board's own webhooks (board_hooks.py).** Its creator, an admin or a lead of a team that owns it adds them; anyone else gets 403,
+and a person who cannot see the board gets 404. Each hook gets its own secret, shown once and never listed again. Only events of
+cards on that board are sent, and they carry the card's title and status, nothing from other boards. Because people who do not run
+the server choose these addresses, the Hive refuses a loopback, private, link-local, reserved or multicast address when a hook is
+added and again before each delivery (the name is looked up each time), and does not follow redirects; the host allows private
+addresses with `TR_WEBHOOK_ALLOW_PRIVATE=1`. Secrets are kept in plain text in `board_settings` (they sign, so they cannot be
+hashed): anyone with the database or a backup has them.
+
 **Fixed in the access review (17 Dec 2026).** An invite without boards used to see every board (now refused unless it says
 `scope: "all"` or `projects: null`); a list mixing `"*"` with names is refused; an admin limited to some boards could open single
 cards of other boards on the board (now 404, as on the Hive); in server mode with no `TR_BOARD_OWNERS`, the last admin can no

@@ -370,7 +370,11 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                 log.info("ledger: %d events rebuilt from the timeline (once)", n)
         except Exception as exc:   # the ledger must never keep the Hive from starting
             log.warning("ledger backfill skipped: %s", exc)
+        from . import board_hooks
+        hooks_task = asyncio.create_task(board_hooks.run_forever(db_path), name="board_hooks") if board_hooks.enabled() else None
         yield
+        if hooks_task:
+            hooks_task.cancel()
         await wq.stop()
         store.close()
 
@@ -1014,12 +1018,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.patch("/api/boards/{name}", dependencies=[Depends(require_write)])
     async def api_board_update(name: str, request: Request, body: dict):
-        """Change a board's title, description or archived flag: its creator or an admin."""
+        """Change a board's title, description, archived flag or requests (open | closed: may other teams ask it for work): its creator or an admin."""
         from . import boards as _boards
         person = request.scope.get("state", {}).get("tr_person")
         try:
             board = await wq.submit(_boards.update, db_path, person, name, body.get("title"), body.get("description"),
-                                    None if body.get("archived") is None else bool(body.get("archived")))
+                                    None if body.get("archived") is None else bool(body.get("archived")), body.get("requests"))
         except (_boards.Refused, KeyError, ValueError, TypeError) as exc:
             raise _board_error(exc) from None
         return {"board": board}
@@ -1057,6 +1061,65 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise HTTPException(status_code=409, detail=str(exc)) from None
         except (_boards.Refused, _boards.Conflict, KeyError, ValueError, TypeError) as exc:
             raise _board_error(exc) from None
+
+    # ── A board's own webhooks (board_hooks.py): set up on the board, delivered by the Hive ─────────────────────────────
+
+    def _hook_error(exc: Exception) -> HTTPException:
+        from . import board_hooks as _bh
+        if isinstance(exc, _bh.Refused):
+            return HTTPException(status_code=403, detail=str(exc))
+        if isinstance(exc, KeyError):
+            return HTTPException(status_code=404, detail="Not found")
+        return HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/boards/{name}/webhooks", dependencies=[Depends(require_read)])
+    async def api_board_hooks(name: str, request: Request):
+        """This board's webhooks, each with its last 20 deliveries (never its secret). Its creator, an admin or a lead of its team."""
+        from . import board_hooks as _bh
+        try:
+            return {"webhooks": await wq.run_read(_bh.list_hooks, db_path, request.scope.get("state", {}).get("tr_person"), name)}
+        except (_bh.Refused, KeyError, ValueError) as exc:
+            raise _hook_error(exc) from None
+
+    @app.post("/api/boards/{name}/webhooks", dependencies=[Depends(require_write)])
+    async def api_board_hook_add(name: str, request: Request, body: dict):
+        """Add a webhook: {url, kinds?}. Every change to a card on this board is POSTed there, signed with the hook's own secret
+        (X-TR-Signature: sha256=...). The answer holds that secret, once. A private address is refused unless the host allows it."""
+        from . import board_hooks as _bh
+        try:
+            hook = await wq.submit(_bh.add, db_path, request.scope.get("state", {}).get("tr_person"), name, body.get("url"), body.get("kinds"))
+        except (_bh.Refused, KeyError, ValueError, TypeError) as exc:
+            raise _hook_error(exc) from None
+        return {"webhook": hook}
+
+    @app.patch("/api/boards/{name}/webhooks/{hook_id}", dependencies=[Depends(require_write)])
+    async def api_board_hook_change(name: str, hook_id: str, request: Request, body: dict):
+        """Pause or resume a webhook, or change its URL or kinds: {paused?, kinds?, url?}."""
+        from . import board_hooks as _bh
+        try:
+            hook = await wq.submit(_bh.change, db_path, request.scope.get("state", {}).get("tr_person"), name, hook_id,
+                                   body.get("paused"), body.get("kinds"), body.get("url"))
+        except (_bh.Refused, KeyError, ValueError, TypeError) as exc:
+            raise _hook_error(exc) from None
+        return {"webhook": hook}
+
+    @app.delete("/api/boards/{name}/webhooks/{hook_id}", dependencies=[Depends(require_write)])
+    async def api_board_hook_remove(name: str, hook_id: str, request: Request):
+        """Remove a webhook and its deliveries."""
+        from . import board_hooks as _bh
+        try:
+            return {"ok": await wq.submit(_bh.remove, db_path, request.scope.get("state", {}).get("tr_person"), name, hook_id)}
+        except (_bh.Refused, KeyError, ValueError) as exc:
+            raise _hook_error(exc) from None
+
+    @app.post("/api/boards/{name}/webhooks/{hook_id}/test", dependencies=[Depends(require_write)])
+    async def api_board_hook_test(name: str, hook_id: str, request: Request):
+        """Send one test event to this webhook now: {ok, status}. It shows in the hook's deliveries."""
+        from . import board_hooks as _bh
+        try:
+            return await asyncio.to_thread(_bh.send_test, db_path, request.scope.get("state", {}).get("tr_person"), name, hook_id)
+        except (_bh.Refused, KeyError, ValueError) as exc:
+            raise _hook_error(exc) from None
 
     # ── Many teams on one server (teams.py): teams, requests between teams, the portfolio ─────────────────────────────
 

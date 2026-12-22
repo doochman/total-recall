@@ -697,7 +697,7 @@
   },
   "/api/boards/{name}": {
    "patch": {
-    "description": "Change a board's title, description or archived flag: its creator or an admin.",
+    "description": "Change a board's title, description, archived flag or requests (open | closed: may other teams ask it for work): its creator or an admin.",
     "operationId": "api_board_update_api_boards__name__patch",
     "parameters": [
      {
@@ -837,6 +837,258 @@
     "summary": "Api Board Share",
     "tags": [
      "Boards and people"
+    ]
+   }
+  },
+  "/api/boards/{name}/webhooks": {
+   "get": {
+    "description": "This board's webhooks, each with its last 20 deliveries (never its secret). Its creator, an admin or a lead of its team.",
+    "operationId": "api_board_hooks_api_boards__name__webhooks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Hooks",
+    "tags": [
+     "A board's webhooks"
+    ]
+   },
+   "post": {
+    "description": "Add a webhook: {url, kinds?}. Every change to a card on this board is POSTed there, signed with the hook's own secret\n(X-TR-Signature: sha256=...). The answer holds that secret, once. A private address is refused unless the host allows it.",
+    "operationId": "api_board_hook_add_api_boards__name__webhooks_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Hook Add",
+    "tags": [
+     "A board's webhooks"
+    ]
+   }
+  },
+  "/api/boards/{name}/webhooks/{hook_id}": {
+   "delete": {
+    "description": "Remove a webhook and its deliveries.",
+    "operationId": "api_board_hook_remove_api_boards__name__webhooks__hook_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "hook_id",
+      "required": true,
+      "schema": {
+       "title": "Hook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Hook Remove",
+    "tags": [
+     "A board's webhooks"
+    ]
+   },
+   "patch": {
+    "description": "Pause or resume a webhook, or change its URL or kinds: {paused?, kinds?, url?}.",
+    "operationId": "api_board_hook_change_api_boards__name__webhooks__hook_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "hook_id",
+      "required": true,
+      "schema": {
+       "title": "Hook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Hook Change",
+    "tags": [
+     "A board's webhooks"
+    ]
+   }
+  },
+  "/api/boards/{name}/webhooks/{hook_id}/test": {
+   "post": {
+    "description": "Send one test event to this webhook now: {ok, status}. It shows in the hook's deliveries.",
+    "operationId": "api_board_hook_test_api_boards__name__webhooks__hook_id__test_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "hook_id",
+      "required": true,
+      "schema": {
+       "title": "Hook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Board Hook Test",
+    "tags": [
+     "A board's webhooks"
     ]
    }
   },
@@ -4205,6 +4457,10 @@
   {
    "description": "Teams, requests between teams' boards, and the portfolio of every board you see.",
    "name": "Many teams"
+  },
+  {
+   "description": "Webhooks a board's creator, an admin or its team's lead sets up on the board, delivered by the Hive.",
+   "name": "A board's webhooks"
   },
   {
    "description": "The work tools for agent hosts, over Streamable HTTP.",

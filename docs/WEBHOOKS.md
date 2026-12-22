@@ -4,6 +4,37 @@
 card is claimed, a bot that posts decisions to a channel, a dashboard of your own. It reads the board's ledger (every state
 change, in order) from a cursor, so nothing is missed and nothing is sent twice in normal running.
 
+There are two kinds:
+
+- **A board's own webhooks**, set up on the board by the people who run that board (below). Nobody has to touch the server.
+- **Server-wide webhooks**, set in the server's environment by whoever runs it, for every board ([Set it up](#set-it-up)).
+
+Both send the same body and sign it the same way ([What a receiver gets](#what-a-receiver-gets)).
+
+## A board's own webhooks
+
+**Settings › Webhooks** on the board, for the board's creator, an admin, or a lead of a team that owns the board. Pick the board,
+paste the receiver's address, tick the kinds of change you want (none ticked: every change), and **Add**. The board shows the
+hook's secret once: copy it into the receiving tool then. Each hook shows whether it is working, its last 20 deliveries with
+the answer each got, and buttons to send a test, pause and remove it.
+
+Only that board's cards are sent. The Hive delivers them itself, about every 15 seconds (`TR_WEBHOOK_EVERY`), with the same
+retries as below. A new hook starts from now: it does not receive the past. A paused hook catches up when it is resumed.
+
+```http
+POST /api/boards/web-app/webhooks    {"url": "https://hooks.example.com/tr", "kinds": ["decided", "status", "comment"]}
+GET /api/boards/web-app/webhooks                       # each hook and its last deliveries, never the secret
+PATCH /api/boards/web-app/webhooks/{id}    {"paused": true}
+POST /api/boards/web-app/webhooks/{id}/test
+DELETE /api/boards/web-app/webhooks/{id}
+```
+
+The address must be public. A loopback, private, link-local or reserved address is refused when the hook is added and again
+before each delivery, and a redirect is not followed, so a board's manager cannot make the server call inside its own network. To
+allow private addresses (a desk, a tailnet, a receiver beside the server), whoever runs the server sets
+`TR_WEBHOOK_ALLOW_PRIVATE=1`. `TR_BOARD_HOOKS=0` turns board webhooks off. A hook's secret is kept in the backlog's database, so a
+backup carries it.
+
 ## Set it up
 
 ```bash

@@ -17,7 +17,14 @@ All notable changes to **total-recall** are documented here.
   waits on whom.
 - **A card can wait only on cards you can open.** `blocked_by` with a personal token refuses a card on a board you cannot see,
   and says to ask that team; a hidden blocker shows its board and status, never its title.
-- `scripts/team-rehearsal` runs two teams through all of it on a real Hive and board in server mode, in CI.
+- **A board's own webhooks.** Its creator, an admin or its team's lead adds them on **Settings › Webhooks** (or
+  `/api/boards/{name}/webhooks`): only that board's changes, signed with the hook's own secret, delivered by the Hive itself, with
+  the last 20 deliveries, test, pause and remove. Private addresses are refused unless the host allows them.
+- **Settings › Teams** on the board: your teams and who is on them; leads add and remove members, admins make and change teams,
+  a board's creator opens or closes it to requests.
+- **The portfolio lists the requests between teams**, each with where it stands and, when declined, why.
+- `PATCH /api/boards/{name}` takes `requests` (open or closed), as the board already did.
+- `scripts/team-rehearsal` runs two teams through all of it on a real Hive and board in server mode, in CI (55 checks).
 
 ### For agents and the tools you build
 - **The work MCP signs with your `X-TR-Agent` header**, says when a board name is misspelt (and refuses to file a card on a

@@ -209,6 +209,16 @@
   .me__av { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: .78rem; font-weight: 800; letter-spacing: .02em; }
   .me__txt { display: grid; line-height: 1.1; text-align: left; } .me__name { font-size: .86rem; } .me__role { font-size: .72rem; color: var(--ink-3); }
   .me__cog { width: 18px; height: 18px; color: var(--ink-3); }
+  /* Settings › Teams and Webhooks */
+  .tcard .sec-head .muted { font-size: .85em; }
+  .tmore summary, .hook details summary { cursor: pointer; color: var(--ink-3); margin: .4rem 0; }
+  .hooks { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .75rem; }
+  .hook { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; }
+  .hook__top { display: flex; gap: .5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .hook__url { overflow-wrap: anywhere; font-size: .9em; }
+  .chip--ok { background: var(--good-soft); color: var(--good); } .chip--bad { background: var(--bad-soft); color: var(--bad); }
+  .hookt { width: 100%; border-collapse: collapse; font-size: .85em; margin: .3rem 0; }
+  .hookt th, .hookt td { text-align: left; padding: .2rem .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   /* the Settings panel: a sheet from the right on a desk, the whole screen on a phone */
   .set { position: fixed; inset: 0; z-index: 60; }
   .set[hidden] { display: none; }
@@ -1937,6 +1947,31 @@ document.addEventListener('submit', async (e) => {
     if (!$('settings').hidden) openSettings('you');
   } catch (err) { toast(err.message, true); }
 });
+/* Settings › Teams and Settings › Webhooks: their forms */
+$('settings').addEventListener('submit', async (e) => {
+  const f = e.target; const ticked = (n) => [...f.querySelectorAll(`input[name="${n}"]:checked`)].map((c) => c.value);
+  if (!(f.id === 'tnew' || f.id === 'hk-new' || f.dataset.tmadd || f.dataset.tchange)) return;
+  e.preventDefault();
+  const btn = f.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+  try {
+    if (f.id === 'tnew') {
+      const r = await api('POST', '/teams', { title: f.title.value.trim(), boards: ticked('b'), members: csv(f.members.value), leads: csv(f.leads.value) });
+      toast(`Team ${r.team.title} made: its members see its boards now`);
+    } else if (f.dataset.tmadd) {
+      await api('PATCH', `/teams/${encodeURIComponent(f.dataset.tmadd)}`, { add_members: csv(f.login.value) }); toast('Added: they see the team\'s boards on their next look');
+    } else if (f.dataset.tchange) {
+      const t = (S.teamsList || []).find((x) => x.name === f.dataset.tchange) || { boards: [], members: [] };
+      const want = ticked('b'), leads = csv(f.leads.value), had = t.members.filter((m) => m.lead).map((m) => m.login);
+      await api('PATCH', `/teams/${encodeURIComponent(t.name)}`, { add_boards: want.filter((b) => !t.boards.includes(b)), remove_boards: t.boards.filter((b) => !want.includes(b)),
+        add_leads: leads.filter((l) => !had.includes(l)), remove_leads: had.filter((l) => !leads.includes(l)) });
+      toast(`Saved ${t.title}`);
+    } else {
+      const r = await api('POST', `/boards/${encodeURIComponent(S.hookBoard)}/webhooks`, { url: f.url.value.trim(), kinds: ticked('k') });
+      S.hookSecret = { url: r.webhook.url, secret: r.webhook.secret }; toast('Webhook added: copy its secret now');
+    }
+    await renderSection();
+  } catch (err) { toast(`Not done: ${err.message}`, true); if (btn) btn.disabled = false; }
+});
 $('qa-form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('qa').value.trim(); if (v) { $('qa').value = ''; menu(false); draftCard(v); } });
 document.addEventListener('paste', (e) => { if (!S.open) return; const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); upload(files); } });
 document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('ix-more')) S.moreOpen = e.target.open; }, true);
@@ -2094,6 +2129,8 @@ const ROLE_NAME = { viewer: 'Viewer', guest: 'Guest', maintainer: 'Maintainer', 
 const SECTIONS = [
   ['you', 'You', () => true],
   ['team', 'People', () => can('people')],
+  ['teams', 'Teams', () => true],
+  ['hooks', 'Webhooks', () => can('edit')],
   ['ai', 'AI model', () => can('edit')],
   ['epics', 'Epics', () => can('people')],
   ['blinks', 'Board links', () => can('people') || (S.boards || []).some((b) => b.can_manage)],
@@ -2118,7 +2155,7 @@ async function renderSection() {
   clearInterval(setTimer); setTimer = null;
   const body = $('set-body'), tab = S.setTab;
   body.innerHTML = '<p class="muted">Loading…</p>';
-  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, ai: aiHtml, epics: epicsHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
+  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
   catch (e) { body.innerHTML = `<p class="set__err" role="alert">${esc(e.message)}</p>`; }
   if (tab === 'you') {
     seg($('set-size'), [['comfortable', 'Normal'], ['large', 'Larger']], document.documentElement.dataset.size, (v) => { document.documentElement.dataset.size = v; localStorage.setItem('tr-size', v); renderSection(); });
@@ -2196,6 +2233,82 @@ async function teamHtml() {
     <section class="set__sec"><h3>What each role can do</h3><dl class="roles-dl">${S.roles.map((r) => `<dt>${esc(r.name)}</dt><dd>${esc(r.can)}</dd>`).join('')}</dl></section>`;
 }
 async function teamAgain() { if (!$('settings').hidden && S.setTab === 'team') { try { $('set-body').innerHTML = await teamHtml(); } catch (e) { toast(e.message, true); } } }
+
+/* Teams (teams.py): who is on which team, and their boards. An admin makes and changes teams; a team's lead adds and removes its
+   members; a board's creator (or an admin) says whether other teams may ask it for work. */
+async function teamsHtml() {
+  const [tj, pj, bj] = await Promise.all([api('GET', '/teams'), can('people') ? api('GET', '/people').catch(() => ({ people: [] })) : Promise.resolve({ people: [] }),
+    api('GET', '/boards').catch(() => ({ boards: S.boards || [] }))]);
+  S.boards = bj.boards || S.boards || [];       // Settings can open from a link before the board has loaded
+  const list = tj.teams || []; S.teamsList = list; S.peopleNames = pj.people || [];
+  const admin = can('people'), mine = (S.boards || []).filter((b) => b.can_manage && !b.archived);
+  const known = S.peopleNames.map((p) => `<option value="${esc(p.login)}">${esc(p.name)}</option>`).join('');
+  const chips = (bs) => bs.length ? bs.map((b) => `<span class="chip">${esc(boardTitle(b))}</span>`).join(' ') : '<span class="muted">no board you can open</span>';
+  const member = (t, m) => `<li>${avatar(m.name)}<span class="who__t"><span><b>${esc(m.name)}</b>${m.lead ? ' · <span class="role">Lead</span>' : ''}${m.role ? ` · ${esc(roleName(m.role))}` : ''}</span></span>
+      ${t.can_manage_members && m.login ? `<button type="button" class="linkish" data-tmrm="${esc(m.login)}" data-team="${esc(t.name)}" aria-label="${m.login === (S.me || {}).login ? `Leave ${esc(t.title)}` : `Take ${esc(m.name)} off ${esc(t.title)}`}">${m.login === (S.me || {}).login ? 'Leave' : 'Remove'}</button>` : ''}</li>`;
+  const team = (t) => `<section class="set__sec tcard" data-tname="${esc(t.name)}"><div class="sec-head"><h3>${esc(t.title)}</h3>
+        <span class="muted">${t.members.some((m) => m.lead && m.login && m.login === (S.me || {}).login) ? 'You lead it' : t.is_member ? 'You are on it' : ''}</span></div>
+      ${t.description ? `<p class="muted">${esc(t.description)}</p>` : ''}
+      <p><span class="muted">Boards</span> ${chips(t.boards)}</p>
+      <ul class="plist" aria-label="Members of ${esc(t.title)}">${t.members.map((m) => member(t, m)).join('') || '<li class="muted">Nobody yet.</li>'}</ul>
+      ${t.can_manage_members ? `<form class="inv" data-tmadd="${esc(t.name)}" autocomplete="off"><label>Add someone already on the People page
+          <input name="login" list="tm-people" placeholder="their login, e.g. maya" required></label><button type="submit" class="btn">Add</button></form>` : ''}
+      ${admin ? `<details class="tmore"><summary>Change this team</summary>
+        <form class="inv" data-tchange="${esc(t.name)}" autocomplete="off">
+          <fieldset class="inv__boards"><legend>Its boards</legend>${allBoards().map((b) => `<label><input type="checkbox" name="b" value="${esc(b)}"${t.boards.includes(b) ? ' checked' : ''}> ${esc(boardTitle(b))}</label>`).join('')}</fieldset>
+          <label>Leads<input name="leads" value="${esc(t.members.filter((m) => m.lead).map((m) => m.login).join(', '))}" placeholder="logins, comma separated"></label>
+          <div class="set__btns"><button type="submit" class="btn btn--primary">Save ${esc(t.title)}</button><button type="button" class="btn btn--quiet" data-tdel="${esc(t.name)}">Remove the team</button></div></form></details>` : ''}
+    </section>`;
+  const asks = mine.length ? `<section class="set__sec"><h3>Requests from other teams</h3>
+      <p class="muted">Another team can ask a board for work (Order of work › Ask another team). A request waits until someone on the board accepts or declines it. Close a board to keep it off their list.</p>
+      <ul class="plist">${mine.map((b) => `<li><span class="who__t"><span><b>${esc(b.title || b.name)}</b></span><small>${b.requests === 'closed' ? 'Closed to requests' : 'Open to requests'}</small></span>
+        <button type="button" class="btn" data-breq="${esc(b.name)}" data-to="${b.requests === 'closed' ? 'open' : 'closed'}">${b.requests === 'closed' ? 'Open it' : 'Close it'}</button></li>`).join('')}</ul></section>` : '';
+  const make = admin ? `<section class="set__sec"><h3>New team</h3>
+      <p class="muted">Its members see its boards and nothing else (each keeps one role everywhere). Its leads add and remove members.</p>
+      <form class="inv" id="tnew" autocomplete="off"><label>Name<input name="title" maxlength="80" required placeholder="Payments"></label>
+        <fieldset class="inv__boards"><legend>Boards</legend>${allBoards().map((b) => `<label><input type="checkbox" name="b" value="${esc(b)}"> ${esc(boardTitle(b))}</label>`).join('') || '<span class="muted">Make a board first.</span>'}</fieldset>
+        <label>Members<input name="members" list="tm-people" placeholder="logins, comma separated"></label>
+        <label>Leads<input name="leads" list="tm-people" placeholder="logins, comma separated"></label>
+        <button type="submit" class="btn btn--primary">Make the team</button></form></section>` : '';
+  const none = list.length ? '' : `<section class="set__sec"><p class="muted">${admin ? 'No teams yet. With one team, everyone on the People page shares the boards you give them. Make teams when several groups share this server: each sees its own boards, and they ask each other for work.' : 'You are not on a team. Your boards were shared with you one by one.'}</p></section>`;
+  return `<datalist id="tm-people">${known}</datalist>${none}${list.map(team).join('')}${asks}${make}
+    <p class="muted">Every board you can see, side by side: <a href="/portfolio">the portfolio</a>.</p>`;
+}
+const csv = (v) => String(v || '').split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+
+/* Webhooks (board_hooks.py): a board's own hooks, set up here; the Hive delivers them, signed with each hook's secret. */
+const HOOK_KINDS = [['created', 'Card made'], ['status', 'Status changed'], ['comment', 'Comment'], ['decided', 'Decision answered'],
+  ['claimed', 'Claimed by an agent'], ['released', 'Given back'], ['priority', 'Priority changed'], ['edited', 'Text edited']];
+async function hooksHtml() {
+  const [tj, bj] = await Promise.all([api('GET', '/teams').catch(() => ({ teams: [] })), api('GET', '/boards').catch(() => ({ boards: S.boards || [] }))]);
+  const tl = tj.teams || []; S.teamsList = tl; S.boards = bj.boards || S.boards || [];
+  const led = new Set(tl.filter((t) => t.can_manage_members).flatMap((t) => t.boards));
+  const boards = (S.boards || []).filter((b) => !b.archived && (b.can_manage || led.has(b.name))).map((b) => b.name);
+  if (!boards.length) return `<section class="set__sec"><h3>Webhooks</h3><p class="muted">A board's webhooks are set up by its creator, an admin, or a lead of its team. You are none of these on the boards you see.</p></section>`;
+  const pick = S.hookBoard && boards.includes(S.hookBoard) ? S.hookBoard : (S.project !== 'all' && boards.includes(S.project) ? S.project : boards[0]);
+  S.hookBoard = pick;
+  const hooks = (await api('GET', `/boards/${encodeURIComponent(pick)}/webhooks`)).webhooks || [];
+  const when = (ts) => ts ? new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const st = (d) => d.status >= 200 && d.status < 300 ? `<span class="ok">${d.status}</span>` : `<span class="bad">${d.status || 'no answer'}</span>`;
+  const row = (h) => { const last = h.deliveries[0];
+    return `<li class="hook" data-hook="${esc(h.id)}"><div class="hook__top"><code class="hook__url">${esc(h.url)}</code>
+        ${h.paused ? '<span class="chip">Paused</span>' : h.failing ? `<span class="chip chip--bad">Failing ${h.failing}×</span>` : last ? '<span class="chip chip--ok">Working</span>' : '<span class="chip">Nothing sent yet</span>'}</div>
+      <small class="muted">${h.kinds.length ? esc(h.kinds.join(', ')) : 'every change'} · secret ${esc(h.secret_hint)} · added by ${esc(h.created_by || '')} ${esc(when(h.created_at))}</small>
+      ${h.deliveries.length ? `<details><summary>Last ${h.deliveries.length} deliver${h.deliveries.length === 1 ? 'y' : 'ies'}${last ? `: ${last.kind} ${when(last.at)}` : ''}</summary>
+        <table class="hookt"><thead><tr><th>When</th><th>Event</th><th>Answer</th></tr></thead><tbody>${h.deliveries.map((d) => `<tr><td>${esc(when(d.at))}</td><td>${esc(d.kind)} <span class="muted">#${esc(String(d.event))}</span></td><td>${st(d)}${d.error ? ` <small class="muted">${esc(d.error)}</small>` : ''}</td></tr>`).join('')}</tbody></table></details>` : ''}
+      <div class="set__btns"><button type="button" class="btn" data-hk="test">Send a test</button><button type="button" class="btn" data-hk="${h.paused ? 'resume' : 'pause'}">${h.paused ? 'Resume' : 'Pause'}</button><button type="button" class="btn btn--quiet" data-hk="remove">Remove</button></div></li>`; };
+  return `<section class="set__sec"><h3>Webhooks</h3>
+      <p class="muted">Every change to a card on this board, posted as JSON to your own tool: a chat bot, a CI job, a dashboard. Each post is signed with the hook's own secret (<code>X-TR-Signature: sha256=…</code>); <a href="https://doochman.github.io/total-recall/docs/webhooks.html" target="_blank" rel="noopener">how to check it</a>. Only this board's cards are sent.</p>
+      <div class="inv"><label>Board<select id="hk-board">${boards.map((b) => `<option value="${esc(b)}"${b === pick ? ' selected' : ''}>${esc(boardTitle(b))}</option>`).join('')}</select></label></div>
+      ${S.hookSecret ? `<div class="note newlink" role="alert"><b>The secret for ${esc(S.hookSecret.url)}.</b> Copy it now into the receiving tool: it is not shown again.
+        <span class="namefield"><input readonly value="${esc(S.hookSecret.secret)}" aria-label="The webhook's secret"><button type="button" class="btn" data-copy>Copy</button></span></div>` : ''}
+      <ul class="hooks">${hooks.map(row).join('') || '<li class="muted">No webhooks on this board yet.</li>'}</ul></section>
+    <section class="set__sec"><h3>Add a webhook</h3>
+      <form class="inv" id="hk-new" autocomplete="off"><label>Address<input name="url" type="url" required placeholder="https://hooks.example.com/total-recall" spellcheck="false"></label>
+        <fieldset class="inv__boards"><legend>Which changes (none ticked: every change)</legend>${HOOK_KINDS.map(([k, l]) => `<label><input type="checkbox" name="k" value="${k}"> ${esc(l)}</label>`).join('')}</fieldset>
+        <button type="submit" class="btn btn--primary">Add to ${esc(boardTitle(pick))}</button></form>
+      <p class="muted">The address must be public: one inside the server's own network is refused unless whoever runs the server allows it.</p></section>`;
+}
 
 /* AI model: the board's own, or the person's own key for Claude, OpenAI or OpenRouter. */
 async function aiHtml() {
@@ -2375,6 +2488,22 @@ $('settings').addEventListener('click', async (ev) => {
       st.textContent = r.ok ? `It works: ${r.model} answered in ${r.ms} ms.` : `It does not work yet: ${r.error || 'no answer'}`;
       return;
     }
+    const hk = t.closest('[data-hk]');
+    if (hk) {
+      const id = hk.closest('[data-hook]').dataset.hook, base = `/boards/${encodeURIComponent(S.hookBoard)}/webhooks/${id}`, act = hk.dataset.hk;
+      if (act === 'remove' && !confirm('Remove this webhook? Its tool stops getting this board\'s changes.')) return;
+      hk.disabled = true; S.hookSecret = null;
+      if (act === 'test') { const r = await api('POST', `${base}/test`); toast(r.ok ? `It answered ${r.status}: it works` : `It did not take it: ${r.error || r.status}`, !r.ok); }
+      else if (act === 'remove') { await api('DELETE', base); toast('Webhook removed'); }
+      else { await api('PATCH', base, { paused: act === 'pause' }); toast(act === 'pause' ? 'Paused: nothing is sent until you resume' : 'Resumed: what happened meanwhile is sent now'); }
+      return renderSection();
+    }
+    const tmrm = t.closest('[data-tmrm]');
+    if (tmrm) { if (tmrm.dataset.tmrm === (S.me || {}).login && !confirm('Leave this team? You lose its boards, unless another team of yours gives them.')) return; await api('PATCH', `/teams/${encodeURIComponent(tmrm.dataset.team)}`, { remove_members: [tmrm.dataset.tmrm] }); toast('Taken off the team: they lose its boards now'); return renderSection(); }
+    const tdel = t.closest('[data-tdel]');
+    if (tdel) { if (!confirm('Remove this team? Its members lose the boards no other team of theirs gives. The boards and their cards stay.')) return; await api('DELETE', `/teams/${encodeURIComponent(tdel.dataset.tdel)}`); toast('Team removed'); return renderSection(); }
+    const breq = t.closest('[data-breq]');
+    if (breq) { await api('PATCH', `/boards/${encodeURIComponent(breq.dataset.breq)}`, { requests: breq.dataset.to }); toast(breq.dataset.to === 'open' ? 'Other teams can ask this board for work' : 'Closed: other teams no longer see it in their list'); await load(); return renderSection(); }
     if (t.closest('[data-bladd]')) {
       const list = $('bllist'); if (list.querySelector('p.muted')) list.innerHTML = '';
       const kinds = Object.entries(LINK_KINDS);
@@ -2401,6 +2530,7 @@ $('settings').addEventListener('change', async (ev) => {
   const t = ev.target;
   if (t.name === 'ai-p') { S.aiPick = t.value; renderSection(); }   // shown, not saved, until Save
   if (t.id === 'bl-board') { S.blinkBoard = t.value; renderSection(); }
+  if (t.id === 'hk-board') { S.hookBoard = t.value; S.hookSecret = null; renderSection(); }
 });
 
 /* The first open for someone invited: which boards they have, what they can do, and whom to ask. Once per person and browser. */

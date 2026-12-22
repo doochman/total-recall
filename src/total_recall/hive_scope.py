@@ -25,13 +25,13 @@ from . import people
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
+    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access|/webhooks(/[a-f0-9]+(/test)?)?)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
 # Board-wide views: they must name one of the person's boards.
 _NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
 _ATTACHMENT = re.compile(r"^/api/attachments/([^/]+)$")
 _LINKS = re.compile(r"^/api/projects/([^/]+)/links$")
-_BOARD = re.compile(r"^/api/boards/([^/]+)(/access)?$")
+_BOARD = re.compile(r"^/api/boards/([^/]+)(/access|/webhooks(/[^/]+(/test)?)?)?$")
 
 
 def capability(method: str, path: str) -> str:

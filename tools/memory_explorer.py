@@ -1242,9 +1242,99 @@ async def route_portfolio(request: Request):
 
 
 async def route_teams(request: Request) -> JSONResponse:
-    """GET /teams — the teams this person sees, with their boards and members (total_recall.teams)."""
+    """GET /teams — the teams this person sees, with their boards and members (total_recall.teams).
+    POST {title, name?, description?, boards?, members?, leads?} — an admin makes a team (Settings › Teams)."""
     from total_recall import teams as _teams
+    if request.method == "POST":
+        try:
+            data = await request.json()
+            if not isinstance(data, dict):
+                raise ValueError("send {title, name?, description?, boards?, members?, leads?}")
+            team = _teams.create_team(_db_path_global, _person(request), str(data.get("title") or ""), data.get("name") or None,
+                                      data.get("description") or "", data.get("boards"), data.get("members"), data.get("leads"))
+        except Exception as exc:
+            return _team_error(exc)
+        return JSONResponse({"team": team})
     return JSONResponse({"teams": _teams.list_teams(_db_path_global, _person(request))})
+
+
+def _team_error(exc: Exception) -> JSONResponse:
+    from total_recall import teams as _teams
+    if isinstance(exc, _teams.Refused):
+        return JSONResponse({"error": str(exc)}, status_code=403)
+    if isinstance(exc, _teams.Conflict):
+        return JSONResponse({"error": str(exc)}, status_code=409)
+    if isinstance(exc, KeyError):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    if isinstance(exc, (ValueError, TypeError)):
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    raise exc
+
+
+async def route_team(request: Request) -> JSONResponse:
+    """PATCH /teams/{name} {title?, description?, add_boards?, remove_boards?, add_members?, remove_members?, add_leads?,
+    remove_leads?} — boards, title and leads are an admin's; members also a lead's. DELETE — an admin removes the team."""
+    from total_recall import teams as _teams
+    name, who = request.path_params["name"], _person(request)
+    try:
+        if request.method == "DELETE":
+            if not _teams.delete_team(_db_path_global, who, name):
+                raise KeyError(name)
+            return JSONResponse({"ok": True})
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("send the changes as an object")
+        team = _teams.change_team(_db_path_global, who, name, data.get("title"), data.get("description"), data.get("add_boards"),
+                                  data.get("remove_boards"), data.get("add_members"), data.get("remove_members"),
+                                  data.get("add_leads"), data.get("remove_leads"))
+    except Exception as exc:
+        return _team_error(exc)
+    return JSONResponse({"team": team})
+
+
+def _hook_error(exc: Exception) -> JSONResponse:
+    from total_recall import board_hooks as _bh
+    if isinstance(exc, _bh.Refused):
+        return JSONResponse({"error": str(exc)}, status_code=403)
+    if isinstance(exc, KeyError):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    if isinstance(exc, (ValueError, TypeError)):
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    raise exc
+
+
+async def route_board_hooks(request: Request) -> JSONResponse:
+    """GET /boards/{name}/webhooks — this board's webhooks and their last deliveries. POST {url, kinds?} — add one; the answer
+    holds its secret, once (total_recall.board_hooks). Its creator, an admin or a lead of its team."""
+    from total_recall import board_hooks as _bh
+    name, who = request.path_params["name"], _person(request)
+    try:
+        if request.method == "POST":
+            data = await request.json()
+            if not isinstance(data, dict):
+                raise ValueError("send {url, kinds?}")
+            return JSONResponse({"webhook": await asyncio.to_thread(_bh.add, _db_path_global, who, name, data.get("url"), data.get("kinds"))})
+        return JSONResponse({"webhooks": _bh.list_hooks(_db_path_global, who, name)})
+    except Exception as exc:
+        return _hook_error(exc)
+
+
+async def route_board_hook(request: Request) -> JSONResponse:
+    """PATCH /boards/{name}/webhooks/{id} {paused?, kinds?, url?} · DELETE · POST /boards/{name}/webhooks/{id}/test."""
+    from total_recall import board_hooks as _bh
+    name, hook_id, who = request.path_params["name"], request.path_params["hook_id"], _person(request)
+    try:
+        if request.url.path.endswith("/test"):
+            return JSONResponse(await asyncio.to_thread(_bh.send_test, _db_path_global, who, name, hook_id))
+        if request.method == "DELETE":
+            return JSONResponse({"ok": _bh.remove(_db_path_global, who, name, hook_id)})
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("send {paused?, kinds?, url?}")
+        return JSONResponse({"webhook": await asyncio.to_thread(_bh.change, _db_path_global, who, name, hook_id, data.get("paused"),
+                                                                 data.get("kinds"), data.get("url"))})
+    except Exception as exc:
+        return _hook_error(exc)
 
 
 async def route_request_boards(request: Request) -> JSONResponse:
@@ -2337,7 +2427,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/vision",          route_vision),
             Route("/portfolio",       route_portfolio),
             Route("/portfolio.json",  route_portfolio),
-            Route("/teams",           route_teams),
+            Route("/teams",           route_teams, methods=["GET", "POST"]),
+            Route("/teams/{name}",    route_team, methods=["PATCH", "DELETE"]),
             Route("/request-boards",  route_request_boards),
             Route("/inbox",           route_inbox),
             Route("/prompts",         route_prompt, methods=["POST"]),
@@ -2348,6 +2439,9 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/boards",          route_boards, methods=["GET", "POST"]),
             Route("/boards/{name}",   route_board_change, methods=["PATCH"]),
             Route("/boards/{name}/access", route_board_access, methods=["GET", "PATCH", "PUT"]),
+            Route("/boards/{name}/webhooks", route_board_hooks, methods=["GET", "POST"]),
+            Route("/boards/{name}/webhooks/{hook_id}", route_board_hook, methods=["PATCH", "DELETE"]),
+            Route("/boards/{name}/webhooks/{hook_id}/test", route_board_hook, methods=["POST"]),
             Route("/roles",           route_roles),
             Route("/loop",            route_loop),
             Route("/loop/{action}",   route_loop, methods=["POST"]),

@@ -50,6 +50,8 @@ GROUPS = [
      r"/(act|decide|unshelve)$|^/api/(inbox|groom|shelf)$"),
     ("Many teams", "Teams, requests between teams' boards, and the portfolio of every board you see.",
      r"^/api/(teams|portfolio|request-boards)|/ask$"),
+    ("A board's webhooks", "Webhooks a board's creator, an admin or its team's lead sets up on the board, delivered by the Hive.",
+     r"^/api/boards/[^/]+/webhooks"),
     ("Agents over MCP", "The work tools for agent hosts, over Streamable HTTP.", r"^/mcp/"),
     ("Boards and people", "Boards, their links, who may open them, and roles.", r"^/api/(boards|projects|links|roles|people)"),
     ("Following changes", "The ledger, the live stream, and views of a whole board.",

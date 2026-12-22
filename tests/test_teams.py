@@ -222,3 +222,20 @@ def test_a_request_nobody_accepted_is_not_worked_closed_or_edited_into_accepted(
     assert h.patch(f"/api/tasks/{rid}", json={"priority": 3}, headers=org["raj"]).status_code == 200     # ranking it is fine
     notes = h.get(f"/api/tasks/{org['card']}/comments", headers=org["maya"]).json()["results"]
     assert not any("delivered" in n["body"] for n in notes)
+
+
+def test_the_portfolio_lists_the_requests_each_side_can_read(org):
+    h = org["h"]
+    r = h.post(f"/api/tasks/{org['card']}/ask", json={"board": "payments-api", "title": "Export endpoint", "description": ACCEPT},
+               headers=org["maya"])
+    assert r.status_code == 200, r.text
+    rid = r.json()["request"]["id"]
+    maya = h.get("/api/portfolio", headers=org["maya"]).json()["requests"]
+    assert [(x["id"], x["state"], x["outgoing"], x["incoming"]) for x in maya] == [(rid, "waiting", True, False)]
+    assert maya[0]["from_card"] == org["card"] and maya[0]["to_board"] == "payments-api"
+    raj = h.get("/api/portfolio", headers=org["raj"]).json()["requests"]
+    assert [(x["id"], x["incoming"], x["from_card"]) for x in raj] == [(rid, True, None)]   # he does not learn the asking card's id
+    # a declined request shows its reason to the asking side
+    assert h.post(f"/api/tasks/{rid}/act", json={"action": "decline", "text": "Not this quarter"}, headers=org["op"]).status_code == 200
+    maya = h.get("/api/portfolio", headers=org["maya"]).json()["requests"]
+    assert maya[0]["state"] == "declined" and maya[0]["reason"] == "Not this quarter"
