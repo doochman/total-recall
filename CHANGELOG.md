@@ -42,6 +42,9 @@ All notable changes to **total-recall** are documented here.
 - The header no longer pushes the page sideways between 1100 and 1200 px wide; the toast's Undo is readable.
 
 ### Docs and site
+- **Maturity, measured**, in the README and on the site (`#roadmap`): beta; 1,528 tests; coverage 75% of lines and 69% of
+  branches overall, 88% and 83% in the backlog itself; the 55-check team rehearsal; real use; and each roadmap step's gate with
+  where it stands now. A new step, "Many teams on one server", is built and not yet used by two real teams.
 - **Worked API examples, proven on every build.** The 22 routes you use most show a call in curl, Python and JavaScript and the
   answer a real Hive gave to it (`docs/api-examples.json`, run against the demo board). A test runs each one again and the Python
   tab as written, so an example cannot rot. Put your Hive's address in once and every example on the site uses it.

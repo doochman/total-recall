@@ -94,6 +94,7 @@ section.alt .card{background:var(--ink)}
 .num{font-size:clamp(2rem,4vw,2.8rem);font-weight:800;letter-spacing:-.03em;background:linear-gradient(92deg,var(--text),var(--lilac));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.1}
 .num small{font-size:.45em;color:var(--muted);-webkit-text-fill-color:var(--muted);font-weight:600;letter-spacing:0}
 .note{color:var(--muted);font-size:.9rem;margin-top:18px}
+.mat .num{margin-bottom:6px} .mat2{margin-top:18px} .mat2 h3{margin:0 0 8px;font-size:1.05rem}
 
 /* roadmap */
 .road{position:relative;display:grid;gap:22px;margin-top:10px}
@@ -165,7 +166,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
       <a href="#tour">The screens</a>
       <a href="#loop">How it works</a>
       <a href="#build">Build on it</a>
-      <a href="#roadmap">Roadmap</a>
+      <a href="#roadmap">Maturity</a>
       <a href="docs/guide.html">Docs</a>
       <a href="#start">Get started</a>
       <a class="gh" href="https://github.com/doochman/total-recall">GitHub</a>
@@ -301,63 +302,105 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 
 <section id="roadmap" class="alt">
   <div class="wrap">
-    <p class="kicker">Roadmap</p>
-    <h2>Where it is going</h2>
+    <p class="kicker">Maturity and roadmap</p>
+    <h2>Where it stands, measured</h2>
+    <p class="intro"><b>Beta.</b> Total Recall runs one real squad server every day, but so far mostly for one person. The code is
+      tested well where the backlog lives; the open question is use by a second person and a second team. Measured on 22 December 2026.</p>
+    <div class="grid g4 mat">
+      <div class="card"><div class="num">1,528</div><p>tests pass in CI on Python 3.10, 3.11, 3.12 and 3.13, none failing</p></div>
+      <div class="card"><div class="num">75<small>%</small></div><p>of lines covered (69% of branches) across the package, the board and the scripts; CI fails below 70%</p></div>
+      <div class="card"><div class="num">88<small>%</small></div><p>of lines covered (83% of branches) in the backlog itself: the API, access, teams, cards, the inbox and the board</p></div>
+      <div class="card"><div class="num">55</div><p>checks in the team rehearsal: two teams on a real server in server mode, every step over HTTP, on every build</p></div>
+    </div>
+    <div class="grid g2 mat2">
+      <div class="card"><h3>How the tests run</h3><p>About 260 tests call functions directly; about 760 drive the API or the board in process,
+        with each person's own token; about 520 are in files that also start real processes: the Hive, the board, the CLI, the
+        work MCP over stdio. Every API example on this site is run again on each build. A browser check of the board at desk and
+        phone width is run by hand before a release, not in CI yet.</p></div>
+      <div class="card"><h3>What is covered least</h3><p>The older memory library (the local sync, the sandbox, the first server:
+        4% to 34%), and the paths that need outside services: email sign-in, Slack and Trello. Covered best: card writes, the context pack and the inbox (97%), decisions (96%), access rules (94%), teams (91%) and the
+        Hive's API (89%).</p></div>
+    </div>
+    <p class="note">In real use: one squad server, 8 boards, 1,472 cards, 729 closed (716 in the last two weeks), 330 decisions
+      answered by people. Its author used it on each of the last 14 days; a second person answered 44 decisions on one day. Reproduce
+      the numbers: <code>pytest --cov --cov-branch</code> and <code>scripts/team-rehearsal</code>.</p>
+
+    <h2 style="margin-top:56px">Where it is going</h2>
     <p class="intro">Each step has a gate: a number from real use that says the step worked. We move on when the gate is met, not when a date arrives.</p>
     <div class="legend"><span class="lb">built</span><span class="ln">next</span></div>
     <div class="road">
       <div class="step now reveal">
         <span class="dot" aria-hidden="true"></span>
         <div class="card">
-          <header><h3>1. Release and use it daily</h3><span class="chip next">now</span><span class="when">weeks 1–2</span></header>
+          <header><h3>1. Release and use it daily</h3><span class="chip next">now: gate not met</span></header>
           <ul class="items">
             <li class="b"><span>Squads: a hosted board, a token per person, server mode</span></li>
             <li class="b"><span>Join in one line; the doctor; <code>tr-board</code></span></li>
             <li class="b"><span>PyPI package, container image, Claude Code plugin</span></li>
             <li class="b"><span>The threat model, CodeQL, Scorecard, pinned actions</span></li>
-            <li class="b"><span>The repository public and on PyPI</span></li>
-            <li class="n"><span>The squad server in daily use by more than one person</span></li>
+            <li class="b"><span>The repository public and on PyPI (0.5.2)</span></li>
+            <li class="n"><span>A second person using the squad server daily</span></li>
           </ul>
-          <p class="gate"><b>Gate:</b> two weeks of daily use by at least two people, no data loss, the doctor green on both machines.</p>
+          <p class="gate"><b>Gate:</b> two weeks of daily use by at least two people, no data loss, the doctor green on both machines.
+            <b>Now:</b> one person daily for 14 days, with no data lost; a second person on one day.</p>
         </div>
       </div>
       <div class="step done reveal">
         <span class="dot" aria-hidden="true"></span>
         <div class="card">
-          <header><h3>2. Windows: decide where you already are</h3><span class="chip built">mostly built</span><span class="when">weeks 2–4</span></header>
+          <header><h3>2. Decide where you already are</h3><span class="chip built">mostly built</span></header>
           <ul class="items">
             <li class="b"><span>Slack, Teams, Discord and ntfy: decisions and a morning brief</span></li>
             <li class="b"><span>Trello: decisions as cards, a tick answers as you, by your role</span></li>
             <li class="b"><span>The board as an installable phone app</span></li>
             <li class="b"><span>The pilot report: six numbers that say if it works</span></li>
             <li class="b"><span>Signed webhooks to your own tools</span></li>
-            <li class="n"><span>A week of a stakeholder deciding from Trello</span></li>
+            <li class="n"><span>A week of a stakeholder deciding from Trello or Slack</span></li>
             <li class="n"><span>Slack buttons, and Web Push to the phone app</span></li>
           </ul>
-          <p class="gate"><b>Gate:</b> a stakeholder answers from Trello or Slack for a week, and decisions wait less than before.</p>
+          <p class="gate"><b>Gate:</b> a stakeholder answers from Trello or Slack for a week, and decisions wait less than before. <b>Now:</b> not started.</p>
         </div>
       </div>
       <div class="step done reveal">
         <span class="dot" aria-hidden="true"></span>
         <div class="card">
-          <header><h3>3. Hardening: safe to rely on</h3><span class="chip built">mostly built</span><span class="when">weeks 4–6</span></header>
+          <header><h3>3. Safe to rely on</h3><span class="chip built">mostly built</span></header>
           <ul class="items">
+            <li class="b"><span>Sign-in with a verified email (Google, GitHub, a one-time link)</span></li>
+            <li class="b"><span>Keys and passwords redacted before they are saved</span></li>
             <li class="b"><span>Personal links that expire, renew and show last use</span></li>
             <li class="b"><span>Nightly backups, a create-only bucket copy, a monthly restore drill</span></li>
-            <li class="b"><span>A load test at 50 agents, and a 50,000-card board</span></li>
+            <li class="b"><span>A load test at 50 agents, and a 52,000-card board</span></li>
             <li class="b"><span>A warning before the disk fills; <code>server-check</code></span></li>
             <li class="b"><span>Export any board as Markdown or JSON</span></li>
             <li class="n"><span>One outside squad, joined in under ten minutes</span></li>
             <li class="n"><span>An hour-long run on a real VM</span></li>
-            <li class="n"><span>An incremental trust ladder</span></li>
+            <li class="n"><span>The board's browser checks in CI</span></li>
           </ul>
-          <p class="gate"><b>Gate:</b> the outside squad joins in under 10 minutes and keeps using it for two weeks.</p>
+          <p class="gate"><b>Gate:</b> an outside squad joins in under 10 minutes and keeps using it for two weeks. <b>Now:</b> not started.</p>
+        </div>
+      </div>
+      <div class="step done reveal">
+        <span class="dot" aria-hidden="true"></span>
+        <div class="card">
+          <header><h3>4. Many teams on one server</h3><span class="chip built">built, not yet used</span></header>
+          <ul class="items">
+            <li class="b"><span>Teams: each sees its own boards; leads manage members</span></li>
+            <li class="b"><span>Requests between teams, accepted or declined by a person</span></li>
+            <li class="b"><span>The portfolio: every board you see, and who waits on whom</span></li>
+            <li class="b"><span>Each board's own signed webhooks, set up on the board</span></li>
+            <li class="b"><span>Settings › Teams on the board; <code>ask_team</code> for agents</span></li>
+            <li class="n"><span>Two real teams sharing one server</span></li>
+            <li class="n"><span>Slack or Teams messages per team</span></li>
+          </ul>
+          <p class="gate"><b>Gate:</b> two real teams on one server for two weeks, with requests between them answered within a day. <b>Now:</b>
+            proven only in the 55-check rehearsal.</p>
         </div>
       </div>
       <div class="step later reveal">
         <span class="dot" aria-hidden="true"></span>
         <div class="card">
-          <header><h3>4. Organisation: when the numbers say so</h3><span class="chip later">later</span><span class="when">at a written limit</span></header>
+          <header><h3>5. Organisation: when the numbers say so</h3><span class="chip later">later</span><span class="when">at a written limit</span></header>
           <ul class="items">
             <li class="b"><span>Company sign-in through a proxy</span></li>
             <li class="n"><span>Verifying the proxy's signed token</span></li>
