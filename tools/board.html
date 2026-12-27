@@ -185,7 +185,7 @@
   .card__title { font-size: 1.02rem; font-weight: 700; line-height: 1.3; margin: 0 0 .5rem; }
   .card__meta { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 650; background: var(--sunken); color: var(--ink-2); white-space: nowrap; }
-  .chip--who { background: none; border: 1px solid var(--line); } .chip--who.is-stated { border-style: dashed; } .chip--held { background: var(--accent-soft); color: var(--accent); } .chip--stale { background: var(--warn-soft); color: var(--warn); }
+  .chip--who { background: none; border: 1px solid var(--line); } .chip--who.is-stated { border-style: dashed; } .chip--held { background: var(--accent-soft); color: var(--accent); } .chip--stale { background: var(--warn-soft); color: var(--warn); } .card__meta :is(.chip--held, .chip--stale) { white-space: normal; border-radius: 10px; }
   .whobar { display: grid; gap: .5rem; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 1.1rem; font-size: .93rem; }
   .whobar p { margin: 0; overflow-wrap: anywhere; } .whobar small { color: var(--ink-3); font-size: .85rem; } .whobar__hold { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; } .whobar__hold p { flex: 1 1 14rem; }
   .pick--who .pick__pop { min-width: 340px; } .pick__pop h3 { margin: .6rem .7rem .2rem; font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
@@ -405,7 +405,7 @@
     .card__rec { display: block; margin: -.1rem 0 .45rem; color: var(--ink-2); font-size: .88rem; }
     .card__rec b { color: var(--good); font-weight: 700; }
     .card__meta { gap: .3rem; } .card__meta .chip, .card__meta .badge { font-size: .76rem; padding-block: .08rem; }
-    .card__meta :is(.chip--held, .chip--stale) { white-space: normal; border-radius: 10px; } .whobar .btn { min-height: 44px; } .pick--who .pick__pop { min-width: 0; }
+    .whobar .btn { min-height: 44px; } .pick--who .pick__pop { min-width: 0; }
     .card__meta :is(.chip--minor, .chip--epic, .chip--vision, .tier) { display: none; }  /* the card opens to all of it */
     .mtimers { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0 .2rem .5rem; } .mtimers button { border: 0; background: none; padding: 0; min-height: 44px; color: var(--accent); font-weight: 650; font-size: .85rem; }
 
