@@ -320,7 +320,10 @@ def held_by(t: dict) -> str | None:
     """Who holds a card in progress, in the Hive's words; also when nobody does or the lease ran out: then it is free to take."""
     h = (t.get("who") or {}).get("held")
     if h:
-        return (h["by"] if h.get("person") else h.get("agent")) if h.get("state") == "held" else h.get("text")
+        if h.get("state") != "held":
+            return h.get("text")
+        agent, person = str(h.get("agent") or ""), str(h.get("person") or "")
+        return agent if not person or person in agent else f"{agent} ({person})"       # the agent's own name, so it knows itself
     return (t.get("metadata") or {}).get("claimed_by") if t.get("status") == "in-progress" else None
 
 
