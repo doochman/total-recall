@@ -456,6 +456,18 @@ async def route_tasks(request: Request) -> JSONResponse:
         files, notes = _tf.counts(_db_path_global), _tn.counts(_db_path_global)
         for t in tasks + shared:
             t["attachments"], t["comments"] = files.get(t["id"], 0), notes.get(t["id"], 0)
+        from total_recall import who as _who
+        conn = _conn()
+        try:
+            names = _who.Names(conn)
+            _who.attach(conn, tasks + shared, names)
+            me = _who.CURRENT.get() or {}
+            for t in tasks:
+                for f in t["who"].values():
+                    if f.get("person") and (names.key(me.get("pid") or "") == f.get("key") if f.get("key") else f["person"] == me.get("person")):
+                        f["mine"] = True
+        finally:
+            conn.close()
         return JSONResponse({"tasks": tasks, "count": len(tasks), "shared": shared})
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
@@ -512,6 +524,11 @@ async def route_task_add(request: Request) -> JSONResponse:
         meta = {**(data.get("metadata") or {}), **({"project": data["project"]} if data.get("project") else {})}
         if not _people.sees(_person(request), meta.get("project")):
             return JSONResponse({"error": _people.REFUSAL}, status_code=403)
+        given = str(meta.get("created_by") or "")
+        if given.startswith("board-draft:"):
+            meta["drafted_by"] = given.removeprefix("board-draft:")     # the model that drafted it; the person who saved it made it
+        if given:                                                       # none given: the record beside the card still says who (who.py)
+            meta["created_by"] = _editor(request) if given == "board" or given.startswith("board-draft:") else _actor(request, given)
         conn = _conn()
         try:
             task_id = task_ops.add(conn, title, str(data.get("description", "")), int(data.get("priority", 10)), meta)
@@ -1387,6 +1404,25 @@ async def route_task_act(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=404 if str(exc) == "no such task" else 422)
 
 
+async def route_task_let_go(request: Request) -> JSONResponse:
+    """POST /tasks/{id}/let-go {reason?}: the holder's person or an admin ends the hold; the card is free to take again."""
+    from total_recall import task_actions as _ta
+    from total_recall import who as _who
+    task_id = request.path_params["task_id"]
+    try:
+        data = await request.json()
+    except ValueError:
+        data = {}
+    reason = " ".join(str((data if isinstance(data, dict) else {}).get("reason") or "").split())[:500]
+    try:
+        problem = _ta.may_let_go(_db_path_global, task_id, _who.CURRENT.get(), _person(request)["role"] == _people.ADMIN)
+        if problem:
+            return JSONResponse({"error": problem}, status_code=403)
+        return JSONResponse(_ta.let_go(_db_path_global, task_id, _editor(request), reason))
+    except _ta.ActionError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=404 if str(exc) == "no such task" else 409)
+
+
 async def route_task_decide(request: Request) -> JSONResponse:
     """POST /tasks/{id}/decide {choice, text} — answer a decision card: one of its options, or 'other' with what instead."""
     from total_recall import task_decisions as _td
@@ -1506,6 +1542,8 @@ async def route_whoami_name(request: Request) -> JSONResponse:
         name = ""
     if not name:
         return JSONResponse({"error": "Say the name to use: letters, digits, spaces, up to 40."}, status_code=422)
+    if any(p["name"].casefold() == name.casefold() and p["login"] != person.get("login") for p in _people.list_people(_db_path_global)):
+        return JSONResponse({"error": f"{name} is somebody else's name here. Add a last name or an initial, so cards say who is who."}, status_code=409)
     if person.get("login") and _people.by_login(_db_path_global, person["login"]):
         _people.update_person(_db_path_global, _people.by_login(_db_path_global, person["login"])["login"], name=name)
     elif person.get("host"):
@@ -2283,6 +2321,8 @@ class BoardAccess:
         token = bearer if bearer_ok else (None if session or cfg["require_verified"] else link_cookie)
         person = scope["tr_person"] = _people.who(headers, db_path=_db_path_global, token=token,
                                                   client=(scope.get("client") or ("",))[0], session=session)
+        from total_recall import who as _who
+        _who.CURRENT.set(_who.at_board(_db_path_global, headers, person, bool(bearer)))   # who writes, for every write this request makes
         if person["role"] == _people.ADMIN:
             if person.get("projects") is not None:
                 # An admin given some boards gets the same card check as everyone (lists already hide the rest; the Hive agrees).
@@ -2464,6 +2504,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/tasks/{task_id}/unshelve", route_unshelve, methods=["POST"]),
             Route("/tasks/{task_id}/attachments", route_task_attach, methods=["GET", "POST"]),
             Route("/attachments/{att_id}", route_attachment, methods=["GET", "DELETE"]),
+            Route("/tasks/{task_id}/let-go", route_task_let_go, methods=["POST"]),
             Route("/tasks/{task_id}/comments", route_task_comments, methods=["GET", "POST"]),
             Route("/tasks/{task_id}/decide", route_task_decide, methods=["POST"]),
             Route("/tasks/{task_id}/act", route_task_act, methods=["POST"]),

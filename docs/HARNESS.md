@@ -76,6 +76,7 @@ model could take today.
 | `metadata.sprint`, `epic`, `stage`, `size` | Where it sits in the plan. `size` S is days, M about a week, L weeks. |
 | `metadata.vision` | `[{label, url}]`: the part of the target experience the card serves. Read it before designing anything a person will see. |
 | `metadata.claimed_by`, `lease_expires`, `released` | Who holds it and until when; who gave it back and why. |
+| `who.made`, `who.held` | Read only, written by the Hive: whose AI made the card and who holds it, since when and until when (see below). |
 
 The schema is data: `GET /api/schema`. `GET /api/lint?project=` (or `tr lint`) lists every card that breaks it, each problem an
 error (the card cannot be worked as it stands) or a warning (it should be mended). With `HIVE_STRICT_CARDS=1` the Hive lints a
@@ -98,6 +99,43 @@ null value removes the key).
 
 `GET /api/tasks` returns at most `limit` cards (default 100) and says `"truncated": true` when there are more: ask with `limit=10000`
 when you mean the whole backlog. `metadata` is always merged: sending one key changes one key. To move a card to another backlog: `PATCH {"metadata": {"project": "other"}}`.
+
+## Who made it, who holds it
+
+Every card, comment and event says who did it as two facts: the **person** and the **AI** ("Ada's AI (Opus 5.6)"). The Hive writes
+them from the request. No field in a body or a query can set them: a card created with `created_by: Sam` on Ada's token is Ada's.
+
+| You call with | The person is | Marked |
+|---|---|---|
+| A personal token or a signed-in board | The token's person, whatever the call claims | signed in |
+| The shared operator token and `X-TR-Person: Ada` | Ada | stated by the caller, not signed in |
+| The shared operator token alone | Not recorded | person not recorded |
+| An older card | Only what its record proves; an old agent name shows the AI and no person | from the old record |
+
+Send `X-TR-Agent: <agent name>` and, when the name does not say the model, `X-TR-AI: <model>` on every call. `tr-board` and the work
+MCP do it by themselves from `TR_AGENT`, `TR_AI` and `TR_PERSON` (without `TR_PERSON`, the name you joined the squad with).
+
+**A card somebody holds is theirs until the lease ends.** An agent that names itself and is not the holder is refused with 409 when it
+edits, hands in or deletes the card; the answer says who holds it and until when. Comments, evidence and attachments are always
+open. With a good reason, send `X-TR-Anyway: <why>` (`tr-board ... --anyway "why"`): the change goes through and the reason is on the
+timeline. People on the board are never stopped, only told. A lease that has run out is free to take. A card in progress with no holder
+says so. The holder or an admin frees a card with **Let go** on the board, `tr-board let-go <card> --reason "..."` or
+`POST /api/tasks/{id}/let-go`.
+
+**Look before you start:** `tr-board list <project> --held`, `--stale` (the lease ran out, or in progress with nobody), `--mine`,
+`--person Ada`, `--ai "Opus 5.6"`; `tr-board who <project>` counts them (`GET /api/who`). The board has the same filters under **Who**,
+and the link in the address bar keeps them.
+
+**Many cards at once.** `tr-board bulk changes.jsonl --reason "..."` shows what would change and changes nothing; `--apply` does it
+in one go, with the reason on every timeline, and prints a batch number. `tr-board bulk undo <batch>` puts back what nobody has changed
+since. One line per card: `{"id": "...", "priority": 210, "metadata": {"epic": "B"}, "reason": "..."}`, or a triage verdict
+`{"id": "...", "verdict": "keep", "why": "..."}` (`--close` also closes what is done, a duplicate, merged into another or obsolete).
+Decisions, a person's own steps, requests between teams and cards somebody holds are left out and listed.
+
+**Imported cards.** An admin who knows whose cards an import brought in says so once:
+`tr-board attribute trello --until 2026-12-24 --person Ada --reason "Ada's own Trello board"` (a dry run; `--apply` writes it, `bulk undo`
+takes it back). They then read "Ada, imported from Trello", marked as stated by an admin. Later imports are not covered: that is what the
+date is for. A card only linked to Trello was not imported and is not counted.
 
 ## Rules
 

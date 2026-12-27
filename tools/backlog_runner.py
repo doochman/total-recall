@@ -68,11 +68,13 @@ class Hive:
 
     def __init__(self, url: str, token: str | None = None):
         self.url, self.token = url.rstrip("/"), token
+        self.agent = self.ai = ""       # who the cards say did it: the runner's name and the model it drives
 
     def call(self, method: str, path: str, body: Any = None) -> Any:
         headers = {"Content-Type": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
+        headers.update({k: v for k, v in (("X-TR-Agent", self.agent), ("X-TR-AI", self.ai), ("X-TR-Person", os.environ.get("TR_PERSON", ""))) if v and v.isascii()})
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
         try:
@@ -463,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
 
     hive = Hive(args.hive, os.environ.get("HIVE_TOKEN"))
     agent = args.agent or f"{args.provider}:{args.model}"
+    hive.agent, hive.ai = agent, args.model
     allowed = tuple(args.allow_cmd) if args.allow_cmd else DEFAULT_ALLOWED
     log = lambda s: print(f"[{time.strftime('%H:%M:%S')}] {s}", flush=True)  # noqa: E731
 

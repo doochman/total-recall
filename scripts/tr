@@ -22,6 +22,17 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr block <id> <blocker-id...>           this card waits for those cards (it is not offered by next until they close)
     tr unblock <id> <blocker-id>            it no longer waits for that card
     tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
+    tr list ... [--person Ada] [--ai opus] [--held] [--stale] [--mine]
+                                            by whose AI made or holds it; --stale: the lease ran out, has no end, or nobody holds it
+    tr who [project] [--all]                counts: whose cards, which AI, held now, holds that ran out or that nobody has
+    tr let-go <id> [reason]                 end the hold on a card (its holder's person, or an admin): back to the queue, free to take
+    tr bulk <file.json|file.jsonl> --reason "..." [--apply] [--close]
+                                            many cards at once (admins), a dry run unless --apply: {id, status?, priority?, metadata?, reason}
+                                            or triage verdicts {id, verdict, why, ...}, kept on the card as metadata.verdict (--close also
+                                            closes the ones judged done, duplicate, merge or obsolete)
+    tr bulk list | tr bulk undo <batch>     what was changed in bulk, and putting it back
+    tr attribute <source> --until 2026-12-24 --person Ada --reason "..." [--apply]
+                                            say whose the cards of one import are (admins), up to a date; undone with tr bulk undo
     tr decisions [project]                  what waits for a person, and what was decided
     tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
     tr groom [project]                      the grooming queue: cards to refine, re-rank, give a second opinion or let go
@@ -62,7 +73,9 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr report <timer> [card-id]             the loop's report (done, given back, decisions, discovered); with a card id it is written there as a handover
 
 An id may be shortened to its first 6 or more characters (the 8 the board shows always work). The Hive is $HIVE
-(default http://127.0.0.1:8000); the agent name is $TR_AGENT.
+(default http://127.0.0.1:8000); the agent name is $TR_AGENT, or --agent. $TR_AI names the model when the agent name does not.
+A personal token says whose agent this is; on the shared token $TR_PERSON says it, and the board shows it as stated, not signed in.
+A card another agent holds is not changed: --anyway "why" does it all the same and writes the reason on the card.
 """
 import json
 import os
@@ -73,6 +86,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.header import Header
 
 try:   # a joined squad (total-recall join) gives the Hive and the token, unless HIVE is set; TR_SQUAD picks one of several
     from total_recall import squad as _squad
@@ -82,7 +96,19 @@ except ImportError:
 H = os.environ.get('HIVE', 'http://127.0.0.1:8000').rstrip('/')
 AGENT = os.environ.get('TR_AGENT', 'agent')
 TOKEN = os.environ.get('HIVE_TOKEN', '').strip()   # a Hive off your desk needs its token (server mode), as the work MCP does
+PERSON = os.environ.get('TR_PERSON', '').strip() or str(((SQUAD or {}).get('person') or {}).get('name') or '')   # else who joined on this machine
+ANYWAY = ''
 TOP = ('title', 'priority', 'status', 'description')
+
+
+def identity():
+    """Who is calling, on every request: the agent, the AI and the person it works for (the Hive ignores the person when the token
+    is a personal one). The model is TR_AI, else what the agent's name says, else the coding tool this shell runs in."""
+    ai = os.environ.get('TR_AI', '').strip()
+    if not ai and AGENT in ('', 'agent'):
+        ai = os.environ.get('ANTHROPIC_MODEL', '').strip() or ('claude-code' if os.environ.get('CLAUDECODE') else '')
+    said = {'X-TR-Agent': AGENT, 'X-TR-AI': ai, 'X-TR-Person': PERSON, 'X-TR-Anyway': ANYWAY}
+    return {k: v if v.isascii() else Header(v, 'utf-8').encode() for k, v in said.items() if v}
 
 
 def call(method, path, body=None, raw=None):
@@ -90,10 +116,13 @@ def call(method, path, body=None, raw=None):
     headers = {} if raw is not None else {'Content-Type': 'application/json'}
     if TOKEN:
         headers['Authorization'] = 'Bearer ' + TOKEN
-    headers['X-TR-Agent'] = AGENT          # the ledger names who made the change, never just "api"
+    headers.update(identity())             # the ledger names who made the change, never just "api"
     try:
         with urllib.request.urlopen(urllib.request.Request(H + path, data=data, method=method, headers=headers), timeout=60) as r:
-            return json.load(r)
+            got = json.load(r)
+        if isinstance(got, dict) and got.get('warning'):
+            print(f"warning: {got['warning']}", file=sys.stderr)
+        return got
     except urllib.error.HTTPError as e:
         text = e.read().decode("utf8", "replace")
         try:
@@ -327,7 +356,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived', 'held', 'stale', 'mine', 'all'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -339,7 +368,54 @@ def opts(args):
 def line(t):
     m = t.get('metadata') or {}
     tags = ' '.join(str(x) for x in (m.get('sprint'), m.get('epic'), m.get('badge'), m.get('size'), (m.get('model_tier') or '')[:4]) if x)
-    return f"{t['id'][:8]} {t['priority']:>4} {t['status']:<11} {tags:<26} {t['title'][:96]}"
+    who = made_by(t)
+    return (f"{t['id'][:8]} {t['priority']:>4} {t['status']:<11} {tags:<26} {t['title'][:96]}" + (f"  · {who}" if who else '')
+            + (f"\n{'':14}{hold(t)}" if hold(t) else ''))
+
+
+def made_by(t):
+    m = (t.get('who') or {}).get('made') or {}
+    return m.get('text', '') + (' [stated]' if m.get('basis') in ('stated', 'admin') else '')
+
+
+def by_whom(c):
+    """Whose AI wrote a timeline line, after the name on it, when the record says which person."""
+    w = c.get('who') or {}
+    return f"  [{w['text']}{', stated' if w.get('basis') == 'stated' else ''}]" if w.get('person') and w['text'] != c['author'] else ''
+
+
+def clock(at):
+    return time.strftime('%H:%M' if abs(at - time.time()) < 43200 else '%d %b %H:%M', time.localtime(at))
+
+
+def hold(t):
+    """Who holds a card in progress, since when and until when, in one line; '' when it is not in progress (or the Hive is older)."""
+    h = (t.get('who') or {}).get('held')
+    if not h:
+        return ''
+    since = f", since {clock(h['since'])}" if h.get('since') else ''
+    if h['state'] == 'held':
+        return f"{h['text']}{since}, until {clock(h['until'])}"
+    if h['state'] == 'ran-out':
+        return f"{h['text']} at {clock(h['until'])}"
+    return h['text'] + since
+
+
+def verdict_change(v, close):
+    """One line of a triage as a bulk change: the verdict stays on the card, and with --close the ones that need no work are closed."""
+    kept = {k: v[k] for k in ('verdict', 'evidence', 'of', 'rank', 'effort', 'theme', 'accept', 'question') if v.get(k)}
+    why = f"{v['verdict']}{' of ' + str(v['of']) if v.get('of') else ''}: {v.get('why') or 'no reason given'}"
+    status = {'done': 'done', 'duplicate': 'rejected', 'merge': 'rejected', 'obsolete': 'rejected'}.get(v['verdict']) if close else None
+    return {'id': v['id'], 'reason': why, 'metadata': {'verdict': kept}, **({'status': status} if status else {})}
+
+
+def print_batch(r, did, would):
+    for c in r['left_out']:
+        print(f"  left out {str(c.get('id'))[:8]} {str(c.get('title', ''))[:60]}: {c['left_out']}")
+    print(f"{did if r['applied'] else would} {r['count']} card(s), {len(r['left_out'])} left out"
+          + (f"; batch {r['batch']} (undo: tr-board bulk undo {r['batch']})" if r['applied'] and did != 'put back' else ''))
+    if not r['applied']:
+        print('nothing was written: add --apply')
 
 
 def pairs(items):
@@ -369,6 +445,10 @@ def show(tid):
     m = t.get('metadata') or {}
     print(f"# {t['title']}\n{t['id']}  {t['status']}  priority {t['priority']}")
     print('  '.join(f'{k}={m[k]}' for k in ('project', 'sprint', 'epic', 'badge', 'stage', 'size', 'kind', 'model_tier', 'claimed_by') if m.get(k)))
+    if made_by(t):
+        print(f"  made by: {made_by(t)}")
+    if hold(t):
+        print(f"  {hold(t)}")
     if m.get('model_why'):
         print(f"  model: {m.get('model_tier')}: {m['model_why']}")
     for label, ids in (('waits for', t.get('open_blockers') or []), ('unblocks', t.get('blocks') or [])):
@@ -385,7 +465,7 @@ def show(tid):
     print('\n' + (t.get('description') or '(no description)'))
     for c in call('GET', f'/api/tasks/{tid}/comments')['results']:
         if c['kind'] != 'event':
-            print(f"\n--- {c['kind']} by {c['author']}\n{c['body']}")
+            print(f"\n--- {c['kind']} by {c['author']}{by_whom(c)}\n{c['body']}")
     for a in call('GET', f'/api/tasks/{tid}/attachments')['results']:
         print(f"\nattached: {a['name']}  {a.get('caption') or ''}  {H}/api/attachments/{a['id']}")
 
@@ -397,7 +477,9 @@ def main():
         print(__doc__)
         return
     cmd, (flags, a) = sys.argv[1], opts(sys.argv[2:])
-    agent = flags.get('agent', AGENT)
+    global AGENT, ANYWAY
+    agent = AGENT = flags['agent'] if isinstance(flags.get('agent'), str) else AGENT   # what signs the call is who the call names
+    ANYWAY = flags['anyway'] if isinstance(flags.get('anyway'), str) else ''
     if cmd == 'next':
         tier = f"&tier={flags['tier']}" if flags.get('tier') else ''
         r = call('POST', f'/api/tasks/next?project={urllib.parse.quote(a[0])}&agent={urllib.parse.quote(agent)}{tier}')
@@ -424,8 +506,19 @@ def main():
                         closed.add(b)
                 except SystemExit:
                     pass
+        me = PERSON.lower()
+        if flags.get('mine') and not me:
+            sys.exit('who are you? --mine needs TR_PERSON, or a joined squad (total-recall join)')
         for t in rows:
             m = t.get('metadata') or {}
+            made, h = (t.get('who') or {}).get('made') or {}, (t.get('who') or {}).get('held') or {}
+            whose = {str(x.get('person') or '').lower() for x in (made, h)}
+            if isinstance(flags.get('person'), str) and flags['person'].lower() not in whose or flags.get('mine') and me not in whose:
+                continue
+            if isinstance(flags.get('ai'), str) and not any(flags['ai'].lower() in str(x.get('ai') or '').lower() for x in (made, h)):
+                continue
+            if flags.get('held') and h.get('state') != 'held' or flags.get('stale') and h.get('state') not in ('ran-out', 'no-end', 'nobody'):
+                continue
             if flags.get('sprint') and (m.get('sprint') or 'later') != flags['sprint']:
                 continue
             if flags.get('badge') and m.get('badge') != flags['badge']:
@@ -495,6 +588,50 @@ def main():
         call('POST', f'/api/tasks/{resolve(a[0])}/release?agent={urllib.parse.quote(agent)}&reason={urllib.parse.quote(" ".join(a[1:]))}',
              choice(flags) or None)
         print('released')
+    elif cmd == 'let-go':
+        r = call('POST', f'/api/tasks/{resolve(a[0])}/let-go?' + urllib.parse.urlencode({'reason': ' '.join(a[1:])}))
+        print(f"let go: it was {'held by ' + r['was_held_by'] if r.get('was_held_by') else 'held by nobody'}; free to take")
+    elif cmd == 'who':
+        q = {**({'project': a[0]} if a else {}), **({'status': 'all'} if flags.get('all') else {})}
+        r = call('GET', '/api/who?' + urllib.parse.urlencode(q))
+        print(f"{r['cards']} {'cards' if flags.get('all') else 'open cards'}{' on ' + a[0] if a else ''}")
+        for title, rows in (('person', r['people']), ('import, no person said', r['imports_without_a_person']),
+                            ('person', [{'name': 'not recorded', 'count': r['person_not_recorded']}]), ('AI', r['ai'])):
+            for x in rows:
+                print(f"  {x['count']:>5}  {title}: {x['name']}")
+        h = r['holds']
+        print(f"  {h['held']:>5}  held now\n  {h['ran-out']:>5}  lease ran out: free to take\n  {h['no-end']:>5}  held with no end time\n"
+              f"  {h['nobody']:>5}  in progress, nobody holds it")
+    elif cmd == 'bulk':
+        if a and a[0] == 'list':
+            for b in call('GET', '/api/bulk')['batches']:
+                print(f"{b['id']}  {time.strftime('%Y-%m-%d %H:%M', time.localtime(b['at']))}  {b['cards']:>4} cards  {b['kind']:<11} {b['by']:<20} {b['reason'][:70]}"
+                      + ('  UNDONE' if b['undone_at'] else ''))
+        elif len(a) == 2 and a[0] == 'undo':
+            print_batch(call('POST', f'/api/bulk/{urllib.parse.quote(a[1], safe="")}/undo'), 'put back', '')
+        else:
+            if not isinstance(flags.get('reason'), str):
+                sys.exit(usage_for(cmd))
+            try:
+                with open(a[0], encoding='utf-8') as f:
+                    text = f.read().strip()
+                items = json.loads(text) if text.startswith('[') else [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+            except (OSError, ValueError) as e:
+                sys.exit(f'cannot read {a[0]}: {e}. Nothing was changed.')
+            items = [verdict_change(x, 'close' in flags) if isinstance(x, dict) and x.get('verdict') and x.get('id') else x for x in items]
+            r = call('POST', '/api/bulk', {'changes': items, 'reason': flags['reason'], 'apply': 'apply' in flags})
+            for c in r['cards']:
+                print(f"  {c['id'][:8]} {c['title'][:64]:<64} " + '; '.join(
+                    f"{k} {v['from']} -> {v['to']}" if isinstance(v, dict) else ', '.join(v) for k, v in c['change'].items()))
+            print_batch(r, 'changed', 'would change')
+    elif cmd == 'attribute':
+        if not a or not all(isinstance(flags.get(k), str) for k in ('until', 'person', 'reason')):
+            sys.exit(usage_for(cmd))
+        r = call('POST', '/api/attributions', {'source': a[0], 'apply': 'apply' in flags, **{k: flags[k] for k in ('until', 'person', 'reason')}})
+        if not r['on_people_page']:
+            print(f"note: {r['person']} is not on the People page, so this is a name only")
+        print(f"note: {r['only_linked']} card(s) only link to {a[0]} and were made here: not counted. {r['imported_later']} imported after {flags['until']}: not counted.")
+        print_batch(r, f"now {r['person']}'s:", f"would become {r['person']}'s:")
     elif cmd == 'set':
         t = call('PATCH', f'/api/tasks/{resolve(a[0])}', pairs(a[1:]))
         print(line(t))
@@ -537,7 +674,8 @@ def main():
             free = f"frees {i['unblocks']}" if i['unblocks'] else ''
             print(f"  {i['label']:<8} {i['id'][:8]} {i['title'][:64]:<64} {free:<9} {i['waited']:>8}  {i['why'][:60]}")
         for w in r['working']:
-            print(f"  WORKING  {w['id'][:8]} {w['title'][:64]:<64} {w['agent']}")
+            left = w.get('lease_left_seconds')
+            print(f"  WORKING  {w['id'][:8]} {w['title'][:64]:<64} {w['agent']}" + (' (lease ran out: free to take)' if left is not None and left <= 0 else ''))
     elif cmd == 'groom':
         q = f"?project={urllib.parse.quote(a[0])}" if a else ''
         for i in call('GET', '/api/groom' + q)['queue']:

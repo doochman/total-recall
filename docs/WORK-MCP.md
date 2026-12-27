@@ -21,6 +21,8 @@ Any host that runs a stdio MCP command takes the same command. `total-recall mcp
 | `HIVE` | The Hive URL. Default `http://127.0.0.1:8000`. |
 | `HIVE_TOKEN` | Sent as `Authorization: Bearer ...` when set (the Hive's `HIVE_SECRET`). |
 | `TR_AGENT` | The agent name on claims and comments. Every writing tool also takes an `agent` argument that wins for that call. |
+| `TR_AI` | The AI, when the agent name does not say it (`Opus 5.6`). |
+| `TR_PERSON` | Whose AI this is, for the shared operator token only; the card then says "stated", not "signed in". With a personal token the Hive knows the person and ignores this. |
 
 ## The tools
 
@@ -45,7 +47,7 @@ For an agent host that cannot run a local command (a hosted assistant, a cloud a
 `POST /mcp/work`, with `Authorization: Bearer <token>`. It is stateless and answers every message (or batch) on its POST; it
 offers no server-to-client stream (`GET` is 405). Every tool calls the Hive's own routes with the caller's token, so the tiers,
 the board scope of a person's token and the refusals are exactly those of the REST API: a teammate's agent sees only their boards,
-and a viewer can read but not write. Send `X-TR-Agent: <name>` once with each POST and every tool call is signed with it. Over
+and a viewer can read but not write. Send `X-TR-Agent: <name>` once with each POST and every tool call is signed with it (`X-TR-AI` and, on the shared token, `X-TR-Person` work the same way). Over
 HTTP `attach` takes `name` and `data` (base64) and refuses a `path`, because that would read a file on the server.
 
 ## The rules are in the tool descriptions

@@ -77,6 +77,12 @@
      "metadata": {
       "kind": "you",
       "project": "web-app"
+     },
+     "who": {
+      "made": {
+       "text": "not recorded",
+       "how": "nobody said which person"
+      }
      }
     },
     {
@@ -114,6 +120,12 @@
       ],
       "epic": "I",
       "project": "web-app"
+     },
+     "who": {
+      "made": {
+       "text": "not recorded",
+       "how": "nobody said which person"
+      }
      }
     }
    ],
@@ -279,6 +291,12 @@
     "epic": "I",
     "model_tier": "capable",
     "project": "web-app"
+   },
+   "who": {
+    "made": {
+     "text": "not recorded",
+     "how": "nobody said which person"
+    }
    }
   }
  },
@@ -303,7 +321,13 @@
    },
    "open_blockers": [],
    "blocks": [],
-   "blockers": []
+   "blockers": [],
+   "who": {
+    "made": {
+     "text": "not recorded",
+     "how": "nobody said which person"
+    }
+   }
   }
  },
  "PATCH /api/tasks/{task_id}": {
@@ -330,6 +354,12 @@
     "model_tier": "capable",
     "project": "web-app",
     "badge": "quick-win"
+   },
+   "who": {
+    "made": {
+     "text": "not recorded",
+     "how": "nobody said which person"
+    }
    }
   }
  },
@@ -361,7 +391,23 @@
      "lease_expires": 1797840000.0
     },
     "open_blockers": [],
-    "blocks": []
+    "blocks": [],
+    "who": {
+     "made": {
+      "text": "not recorded",
+      "how": "nobody said which person"
+     },
+     "held": {
+      "state": "held",
+      "text": "Held by AI (my-agent), person not recorded",
+      "by": "AI (my-agent), person not recorded",
+      "since": 1797840000.0,
+      "until": 1797840000.0,
+      "agent": "my-agent",
+      "ai": "my-agent",
+      "how": "nobody said which person"
+     }
+    }
    },
    "now": 1797840000.0,
    "iso": "2026-12-21T09:00:00Z"
@@ -441,7 +487,12 @@
      "at": 1797840000.0,
      "author": "my-agent",
      "kind": "event",
-     "body": "Claimed by **my-agent**."
+     "body": "Claimed by **my-agent**.",
+     "who": {
+      "text": "not recorded",
+      "how": "nobody said which person",
+      "signed": "my-agent"
+     }
     },
     {
      "id": "0000000c7c1e4b2a9d3f5e6a7b8c9d0e",
@@ -449,7 +500,12 @@
      "at": 1797840000.0,
      "author": "my-agent",
      "kind": "evidence",
-     "body": "Size checked in the browser; test_import_limit.py passes (3 cases). Not proven: Safari on iOS."
+     "body": "Size checked in the browser; test_import_limit.py passes (3 cases). Not proven: Safari on iOS.",
+     "who": {
+      "text": "not recorded",
+      "how": "nobody said which person",
+      "signed": "my-agent"
+     }
     }
    ],
    "count": 2
@@ -510,6 +566,22 @@
      "claimed_by": "my-agent",
      "claimed_at": 1797840000.0,
      "lease_expires": 1797840000.0
+    },
+    "who": {
+     "made": {
+      "text": "not recorded",
+      "how": "nobody said which person"
+     },
+     "held": {
+      "state": "held",
+      "text": "Held by AI (my-agent), person not recorded",
+      "by": "AI (my-agent), person not recorded",
+      "since": 1797840000.0,
+      "until": 1797840000.0,
+      "agent": "my-agent",
+      "ai": "my-agent",
+      "how": "nobody said which person"
+     }
     }
    },
    "now": 1797840000.0,
@@ -620,6 +692,10 @@
       "kind": null,
       "priority": 30,
       "project": "web-app"
+     },
+     "who": {
+      "text": "not recorded",
+      "how": "nobody said which person"
      }
     },
     {
@@ -631,6 +707,10 @@
      "data": {
       "from": 30,
       "to": 25
+     },
+     "who": {
+      "text": "not recorded",
+      "how": "nobody said which person"
      }
     },
     {
@@ -643,6 +723,10 @@
       "keys": [
        "badge"
       ]
+     },
+     "who": {
+      "text": "not recorded",
+      "how": "nobody said which person"
      }
     }
    ]

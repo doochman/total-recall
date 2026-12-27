@@ -62,7 +62,7 @@ import numpy as np
 
 from total_recall.migrate import migrate as _run_migrations
 
-from .. import task_ops
+from .. import task_ops, who
 from ..embedders import NeuralEmbedder, SemanticEmbedder, _cosine
 from ..encoder import TIER_K, RFCDecoder, RFCEncoder, RFCRepresentation
 from ..entities import (
@@ -2702,10 +2702,11 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         ).fetchall()
         for task_id, raw in rows:
             meta = json.loads(raw or "{}")
-            self.update_task(task_id, status="todo", metadata={
-                "claimed_by": None, "claimed_at": None, "lease_expires": None,
-                "released": {"by": meta.get("claimed_by"), "at": now, "reason": "the lease ran out"},
-            })
+            with who.as_system():            # another agent's claim swept it: that agent did not give it back
+                self.update_task(task_id, status="todo", metadata={
+                    "claimed_by": None, "claimed_at": None, "lease_expires": None,
+                    "released": {"by": meta.get("claimed_by"), "at": now, "reason": "the lease ran out"},
+                })
         return [r[0] for r in rows]
 
     def pick_next_task(self, project: str | None = None, agent: str | None = None,

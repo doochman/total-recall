@@ -16,6 +16,8 @@ import time
 import uuid
 from typing import Any
 
+from . import who
+
 STATUSES = frozenset({"todo", "in-progress", "needs-review", "done", "rejected"})
 _COLS = "id, title, description, status, priority, branch, created_at, updated_at, metadata_json"
 
@@ -86,6 +88,7 @@ def add(conn: sqlite3.Connection, title: str, description: str = "", priority: i
     description, text_found = redact(description or "")
     conn.execute("INSERT INTO tasks(id, title, description, status, priority, branch, created_at, updated_at, metadata_json) VALUES (?, ?, ?, 'todo', ?, '', ?, ?, ?)",
                  (task_id, title, description, int(priority), now, now, json.dumps(meta)))
+    who.made(conn, task_id, meta.get("created_by"))
     from . import task_events
     task_events.record(conn, "created", task_id, str(meta.get("created_by") or "api"),
                        {"project": meta.get("project"), "kind": meta.get("kind"), "priority": int(priority)}, at=now)
@@ -126,13 +129,14 @@ def get(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | None:
 
 def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None, branch: str | None = None, priority: int | None = None,
            description: str | None = None, title: str | None = None, metadata: dict[str, Any] | None = None, editor: str = "api",
-           expected_updated_at: float | None = None) -> dict[str, Any] | None:
+           expected_updated_at: float | None = None, commit: bool = True) -> dict[str, Any] | None:
     """Change a card. Only the arguments given are written.
 
     ``metadata`` is merged key by key into what the card has (a null value removes the key). When the title or description changes the previous
     text is kept in ``task_revisions``. With ``expected_updated_at`` an edit made from a stale copy raises ``Conflict``. Returns ``None`` when there is
     no such card, else ``{"updated_at", "changed_status"}`` (the new status if it moved, so the caller can record the move on the timeline).
-    A call that changes nothing returns the same shape with the old ``updated_at``.
+    A call that changes nothing returns the same shape with the old ``updated_at``. ``commit=False`` leaves the commit to the caller, so
+    that many cards change together or not at all (bulk.py).
     """
     if status is not None and status not in STATUSES:
         raise ValueError(f"status must be one of {sorted(STATUSES)}")
@@ -197,12 +201,14 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
     from . import task_events
     before = json.loads(row[4]) if row[4] else {}
     after = merged if metadata is not None else before
+    who.held(conn, task_id, before, after)
     text_changed = (title is not None and title.strip() != row[0]) or (description is not None and description != row[1])
     for kind, data in task_events.changes(before, after, row[2], status, row[5], int(priority) if priority is not None else None, text_changed):
         actor = (after.get("claimed_by") if kind == "claimed" else (data.get("by") if kind in ("released", "lease_expired") else None)) or editor
         task_events.record(conn, kind, task_id, actor, data, at=now)
     _record_redaction(conn, task_id, editor, title_found, text_found, now)
-    conn.commit()
+    if commit:
+        conn.commit()
     return {"updated_at": now, "changed_status": status if status is not None and status != row[2] else None}
 
 
@@ -220,6 +226,7 @@ def delete(conn: sqlite3.Connection, task_id: str, actor: str = "api") -> bool:
     if cur.rowcount:
         from . import task_events
         task_events.record(conn, "deleted", task_id, actor, {})
+        who.drop(conn, task_id)
     conn.commit()
     return cur.rowcount > 0
 

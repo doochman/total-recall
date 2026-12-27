@@ -526,7 +526,7 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("PATCH", re.compile(r"^/boards/[a-z0-9-]+$"), "edit"),                        # its creator or an admin (checked in boards.py)
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
-    ("POST", re.compile(r"^/tasks/[^/]+/act$"), "edit"),                 # a person's choice on a card: back, later, done, trash
+    ("POST", re.compile(r"^/tasks/[^/]+/(act|let-go)$"), "edit"),                 # a person's choice on a card: back, later, done, trash
     ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve|ask))$"), "edit"),
     ("PATCH", re.compile(r"^/tasks/[^/]+$"), "edit"),
     ("DELETE", re.compile(r"^/attachments/[^/]+$"), "edit"),

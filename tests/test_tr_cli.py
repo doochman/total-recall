@@ -1001,3 +1001,73 @@ def test_ask_teams_and_portfolio(env):
     assert code == 0 and other in out and f"{env.p} -> {other}" in out
     code, out, _ = env.run("teams", "remove", team, login)
     assert code == 0 and "Pat" not in out
+
+
+# ── who made it, who holds it, many at once ────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def as_agent(env, monkeypatch):
+    def be(agent, person="", ai=""):
+        monkeypatch.setattr(env.tr, "AGENT", agent)
+        monkeypatch.setenv("TR_AGENT", agent)
+        monkeypatch.setattr(env.tr, "PERSON", person)
+        monkeypatch.setenv("TR_AI", ai)
+    return be
+
+
+def test_a_card_filed_by_tr_says_whose_ai_it_was_and_list_filters_by_it(env, as_agent):
+    as_agent("claude-opus-5-6", "Ada")
+    assert env.run("new", env.p, "Ada's card")[0] == 0
+    as_agent("claude-sonnet-5-6", "Sam")
+    assert env.run("new", env.p, "Sam's card")[0] == 0
+    for flag, value in (("--person", "Ada"), ("--ai", "Opus 5.6")):
+        code, out, _ = env.run("list", env.p, flag, value)
+        assert code == 0 and "Ada's card" in out and "Sam's card" not in out, flag
+    code, out, _ = env.run("who", env.p)
+    assert code == 0 and "Ada" in out and "Sam" in out and "Opus 5.6" in out
+
+
+def test_a_held_card_is_refused_unless_said_why_and_let_go_frees_it(env, as_agent):
+    as_agent("claude-opus-5-6", "Ada")
+    tid = env.card("held")
+    assert env.run("claim", tid[:8])[0] == 0
+    for agent in ("claude-opus-5-6", "agent", "claude-sonnet-5-6"):                    # the same model for another person is not the holder
+        as_agent(agent, "Sam")
+        code, _, msg = env.run("set", tid[:8], "priority=5")
+        assert code != 0 and "Ada" in msg and env.get(tid)["priority"] == 100, agent
+    assert env.run("note", tid[:8], "a note is always welcome")[0] == 0
+    code, out, _ = env.run("list", env.p, "--held")
+    assert code == 0 and "held" in out and "Ada" in out
+    assert env.run("set", tid[:8], "priority=5", "--anyway", "Ada asked me to")[0] == 0
+    assert env.get(tid)["priority"] == 5
+    assert any("Ada asked me to" in c["body"] for c in env.comments(tid))
+    as_agent("claude-opus-5-6", "Ada")
+    assert env.run("let-go", tid[:8], "--reason", "gone home")[0] == 0
+    assert env.get(tid)["status"] == "todo" and not env.get(tid)["metadata"].get("claimed_by")
+
+
+def test_bulk_from_a_triage_file_dry_applied_and_undone(env, as_agent):
+    as_agent("operator")
+    keep, dup = env.card("keep me"), env.card("a duplicate")
+    f = env.tmp / "verdicts.jsonl"
+    f.write_text(json.dumps({"id": keep, "verdict": "keep", "why": "still true", "rank": 42}) + "\n"
+                 + json.dumps({"id": dup, "verdict": "duplicate", "why": "same as the other", "of": keep}) + "\n")
+    code, out, _ = env.run("bulk", str(f), "--reason", "triage", "--close")
+    assert code == 0 and env.get(dup)["status"] == "todo" and env.get(keep)["priority"] == 100      # a dry run
+    code, out, _ = env.run("bulk", str(f), "--reason", "triage", "--close", "--apply")
+    assert code == 0 and env.get(keep)["metadata"]["verdict"]["rank"] == 42 and env.get(dup)["status"] in ("done", "rejected")
+    assert any("same as the other" in c["body"] for c in env.comments(dup))
+    batch = env.api("GET", "/api/bulk")["batches"][0]["id"]
+    assert batch in out and batch in env.run("bulk", "list")[1]
+    assert env.run("bulk", "undo", batch)[0] == 0
+    assert env.get(dup)["status"] == "todo" and "verdict" not in env.get(keep)["metadata"]
+
+
+def test_attribute_an_import_to_its_person(env, as_agent):
+    as_agent("operator")
+    tid = env.api("POST", "/api/tasks", {"title": "from the import", "project": env.p, "metadata": {"created_by": "trello-sync"}})["id"]
+    args = ("attribute", "trello", "--until", time.strftime("%Y-%m-%d", time.gmtime()), "--person", "Ada", "--reason", "her board")
+    assert env.run(*args)[0] == 0 and "Ada" not in json.dumps(env.get(tid)["who"])
+    assert env.run(*args, "--apply")[0] == 0
+    assert "Ada" in env.get(tid)["who"]["made"]["text"] and env.get(tid)["who"]["made"]["basis"] == "admin"

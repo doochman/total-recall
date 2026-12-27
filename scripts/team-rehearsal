@@ -174,6 +174,10 @@ def main() -> int:
                                                                    "description": "**Accept.** Checkout shows refunded, pending or failed."})
         check(code == 200, "Maya files a card on web-app", got)
         card = got["id"]
+        code, got = call(hive, "POST", "/api/tasks", tok["Maya"], {"title": "Signed by whom?", "project": "web-app", "created_by": "Raj",
+                                                                   "description": "**Accept.** It is Maya's."})
+        check(code == 200 and got["who"]["made"]["person"] == "Maya" and got["who"]["made"]["basis"] == "signed-in",
+              "a card Maya's agent signs as Raj is Maya's", got)
         code, got = call(hive, "GET", f"/api/tasks/{secret_card}", tok["Maya"])
         check(code == 404, "Maya cannot open a ledger card (it does not exist for her)", code)
         code, got = call(hive, "PATCH", f"/api/tasks/{card}", tok["Maya"], {"metadata": {"blocked_by": [secret_card]}})
@@ -216,6 +220,8 @@ def main() -> int:
         print("\nPayments' agent delivers")
         code, got = call(hive, "POST", "/api/tasks/next?project=payments-api&agent=pay-agent", tok["Raj"])
         check(code == 200 and (got.get("task") or {}).get("id") == rid, "now Payments' agent claims it", got)
+        code, got = call(hive, "GET", f"/api/tasks/{rid}", tok["Lee"])
+        check(code == 200 and got["who"]["held"]["person"] == "Raj" and got["who"]["held"]["state"] == "held", "Lee sees that Raj's agent holds it", got)
         code, got = call(hive, "GET", f"/api/tasks/{rid}/context", tok["Raj"])
         check(code == 200 and "Show refund status" in got.get("text", ""), "its context names the card that asked", got)
         code, got = call(hive, "POST", f"/api/tasks/{rid}/handoff", tok["Raj"], {
