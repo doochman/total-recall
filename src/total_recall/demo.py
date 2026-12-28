@@ -12,6 +12,81 @@ import time
 ACCEPT = "\n\n**Accept.** {}"
 
 
+MAYA, PRIYA, SAM = "Maya Chen", "Priya Raman", "Sam Okafor"
+# What three made-up people and their AIs finished: (title, board, who filed it, who delivered it, with which AI or by hand, who reviewed it).
+_DONE = [
+    [("Sign-in remembers this computer", "web-app", MAYA, MAYA, "Opus 5.6", PRIYA), ("Pagination on the projects list", "web-app", PRIYA, PRIYA, "Sonnet 5.6", ""),
+     ("Log a request id on every error", "api", SAM, PRIYA, "Opus 5.6", SAM), ("Fix the typo on the billing page", "web-app", SAM, SAM, "", "")],
+    [("Undo for a deleted project", "web-app", MAYA, PRIYA, "Opus 5.6", MAYA), ("Faster search on long lists", "web-app", MAYA, MAYA, "Opus 5.6", SAM),
+     ("Tests for the rate limiter", "api", PRIYA, PRIYA, "Sonnet 5.6", ""), ("A clear message when a link has expired", "web-app", SAM, MAYA, "Opus 5.6", SAM),
+     ("Remove the old upload endpoint", "api", PRIYA, PRIYA, "Opus 5.6", MAYA), ("Check the backup restores", "api", PRIYA, SAM, "", "")],
+    [("Smaller images on the first screen", "web-app", MAYA, MAYA, "Opus 5.6", ""), ("Document the export format", "web-app", SAM, SAM, "", ""),
+     ("Move settings into one table", "api", PRIYA, PRIYA, "Sonnet 5.6", MAYA)],
+]
+
+
+def _weeks(conn: sqlite3.Connection, now: float) -> None:
+    """This week so far and the two before it, for the leaderboard: written straight to the record, since it has already happened."""
+    import json
+    import uuid
+    from datetime import datetime, timedelta
+
+    from total_recall import task_events, who
+
+    def by(name, ai=""):
+        return {"person": name, "ai": ai, "agent": f"claude-{ai.lower().replace(' ', '-').replace('.', '-')}" if ai else "", "basis": who.SIGNED, "hand": not ai}
+
+    def event(card, kind, w, at, **data):
+        token = who.CURRENT.set(w)
+        try:
+            task_events.record(conn, kind, card, w["agent"] or w["person"], data, at=at)
+        finally:
+            who.CURRENT.reset(token)
+
+    def note(card, kind, w, at, body):
+        conn.execute("INSERT INTO task_comments(id, task_id, at, author, kind, body, who) VALUES (?,?,?,?,?,?,?)",
+                     (uuid.uuid4().hex, card, at, w["agent"] or w["person"], kind, body, json.dumps(w)))
+
+    def card(title, project, w, made, closed, **meta):
+        cid = str(uuid.uuid4())
+        conn.execute("INSERT INTO tasks(id, title, description, status, priority, branch, created_at, updated_at, metadata_json) VALUES (?,?,?,'done',50,'',?,?,?)",
+                     (cid, title, f"**What.** {title}." + ACCEPT.format("the change is merged and its test passes"), made, closed,
+                      json.dumps({"project": project, "created_by": w["agent"] or w["person"], **meta})))
+        who.write(conn, cid, "made", {**w, "at": made})
+        event(cid, "created", w, made, project=project)
+        return cid
+
+    monday = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    monday -= timedelta(days=monday.weekday())
+    for back, cards in enumerate(_DONE):
+        start = (monday - timedelta(days=7 * back)).timestamp()
+        length = (now - start) if back == 0 else 4.7 * 86400
+        for i, (title, project, filed, did, ai, reviewer) in enumerate(cards):
+            done = start + length * (i + 1) / (len(cards) + 1)
+            step = min(3600.0, length / 40)
+            made = done - (33 * 86400 if title.startswith("Check the backup") else 3 * step)
+            w = by(did, ai)
+            cid = card(title, project, by(filed), made, done, claimed_by=w["agent"] or did)
+            event(cid, "claimed", w, done - 2 * step)
+            note(cid, "evidence", w, done - step, "The test passes and the change is merged. Not proven: an old browser.")
+            if title.startswith("Undo for"):
+                note(cid, "handover", by(MAYA, "Opus 5.6"), done - 1.5 * step, "The list restores; the server route is left. Its test is written and red.")
+            if reviewer:
+                event(cid, "status", w, done - step, **{"from": "in-progress", "to": "needs-review"})
+                event(cid, "status", by(reviewer), done, **{"from": "needs-review", "to": "done"})
+            else:
+                event(cid, "status", w, done, **{"from": "in-progress", "to": "done"})
+        if back == 1:                                        # one answer that let two cards start
+            at = start + 0.3 * 86400
+            q = card("Decide: keep deleted projects for 7 or 30 days?", "web-app", by(PRIYA, "Opus 5.6"), at - 7200, at, kind="decide", recommended="b",
+                     options=[{"key": "a", "label": "7 days", "detail": "Less to store"}, {"key": "b", "label": "30 days", "detail": "Covers a holiday"}],
+                     decision={"choice": "b", "label": "30 days", "text": "", "by": SAM, "at": at, "followed_recommendation": True})
+            event(q, "decided", by(SAM), at, choice="b", label="30 days", followed_recommendation=True)
+            conn.execute("UPDATE tasks SET metadata_json = json_set(metadata_json, '$.blocked_by', json_array(?)) WHERE title IN "
+                         "('Undo for a deleted project', 'A clear message when a link has expired')", (q,))
+            conn.execute("UPDATE tasks SET created_at = ? WHERE title IN ('Undo for a deleted project', 'A clear message when a link has expired')", (at - 3600,))
+
+
 def seed(path: str) -> None:
     from fastapi.testclient import TestClient
 
@@ -85,6 +160,10 @@ def seed(path: str) -> None:
         conn = sqlite3.connect(path)
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id = ?", (now - 40 * 86400, old))
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id IN (?, ?)", (now - 3 * 86400, imports, back))
+        # Filed two minutes apart, as people file them, not in one second (the leaderboard would rightly call that a bulk change).
+        ids = [r[0] for r in conn.execute("SELECT id FROM tasks ORDER BY created_at")]
+        conn.executemany("UPDATE tasks SET created_at = created_at - ? WHERE id = ?", [(120 * (len(ids) - i), x) for i, x in enumerate(ids)])
+        _weeks(conn, now)
         conn.commit()
         conn.close()
         assert live
