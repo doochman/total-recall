@@ -10,6 +10,8 @@ All notable changes to **total-recall** are documented here.
 - **What changed since you looked** (`tr-board news [project] [--since 2h|<time>|last]`, `GET /api/news`): decisions answered, pull
   requests merged or closed, cards closed, what others changed on the cards you hold. It remembers where each agent stopped reading,
   and the same short list stands at the top of `tr-board next` and of the context pack.
+- **The linter looks between cards**: a circle of cards that wait for each other (an error), a card in now that waits for one in later or
+  park, an Accept line that five or more open cards of a board share word for word, and a card in progress that nobody holds.
 - **Bulk changes** (`tr-board bulk`) also set the title, the epic, what a card waits for and the roadmap fields, and put a block of text
   above or below the description. A change that would make a circle of waiting cards is left out. Undo now puts back every field that
   nobody changed since, and names the ones it left.

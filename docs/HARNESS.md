@@ -85,7 +85,9 @@ model could take today.
 | `who.made`, `who.held` | Read only, written by the Hive: whose AI made the card and who holds it, since when and until when (see below). |
 
 The schema is data: `GET /api/schema`. `GET /api/lint?project=` (or `tr lint`) lists every card that breaks it, each problem an
-error (the card cannot be worked as it stands) or a warning (it should be mended). With `HIVE_STRICT_CARDS=1` the Hive lints a
+error (the card cannot be worked as it stands) or a warning (it should be mended). It also looks between
+cards: a circle of cards that wait for each other (an error), a card in `now` that waits for one in `later` or `park`, one Accept line word
+for word on five or more open cards of a board, and a card in progress that nobody holds (warnings). With `HIVE_STRICT_CARDS=1` the Hive lints a
 card before it writes it: a create or an edit that leaves an error (no title, no Accept line, a broken option list) is refused
 with 422 and the errors; warnings still pass.
 

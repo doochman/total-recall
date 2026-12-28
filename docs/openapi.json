@@ -1792,7 +1792,7 @@
   },
   "/api/lint": {
    "get": {
-    "description": "What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, and more.",
+    "description": "What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, a circle of\nblockers, work in now that waits for work in later, an Accept line many cards share, a hold nobody has, and more.",
     "operationId": "api_lint_api_lint_get",
     "parameters": [
      {

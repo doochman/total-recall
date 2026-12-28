@@ -1349,11 +1349,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/lint", dependencies=[Depends(require_read)])
     async def api_lint(project: str | None = None, open_only: bool = True):
-        """What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, and more."""
+        """What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, a circle of
+        blockers, work in now that waits for work in later, an Accept line many cards share, a hold nobody has, and more."""
         from . import task_schema
         tasks = await wq.run_read(store.list_tasks, None, 10_000, project)
         every = await wq.run_read(store.list_tasks, None, 10_000, None)
-        report = task_schema.lint_all([t for t in tasks if not open_only or t["status"] not in ("done", "rejected")], {t["id"] for t in every})
+        report = task_schema.lint_all([t for t in tasks if not open_only or t["status"] not in ("done", "rejected")], every)
         return report
 
     @app.post("/api/tasks/{task_id}/claim", dependencies=[Depends(require_write)])

@@ -16,6 +16,7 @@ A card with no tier is treated as ``frontier``: it is never offered to a weaker 
 from __future__ import annotations
 
 import re
+import time
 from typing import Any, Callable, Iterable
 
 SPRINTS = ("S1", "S2", "later")
@@ -44,14 +45,19 @@ def tier_may_run(agent_tier: str, task: dict[str, Any]) -> bool:
     return TIER_RANK.get(tier_of(task), 2) <= TIER_RANK.get(agent_tier, 2)
 
 
+def _section_text(desc: str, word: str) -> str:
+    """What is written in the description's section called ``word``, without the label; "" when there is none."""
+    m = re.search(rf"(?im)(?:^\s*#+\s*|\*\*\s*){word}\b", desc or "")
+    if m is None:
+        return ""
+    rest = re.split(r"\n\s*(?:#+\s|\*\*[A-Z])", (desc or "")[m.end():], maxsplit=1)[0]
+    return re.sub(r"^[\s.:*#\-]+", "", rest).strip()
+
+
 def _section(desc: str, word: str) -> bool:
     """Whether the description has a section called ``word`` (a bold or heading label such as **Do.** or ## Accept) with something written in it.
     A label with nothing after it, or a placeholder in brackets, does not count: an empty Accept line is no Accept line."""
-    m = re.search(rf"(?im)(?:^\s*#+\s*|\*\*\s*){word}\b", desc or "")
-    if m is None:
-        return False
-    rest = re.split(r"\n\s*(?:#+\s|\*\*[A-Z])", (desc or "")[m.end():], maxsplit=1)[0]
-    rest = re.sub(r"^[\s.:*#\-]+", "", rest).strip()
+    rest = _section_text(desc, word)
     return len(rest) >= 8 and not rest.startswith("(")
 
 
@@ -144,6 +150,12 @@ def lint(task: dict[str, Any], known_ids: set[str] | None = None) -> list[dict[s
     # A work card: what makes it workable.
     if not _section(desc, "accept"):
         err("description", "no Accept line: nobody can tell when it is done")
+    if status == "in-progress":
+        lease = meta.get("lease_expires")
+        if not meta.get("claimed_by"):
+            warn("status", "in progress, but nobody holds it: claim it, or put it back to todo")
+        elif isinstance(lease, (int, float)) and lease < time.time():
+            warn("status", "in progress, but the lease of its holder ran out: it is free to take")
     if meta.get("size") is None:
         warn("metadata.size", "size is S (days), M (about a week) or L (weeks)")
     tier = meta.get("model_tier")
@@ -164,13 +176,54 @@ def lint(task: dict[str, Any], known_ids: set[str] | None = None) -> list[dict[s
     return out
 
 
-def lint_all(tasks: list[dict[str, Any]], known_ids: set[str] | None = None) -> dict[str, Any]:
-    """Lint a backlog: the problems per open card, and counts. ``known_ids`` are every card there is, so a blocker in another
-    project is not a dangling pointer; it defaults to the cards given."""
-    ids = known_ids if known_ids is not None else {t["id"] for t in tasks}
+STOCK = 5            # an Accept line on this many open cards of one board is a stock phrase, not a test of any of them
+
+
+def _between(tasks: list[dict[str, Any]], every: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
+    """What is wrong between cards, which no card shows by itself: {id: problems}. Other cards are named by id only: the reader may not
+    be allowed to open them."""
+    out: dict[str, list[dict[str, str]]] = {}
+
+    def add(card: str, level: str, field: str, message: str) -> None:
+        out.setdefault(card, []).append({"level": level, "field": field, "message": message})
+    live = {t["id"]: t for t in every if t.get("status") not in ("done", "rejected")}
+
+    def waits(i: str) -> list[str]:
+        b = (live[i].get("metadata") or {}).get("blocked_by") if i in live else None
+        return [x for x in b if isinstance(x, str) and x in live] if isinstance(b, list) else []
+    lines: dict[tuple[Any, str], list[str]] = {}
+    for t in live.values():
+        meta = t.get("metadata") or {}
+        line = " ".join(_section_text(str(t.get("description") or ""), "accept").split()).lower()
+        if len(line) >= 8 and meta.get("kind") not in KINDS:
+            lines.setdefault((meta.get("project"), line), []).append(t["id"])
+    for same in lines.values():
+        if len(same) >= STOCK:
+            for i in same:
+                add(i, "warning", "description", f"its Accept line stands word for word on {len(same)} open cards of this board: say what is true when this one is done")
+    for t in tasks:
+        i, meta = t["id"], t.get("metadata") or {}
+        if i not in live:
+            continue
+        path = wait_circle(i, waits)
+        if path:
+            add(i, "error", "metadata.blocked_by", "it waits for itself, so nobody can ever start it: " + " waits for ".join(str(x)[:8] for x in [*path, i]))
+        if meta.get("horizon") == "now":
+            for b in waits(i):
+                other = (live[b].get("metadata") or {}).get("horizon")
+                if other in ("later", "park"):
+                    add(i, "warning", "metadata.horizon", f"it is in now, but waits for {b[:8]}, which is in {other}: move one of the two")
+    return out
+
+
+def lint_all(tasks: list[dict[str, Any]], every: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Lint a backlog: the problems per card, and counts. ``every`` are all the cards there are, so that a blocker on another board is
+    not a dangling pointer and a circle through one is seen; it defaults to the cards given."""
+    every = tasks if every is None else every
+    ids, between = {t["id"] for t in every}, _between(tasks, every)
     cards, errors, warnings = [], 0, 0
     for t in tasks:
-        problems = lint(t, ids)
+        problems = lint(t, ids) + between.get(t["id"], [])
         if problems:
             errors += sum(p["level"] == "error" for p in problems)
             warnings += sum(p["level"] == "warning" for p in problems)
