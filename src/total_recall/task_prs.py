@@ -63,6 +63,37 @@ def clean(prs: Any) -> list[dict[str, Any]] | Any:
     return list(out.values())
 
 
+# ``metadata.waits_for_pr``: the pull requests a card cannot start before, not necessarily its own. A list of {repo, number, url};
+# tools/pr_sync.py takes one away, with a note, when it is merged or closed.
+_REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
+
+
+def _wait_refs(value: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """What a ``waits_for_pr`` value names, and the parts of it that are no pull request."""
+    parts: list[Any] = []
+    for v in value if isinstance(value, list) else [value]:
+        parts += [x for x in re.split(r"[\s,]+", v) if x] if isinstance(v, str) else [v] if v is not None else []
+    good, bad = {}, []
+    for x in parts:
+        ref = parse_ref(x)
+        if ref and _REPO.match(ref["repo"]) and ref["number"] > 0:        # the address is made here: a link from a card is never followed blindly
+            good[key(ref)] = {"repo": ref["repo"], "number": ref["number"], "url": f"https://github.com/{ref['repo']}/pull/{ref['number']}"}
+        else:
+            bad.append(" ".join(str(x).split())[:60])
+    return list(good.values()), bad
+
+
+def waits(meta: Any) -> list[dict[str, Any]]:
+    """The pull requests a card still waits for. What cannot be read keeps nobody waiting; the linter reports it."""
+    return _wait_refs(meta.get("waits_for_pr"))[0] if isinstance(meta, dict) else []
+
+
+def waits_problem(value: Any) -> str:
+    """Why a ``waits_for_pr`` value cannot be stored, or ""."""
+    bad = _wait_refs(value)[1]
+    return (f"waits_for_pr is a pull request's link, owner/repo#12, or a list of them; not one: {', '.join(bad[:3])}" if bad else "")
+
+
 def card_state(prs: list[dict[str, Any]]) -> str | None:
     """One word for a card's pull requests: the most urgent open state, else merged/closed."""
     states = [p.get("state") for p in prs if isinstance(p, dict) and p.get("state")]

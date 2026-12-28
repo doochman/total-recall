@@ -155,7 +155,8 @@ def pack(db_path: str, task_id: str, budget: int = 16000, viewer: dict[str, Any]
                       and (task_id[:8] in c["description"] or task_id[:8] in str(c["meta"]["decision"].get("text") or ""))]
         sections.append(("Answered decisions it depends on", [(d["id"][:8], _brief(d, [])) for d in decisions]))
 
-        handed = []
+        from .task_prs import waits as _waits
+        handed = [(f"{p['repo']}#{p['number']}", f"- {p['url']}: it waits for this pull request, which is not merged yet") for p in _waits(meta)]
         for b in blockers:
             notes = [n for n in _notes(conn, b["id"]) if n["kind"] in ("handover", "evidence")]
             hand_in = [n for n in notes if n["body"].startswith(HANDIN)]

@@ -1102,3 +1102,13 @@ def test_news_comes_before_the_card_and_is_marked_read_by_news_only(env, as_agen
     assert "1 thing(s) changed" in env.run("news", env.p)[1]
     assert "0 thing(s) changed" in env.run("news", env.p)[1] and "Closed by a person" not in env.run("next", env.p, "claude-opus-5-6")[1]
     assert "1 thing(s) changed" in env.run("news", env.p, "--since", "2h")[1]
+
+
+def test_a_card_waits_for_a_pull_request_until_it_is_told_not_to(env):
+    t = env.card("After the merge")
+    assert "waits for acme/web#7" in env.run("block", t[:8], "https://github.com/acme/web/pull/7")[1]
+    assert "nothing workable" in env.run("next", env.p)[2] and "After the merge" not in env.run("list", env.p, "--workable")[1]
+    assert "the pull request acme/web#7" in env.run("show", t[:8])[1]
+    assert env.run("unblock", t[:8], "acme/web#8")[0] == 1
+    assert "waits for nothing" in env.run("unblock", t[:8], "ACME/web#7")[1]
+    assert "After the merge" in env.run("list", env.p, "--workable")[1]

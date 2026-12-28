@@ -2714,7 +2714,7 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         """
         Return the highest-priority ``todo`` task an agent may work and mark it ``in-progress``.
 
-        Skipped: a task with an open blocker (``metadata.blocked_by``) and a decision
+        Skipped: a task with an open blocker (``metadata.blocked_by``), one that waits for a pull request (``waits_for_pr``) and a decision
         (see ``is_decision``), which is never handed to an agent. Returns None when
         nothing is workable.  With ``agent`` the claim has an owner and a lease
         (``metadata.claimed_by``, ``lease_expires``): expired leases are given back
@@ -2726,7 +2726,7 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
         tier is working under the harness contract, so a card whose structure is broken (``task_schema.lint`` reports an error, such
         as no Accept line) is not offered to it either: it is not workable. Callers that name no tier get the plain behaviour.
         """
-        from .. import task_schema
+        from .. import task_prs, task_schema
         self.expire_leases()
         # The first page in priority order is nearly always enough. Reading all 10,000 on every claim made each claim parse the whole
         # backlog inside the single writer, and heartbeats queued behind it (tools/loadtest.py, 50 agents: heartbeat p95 514 ms).
@@ -2737,6 +2737,8 @@ class MemoryStore(_StreamSearchMixin, _EntityGraphMixin, _SearchMixin):
             meta = task.get("metadata") or {}
             if self.is_decision(task) or meta.get("kind") in ("map", "prompt", "you", "person") or meta.get("shelf") == "later" or self.open_blockers(task):
                 continue
+            if task_prs.waits(meta):
+                continue                     # it waits for a pull request; pr_sync takes the wait away when that one is merged or closed
             if isinstance(meta.get("request"), dict) and meta["request"].get("state") == "waiting":
                 continue                     # a request from another team is work only once a person here accepts it (teams.py)
             # A card an agent gave back (a question, a blocker, nothing left for an agent) comes after every other workable card,

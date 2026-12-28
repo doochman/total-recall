@@ -94,6 +94,10 @@ def lint(task: dict[str, Any], known_ids: set[str] | None = None) -> list[dict[s
         for b in meta.get("blocked_by") or []:
             if b not in known_ids:
                 warn("metadata.blocked_by", f"{str(b)[:8]} is not a card (it is ignored)")
+    if meta.get("waits_for_pr") is not None:
+        from .task_prs import waits_problem
+        if waits_problem(meta["waits_for_pr"]):
+            err("metadata.waits_for_pr", waits_problem(meta["waits_for_pr"]))
     if closed:
         return out
 

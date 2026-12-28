@@ -8,6 +8,8 @@
 Standard library and the `gh` command only (it uses your GitHub sign-in; nothing else is stored). A PR is linked to a card when its
 branch is ``tr/<first 8 characters of the card id>`` or its title or body says ``card <8 characters>``. A change of state becomes
 one event on the card's timeline; a card in needs-review whose pull requests are all merged is closed, with an event saying so.
+A card that waits for a pull request (``waits_for_pr``) stops waiting, with a note, when that one is merged or closed. Each merge or
+close is also a line on the ledger (pr.merged, pr.closed), which is what ``tr-board news`` tells.
 
 Settings: HIVE (default http://127.0.0.1:8000), HIVE_TOKEN, TR_PR_REPOS (comma list; default below), GH (the gh binary).
 """
@@ -95,6 +97,66 @@ class Hive:
         return self.call("GET", "/api/tasks?limit=10000")["results"]
 
 
+def _waits(card: dict) -> list[dict]:
+    return [p for p in (card.get("metadata") or {}).get("waits_for_pr") or [] if isinstance(p, dict) and p.get("repo") and str(p.get("number") or "").isdigit()]
+
+
+def _tell(hive, card: str, pr: dict, log) -> None:
+    """The merge or close on the ledger. A Hive that will not take it must not stop the pass."""
+    try:
+        hive.call("POST", "/api/events", {"kind": f"pr.{pr['state']}", "card": card, "actor": "pr-sync",
+                                          "data": {k: pr.get(k) for k in ("repo", "number", "title", "url")}})
+    except Exception as exc:
+        log(f"no ledger line for {pr['repo']}#{pr['number']}: {exc}")
+
+
+def clear_waits(hive, gh, cards: list[dict], fresh: dict, dry_run: bool, log) -> list[str]:
+    """The cards that wait for a pull request: each request is asked for once, however many cards wait for it."""
+    waiting: dict[tuple, list[str]] = {}
+    name: dict[tuple, str] = {}
+    for c in cards:
+        if c.get("status") not in ("done", "rejected"):
+            for p in _waits(c):
+                k = (p["repo"].lower(), int(p["number"]))
+                name.setdefault(k, p["repo"])
+                waiting.setdefault(k, []).append(c["id"])
+    still_open = {(repo.lower(), n) for repo, n in fresh}
+    wrote = []
+    for k, ids in waiting.items():
+        if k in still_open:
+            continue
+        repo, number = name[k], k[1]
+        try:
+            now = summary(gh.pr(repo, number), repo)
+        except Exception as exc:
+            log(f"skip {repo}#{number}, which {len(ids)} card(s) wait for: {exc}")
+            continue
+        if now["state"] not in ("merged", "closed"):
+            continue
+        for cid in ids:
+            try:
+                card = hive.call("GET", f"/api/tasks/{cid}")              # as it is now: someone may have changed it during this pass
+                was = _waits(card)
+                left = [p for p in was if (p["repo"].lower(), int(p["number"])) != k]
+                if len(left) == len(was) or card.get("status") in ("done", "rejected"):
+                    continue
+                rest = f" It still waits for {', '.join(p['repo'] + '#' + str(p['number']) for p in left)}." if left else ""
+                link = f"[{repo}#{number}]({now['url']})"
+                note = (f"The pull request this card waited for was merged: {link}." if now["state"] == "merged" else
+                        f"The pull request this card waited for was closed **without merging**: {link}. What this card needs did not land: "
+                        "check that it still makes sense, or name the pull request that replaces it, before anyone starts.") + rest
+                line = f"{cid[:8]} {card.get('title', '')[:60]}: {note}"
+                if not dry_run:
+                    hive.call("PATCH", f"/api/tasks/{cid}", {"metadata": {"waits_for_pr": left or None}})
+                    hive.call("POST", f"/api/tasks/{cid}/comments", {"author": "pr-sync", "kind": "note", "body": note})
+                    _tell(hive, cid, now, log)
+                wrote.append(line)
+                log(("would write " if dry_run else "") + line)
+            except Exception as exc:                                       # one card must not stop the others
+                log(f"skip {cid[:8]}: {exc}")
+    return wrote
+
+
 def sync(hive, gh, repos: list[str], dry_run: bool = False, log=print) -> list[str]:
     """One pass. Returns the lines it wrote (or would write)."""
     cards = hive.cards()
@@ -134,7 +196,7 @@ def sync(hive, gh, repos: list[str], dry_run: bool = False, log=print) -> list[s
         card = card_by_id.get(cid)
         if card is None or card.get("status") == "rejected":
             continue
-        new_prs, events = [], []
+        new_prs, events, landed = [], [], []
         for key, old in mine.items():
             if old.get("state") in ("merged", "closed") and key not in fresh:
                 new_prs.append(old)
@@ -150,6 +212,8 @@ def sync(hive, gh, repos: list[str], dry_run: bool = False, log=print) -> list[s
             now = summary(pr, key[0])
             if now["state"] != old.get("state"):
                 events.append(f"Pull request [{key[0]}#{key[1]}]({now['url']}) {WORDS.get(now['state'], now['state'])}.")
+                if now["state"] in ("merged", "closed"):
+                    landed.append(now)
             new_prs.append({**old, **now})
         if not events:
             continue
@@ -169,7 +233,9 @@ def sync(hive, gh, repos: list[str], dry_run: bool = False, log=print) -> list[s
         hive.call("PATCH", f"/api/tasks/{cid}", body)
         hive.call("POST", f"/api/tasks/{cid}/comments", {"author": "pr-sync", "kind": "event", "body": " ".join(events)
                                                          + (" Every pull request is merged: card closed." if close else "")})
-    return wrote
+        for pr in landed:
+            _tell(hive, cid, pr, log)
+    return wrote + clear_waits(hive, gh, cards, fresh, dry_run, log)
 
 
 def main(argv=None) -> int:

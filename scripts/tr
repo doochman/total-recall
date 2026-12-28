@@ -21,6 +21,8 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
     tr block <id> <blocker-id...>           this card waits for those cards (it is not offered by next until they close)
     tr unblock <id> <blocker-id>            it no longer waits for that card
+                                            a blocker may also be a pull request (its link, or owner/repo#12): the card waits until
+                                            it is merged or closed, and pr_sync takes the wait away with a note
     tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
     tr list ... [--person Ada] [--ai opus] [--held] [--stale] [--mine]
                                             by whose AI made or holds it; --stale: the lease ran out, has no end, or nobody holds it
@@ -447,6 +449,11 @@ def pairs(items):
     return body
 
 
+def pr_waits(t):
+    """The pull requests a card waits for, as owner/repo#12."""
+    return [f"{p['repo']}#{p['number']}" for p in (t.get('metadata') or {}).get('waits_for_pr') or [] if isinstance(p, dict) and p.get('repo')]
+
+
 def news_first(project):
     """What changed on the board since this agent looked, before the card: '' when nothing did, or the Hive is older."""
     try:
@@ -474,6 +481,8 @@ def show(tid):
     for label, ids in (('waits for', t.get('open_blockers') or []), ('unblocks', t.get('blocks') or [])):
         for i in ids:
             print(f"  {label}: {i[:8]} {call('GET', f'/api/tasks/{i}')['title'][:90]}")
+    for p in pr_waits(t):
+        print(f"  waits for: the pull request {p} (tr-board unblock {t['id'][:8]} {p} takes it away)")
     for v in m.get('vision') or []:
         print(f"  vision: {v.get('label')}  {v.get('url')}")
     if m.get('options'):
@@ -513,9 +522,9 @@ def main():
         if not a:
             sys.exit(usage_for(cmd))
         r = call('POST', f'/api/tasks/{resolve(a[0])}/claim?agent={urllib.parse.quote(agent)}')
-        waiting = r['task'].get('open_blockers') or []
+        waiting = [w[:8] for w in r['task'].get('open_blockers') or []] + pr_waits(r['task'])
         if waiting:
-            print(f"warning: it still waits for {', '.join(w[:8] for w in waiting)}")
+            print(f"warning: it still waits for {', '.join(waiting)}")
         show(r['task']['id'])
     elif cmd == 'list':
         rows = sorted(all_tasks(a[0] if a else None), key=lambda t: (t['priority'], t['created_at']))
@@ -553,7 +562,7 @@ def main():
             # The same rules as next (store.pick_next_task): person steps, prompts and the later shelf are not work for an agent.
             if flags.get('workable') and (t['status'] != 'todo' or m.get('kind') in ('decide', 'map', 'prompt', 'you', 'person')
                                           or m.get('shelf') == 'later' or t['title'].startswith(('DECIDE', 'YOU'))
-                                          or any(b not in closed for b in m.get('blocked_by') or [])):
+                                          or any(b not in closed for b in m.get('blocked_by') or []) or pr_waits(t)):
                 continue
             print(line(t))
     elif cmd == 'lint':
@@ -686,19 +695,28 @@ def main():
         if len(a) < 2 or (cmd == 'unblock' and len(a) != 2):
             sys.exit(usage_for(cmd))
         tid = resolve(a[0])
-        have = list((call('GET', f'/api/tasks/{tid}').get('metadata') or {}).get('blocked_by') or [])
-        others = [resolve(b) for b in a[1:]]
+        meta = call('GET', f'/api/tasks/{tid}').get('metadata') or {}
+        have = list(meta.get('blocked_by') or [])
+        prs = [b for b in a[1:] if '/' in b]                    # a card's id has no slash; a pull request always does
+        others = [resolve(b) for b in a[1:] if '/' not in b]
         if tid in others:
             sys.exit('a card cannot wait for itself')
         if cmd == 'block':
-            new = have + [b for b in others if b not in have]
+            change = {**({'blocked_by': have + [b for b in others if b not in have]} if others else {}),
+                      **({'waits_for_pr': (meta.get('waits_for_pr') or []) + prs} if prs else {})}
+        elif prs:
+            m = re.search(r'([\w.-]+/[\w.-]+?)(?:/pull/|#)(\d+)', prs[0].split('github.com/')[-1])
+            left = [p for p in meta.get('waits_for_pr') or [] if not m or (p['repo'].lower(), p['number']) != (m[1].lower(), int(m[2]))]
+            if len(left) == len(meta.get('waits_for_pr') or []):
+                sys.exit(f'{tid[:8]} does not wait for {prs[0]}')
+            change = {'waits_for_pr': left or None}
         else:
             if others[0] not in have:
                 sys.exit(f'{tid[:8]} does not wait for {others[0][:8]}')
-            new = [b for b in have if b != others[0]]
-        t = call('PATCH', f'/api/tasks/{tid}', {'metadata': {'blocked_by': new}})
-        waits = (t.get('metadata') or {}).get('blocked_by') or []
-        print(f"{tid[:8]} waits for " + (', '.join(b[:8] for b in waits) if waits else 'nothing'))
+            change = {'blocked_by': [b for b in have if b != others[0]]}
+        t = call('PATCH', f'/api/tasks/{tid}', {'metadata': change})
+        waits = [b[:8] for b in (t.get('metadata') or {}).get('blocked_by') or []] + pr_waits(t)
+        print(f"{tid[:8]} waits for " + (', '.join(waits) if waits else 'nothing'))
     elif cmd == 'new':
         body = pairs(a[2:]); meta = body.pop('metadata', {})
         meta.setdefault('created_by', agent)

@@ -62,7 +62,7 @@ def test_everything_moves_and_undo_puts_everything_back(hive):
     need, shut = card(hive, "First this"), card(hive, "Closed already")
     hive.patch(f"/api/tasks/{shut}", json={"status": "done"}, headers=OP)
     stays = card(hive, "Dark mode", "**Accept.** It is dark.", prs=["acme/web#1"])
-    twin = card(hive, "A dark theme", "Asked for twice.", blocked_by=[need, shut], prs=["ACME/web#1", "acme/web#2"])
+    twin = card(hive, "A dark theme", "Asked for twice.", blocked_by=[need, shut], prs=["ACME/web#1", "acme/web#2"], waits_for_pr="acme/web#5")
     waiting = card(hive, "Dark icons", blocked_by=[twin])
     pic = hive.post(f"/api/tasks/{twin}/attachments?name=a.png", content=b"png", headers=OP).json()["id"]
     hive.patch(f"/api/tasks/{twin}", json={"description": f"Asked for twice. ![shot](/attachments/{pic})"}, headers=OP)

@@ -77,6 +77,7 @@ model could take today.
 | `metadata.model_tier`, `model_why` | The recommended model and the reason (see above). |
 | `metadata.options`, `recommended`, `decision` | On a decision: the choices, the raiser's pick, and the person's answer. |
 | `metadata.blocked_by` | A **list** of ids of cards that must close first (a string or a short id is turned into a list of full ids when the card is written; the linter refuses anything else). `GET /api/tasks/{id}` returns `open_blockers` and `blocks`. |
+| `metadata.waits_for_pr` | Pull requests that must be merged first: a link, `owner/repo#12`, or a list of them. Kept as a list of `{repo, number, url}`; `pr_sync` takes one away, with a note, when it is merged or closed |
 | `metadata.sprint`, `epic`, `stage`, `size` | Where it sits in the plan. `size` S is days, M about a week, L weeks. |
 | `metadata.vision` | `[{label, url}]`: the part of the target experience the card serves. Read it before designing anything a person will see. |
 | `metadata.claimed_by`, `lease_expires`, `released` | Who holds it and until when; who gave it back and why. |
@@ -142,6 +143,13 @@ that ended. It starts where your last look ended (per agent and person, per boar
 `--since 2h`, `3d` or a time. The same list, shorter, stands at the top of `tr-board next` and of the context pack; only `news`
 marks it as read. **Read it before you ask a person anything**: do not ask for a merge or an answer that is already given.
 API: `GET /api/news?project=&since=`, then `POST /api/news/seen {project, at: <until of the answer>}`.
+
+**A card that waits for a pull request.** `tr-board block <id> https://github.com/owner/repo/pull/12` (or `owner/repo#12`; field
+`metadata.waits_for_pr`, one or a list; in the card: **Wait for it**). `next` passes it by, the board says "Waits for PR #12". When the
+pull request is merged, `pr_sync` takes the wait away and writes a note; when it is closed without merging the note says that what the
+card needs did not land. Several cards may wait for the same one. This is for work that needs somebody's merge first; the card's own
+pull requests stay in `prs`. It needs `pr_sync` running, and a GitHub sign-in that may read that repository. `tr-board unblock <id> <link>`
+takes the wait away by hand.
 
 **The same work twice.** `tr-board join <id>... --into <id>` puts the first card's text, open blockers, pull requests and files into the
 card that stays, makes every card that waited for the first wait for the other, writes it on both timelines and closes the first as

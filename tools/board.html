@@ -928,7 +928,7 @@ const colOf = (t) => (t.status === 'done' ? 'done' : t.status === 'needs-review'
 // On a phone a waiting decision says what is recommended before you open it.
 function recLine(t) { const mt = meta(t); const o = isDecide(t) && t.status !== 'done' && !mt.decision ? (mt.options || []).find((x) => x.key === mt.recommended) : null; return o ? `<span class="card__rec"><b>Recommended:</b> ${esc(o.label)}</span>` : ''; }
 function cardHtml(t, m) {
-  const mt = meta(t); const blockers = t.status === 'done' ? [] : openBlockers(t, m);
+  const mt = meta(t); const blockers = t.status === 'done' ? [] : openBlockers(t, m); const forPr = t.status === 'done' ? [] : prWaits(t);
   const chips = [
     badgeHtml(mt.badge),
     t.status !== 'done' && !isDecide(t) && mt.kind !== 'map' && mt.kind !== 'prompt' ? tierHtml(t) : '',
@@ -940,6 +940,7 @@ function cardHtml(t, m) {
     isDecide(t) && t.status !== 'done' ? `<span class="chip chip--decide">${(mt.options || []).length ? `${mt.options.length} options` : 'Decision'}</span>` : '',
     mt.decision ? `<span class="chip" title="${esc(mt.decision.text || '')}">Decided: ${esc(mt.decision.label)}</span>` : '',
     blockers.length ? `<span class="chip chip--blocked" title="${esc(blockers.map((b) => b.title).join('\n'))}">Blocked by ${blockers.length}</span>` : '',
+    ...forPr.slice(0, 2).map(waitChip),
     t.attachments ? `<span class="chip chip--att chip--minor">${t.attachments} attached</span>` : '',
     t.comments ? `<span class="chip chip--minor">${t.comments} on the timeline</span>` : '',
     whoChips(t),
@@ -950,7 +951,7 @@ function cardHtml(t, m) {
     ...asList(mt.prs).filter((p) => p && p.number).slice(0, 2).map(prChip),
     mt.shelf === 'later' ? '<span class="chip chip--shelf" title="Untouched for a month: out of the board and the inbox until it is brought back">On the shelf</span>' : '',
   ].join('');
-  return `<button type="button" class="card${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}">
+  return `<button type="button" class="card${blockers.length || forPr.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}">
     <p class="card__title">${esc(t.title)}</p>${recLine(t)}<div class="card__meta">${chips}</div></button>`;
 }
 
@@ -972,7 +973,7 @@ function renderPhone(rows, m) {
   const doing = live.filter((t) => t.status === 'in-progress' && mine(t) && meta(t).kind !== 'map' && (current(t) || heldNow(t) || meta(t).kind === 'prompt') && hit(t)).sort(late);
   const prompts = live.filter((t) => meta(t).kind === 'prompt' && t.status !== 'in-progress' && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400) && hit(t)).sort(late);
   const todo = rows.filter((t) => colOf(t) === 'todo' && meta(t).kind !== 'prompt').sort(prio);
-  const next = live.filter((t) => colOf(t) === 'todo' && current(t) && mine(t) && !meta(t).kind && !openBlockers(t, m).length && hit(t)).sort((a, b) => sprintOf(a).localeCompare(sprintOf(b)) || prio(a, b)).slice(0, 5);
+  const next = live.filter((t) => colOf(t) === 'todo' && current(t) && mine(t) && !meta(t).kind && !openBlockers(t, m).length && !prWaits(t).length && hit(t)).sort((a, b) => sprintOf(a).localeCompare(sprintOf(b)) || prio(a, b)).slice(0, 5);
   const lately = live.filter((t) => t.status === 'done' && mine(t) && meta(t).kind !== 'prompt' && hit(t)).sort(late).slice(0, 5);
   const done = rows.filter((t) => t.status === 'done' && meta(t).kind !== 'prompt').sort(late);
   if (!S.view) S.view = (S.inbox ? inboxItems().length : you.length) ? 'you' : 'now';
@@ -1534,6 +1535,18 @@ function render() {
 }
 
 /* ── Working on hundreds of cards ── */
+// A card that waits for a pull request, its own or another's: pr_sync takes the wait away, with a note, when it is merged or closed.
+const prWaits = (t) => asList(meta(t).waits_for_pr).filter((p) => p && /^[\w.-]+\/[\w.-]+$/.test(p.repo || '') && Number(p.number) > 0);
+const prUrl = (p) => `https://github.com/${p.repo}/pull/${Number(p.number)}`;
+const waitChip = (p) => `<span class="chip chip--blocked" title="${esc(`Waits until ${p.repo}#${p.number} is merged`)}">Waits for PR #${esc(p.number)}</span>`;
+const waitRows = (t) => (prWaits(t).length ? `<p class="muted" style="margin:.7rem 0 .2rem">Waits until this is merged</p><ul class="links">${prWaits(t).map((p, i) => `<li><span class="dot dot--open"></span><a class="t" href="${esc(prUrl(p))}" target="_blank" rel="noreferrer noopener">${esc(p.repo)}#${esc(p.number)}</a>${can('edit') ? `<button type="button" class="x" data-unwait="${i}" aria-label="Do not wait for ${esc(p.repo)}#${esc(p.number)}">×</button>` : ''}</li>`).join('')}</ul>` : '');
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('#d-prwait, [data-unwait]'); if (!el) return; const t = S.tasks.find((x) => x.id === S.open); if (!t) return;
+  let next = prWaits(t);
+  if (el.id === 'd-prwait') { const v = $('d-pr').value.trim(); if (!v) { $('d-pr').focus(); return toast('Paste the pull request this card waits for, then press Wait for it', true); } next = [...next, v]; }
+  else next = next.filter((_, i) => i !== Number(el.dataset.unwait));
+  try { await patchMeta(t.id, { waits_for_pr: next.length ? next : null }); toast(el.id === 'd-prwait' ? 'It waits for that pull request' : 'It no longer waits for it'); openDrawer(t.id); } catch (err) { toast(err.message, true); }
+});
 /* Join a card into another that is the same work (POST /tasks/{id}/join, task_join.py): choose the card that stays, see what will
    happen (the server's dry run), say yes. Undo is on the toast and on the joined card. */
 const joinable = (t) => can('edit') && t.status !== 'done' && t.status !== 'rejected' && !isDecide(t) && !['map', 'prompt'].includes(meta(t).kind) && !meta(t).request;
@@ -1723,18 +1736,19 @@ async function openDrawer(id) {
         <div class="shots" id="d-shots"><p class="muted">Loading…</p></div>
         <div class="drop" id="d-drop">Paste a screenshot (Ctrl+V), drop a file here, or <label style="color:var(--accent);font-weight:700;cursor:pointer">choose one<input type="file" id="d-file" hidden multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.log,.json,.csv"></label></div></div>
       <div class="sec"><h3>Pull requests</h3>${asList(mt.prs).filter((p) => p && p.number).length ? `<ul class="prs">${asList(mt.prs).filter((p) => p && p.number).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo)}#${esc(p.number)}</b></a>${prChip(p)}<span class="muted">${esc(p.title || '')}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0 0 .6rem">None linked. Paste a pull request link; its checks, reviews and merge then show here by themselves.</p>'}
-        <div class="addrow"><input id="d-pr" placeholder="https://github.com/owner/repo/pull/12 or owner/repo#12" aria-label="Pull request link"><button class="btn" id="d-pradd">Link</button></div></div>
+        <div class="addrow"><input id="d-pr" placeholder="https://github.com/owner/repo/pull/12 or owner/repo#12" aria-label="Pull request link"><button class="btn" id="d-pradd">Link</button>${t.status !== 'done' && t.status !== 'rejected' && can('edit') ? '<button type="button" class="btn" id="d-prwait" title="This card cannot start before that pull request is merged">Wait for it</button>' : ''}</div></div>
       <div class="sec"><h3>Second opinions</h3><p class="muted" style="margin:0 0 .6rem">Ask for a second look through a lens. The agent on the loop answers here (<code>tr opinion</code>).</p>
         <div class="lens" role="group" aria-label="Lenses">${Object.keys(LENS_NAME).map((k) => `<button type="button" data-lens="${k}" aria-pressed="${asList(mt.lenses).includes(k)}" title="${esc(S.lenses[k] || LENS_ASK[k])}">${LENS_NAME[k]}</button>`).join('')}</div>
         <div id="d-ops"></div></div>
       <div class="sec"><h3>Timeline</h3><div id="d-notes"><p class="muted">Loading…</p></div>
         <div class="addrow"><select id="d-nkind" aria-label="Kind of comment"><option value="note">Note</option><option value="decision">Decision</option><option value="question">Question</option><option value="evidence">Evidence</option><option value="opinion">Opinion (start with "Lens: ux")</option></select>
         <input id="d-nbody" placeholder="Add to the timeline (markdown)" aria-label="Comment"><button class="btn" id="d-nadd">Add</button></div></div>
-      ${blockers.length || blocks.length || (can('edit') && t.status !== 'done') ? `<div class="sec"><h3>Order of work${can('edit') && t.status !== 'done' && t.status !== 'rejected' ? ' <button class="btn" id="d-ask" title="File a request on another team\'s board; this card waits on it">Ask another team…</button>' : ''}</h3>
+      ${blockers.length || blocks.length || prWaits(t).length || (can('edit') && t.status !== 'done') ? `<div class="sec"><h3>Order of work${can('edit') && t.status !== 'done' && t.status !== 'rejected' ? ' <button class="btn" id="d-ask" title="File a request on another team\'s board; this card waits on it">Ask another team…</button>' : ''}</h3>
         ${blockers.length ? `<p class="muted" style="margin:.2rem 0">Waits for</p><ul class="links">${blockers.map((b) => linkRow(b, meta(b).project !== mt.project && meta(b).project)).join('')}</ul>` : ''}
+        ${waitRows(t)}
         ${hiddenWaits(mt, m)}
         ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}
-        ${!blockers.length && !blocks.length ? '<p class="muted" style="margin:.2rem 0">Nothing waits here. When this card needs another team\'s work, ask them: the request goes on their board, and this card waits until they deliver.</p>' : ''}</div>` : ''}
+        ${!blockers.length && !blocks.length && !prWaits(t).length ? '<p class="muted" style="margin:.2rem 0">Nothing waits here. When this card needs another team\'s work, ask them: the request goes on their board, and this card waits until they deliver.</p>' : ''}</div>` : ''}
       <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
     </div>
     <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button>${mt.trashed ? `<button class="btn btn--quiet" data-restore="${esc(t.id)}">Restore from the trash</button>` : `<button class="btn btn--quiet btn--trash" data-trash="${esc(t.id)}">Trash</button>`}<span class="spacer"></span><span class="muted" id="d-state"></span></div>

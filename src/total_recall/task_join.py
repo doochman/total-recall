@@ -194,6 +194,10 @@ def join(db_path: str, source: str, into: str, by: str, me: Mapping[str, Any] | 
         if prs:
             change["prs"] = had_prs + prs
             change["pr_state"] = task_prs.card_state(change["prs"])
+        had_waits = task_prs.waits(dst["metadata"])
+        waits = [p for p in task_prs.waits(src["metadata"]) if p not in had_waits]
+        if waits:
+            change["waits_for_pr"] = had_waits + waits
         said = {"id": src["id"], "into": dst["id"], "title": src["title"], "into_title": dst["title"], "blockers_moved": len(plan["moved"]),
                 "now_waiting": len(plan["waiting"]), "files_linked": len(files), "prs_moved": len(prs), "no_longer_waits": src["id"] in _blockers(dst)}
         if dry_run:
@@ -213,7 +217,7 @@ def join(db_path: str, source: str, into: str, by: str, me: Mapping[str, Any] | 
         jid = uuid.uuid4().hex[:12]
         before = {"status": src["status"], "block": block, "moved": plan["moved"], "dropped": src["id"] in _blockers(dst),
                   "waiting": [[c, had, new] for c, had, new in plan["waiting"]], "files": list(files.values()),
-                  "prs": [list(task_prs.key(p) or ()) for p in prs]}
+                  "prs": [list(task_prs.key(p) or ()) for p in prs], "waits_for_pr": waits}
         conn.execute("INSERT INTO task_joins(id, at, by, source, target, before) VALUES (?,?,?,?,?,?)",
                      (jid, now, by[:80], src["id"], dst["id"], json.dumps(before)))
         task_events.record(conn, "joined", src["id"], by, {"into": dst["id"], "join": jid}, at=now)
@@ -261,6 +265,8 @@ def undo(db_path: str, source: str, by: str, me: Mapping[str, Any] | None = None
             if moved:
                 change["prs"] = [p for p in dst["metadata"].get("prs") or [] if task_prs.key(p) not in moved] or None
                 change["pr_state"] = task_prs.card_state(change["prs"] or [])
+            if was.get("waits_for_pr"):
+                change["waits_for_pr"] = [p for p in task_prs.waits(dst["metadata"]) if p not in was["waits_for_pr"]] or None
             task_ops.update(conn, target, description=text, metadata=change or None, editor=by, commit=False)
             task_files.unlink(conn, target, was["files"])
             task_notes.add_event(conn, target, f"**The join of {s8} was undone.** Its text, and what came with it, went back.", by, now)
