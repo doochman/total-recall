@@ -80,6 +80,8 @@ On the Hive, `PersonScope` (`src/total_recall/hive_scope.py`) applies to any req
   the clock, the pilot report); the memory library, the night shift and everything else answer 403, unless the person is an admin of every board;
 - a card, attachment or link on another board answers **404**, as if it did not exist; a list must name one of their boards (with
   exactly one board it is filled in); a card created or moved must land on one of their boards (403 otherwise);
+- the leaderboard counts only cards on their boards, shows names and never a login or an email, and answers 403 to everyone while
+  an admin has it switched off;
 - reordering and shelving many cards at once are refused to anyone limited to some boards;
 - `agent` on a claim or heartbeat, a comment's author and a claim's holder are rewritten to `<agent> (<name>)`;
 - a claim over someone else's live lease answers **409**.

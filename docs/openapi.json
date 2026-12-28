@@ -1770,6 +1770,102 @@
     ]
    }
   },
+  "/api/leaderboard": {
+   "get": {
+    "description": "Who moved the work in one week (2026-W53, Monday to Sunday in tz; this week by default), and how: finished, created,\ndecided and helped, each in distinct cards, with imports and bulk edits apart. A person's token counts only the boards they\nmay open. by ranks by one of the four; text is the week in Markdown, to paste in a chat.",
+    "operationId": "api_leaderboard_api_leaderboard_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tz",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tz"
+      }
+     },
+     {
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "By"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Leaderboard",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
   "/api/links": {
    "get": {
     "description": "Every board's links that this token may see.",
