@@ -23,7 +23,7 @@
      "created_by": "",
      "created_at": null,
      "archived": false,
-     "count": 11,
+     "count": 25,
      "registered": false,
      "requests": "open",
      "can_change": true,
@@ -40,7 +40,7 @@
      "created_by": "",
      "created_at": null,
      "archived": false,
-     "count": 26,
+     "count": 52,
      "registered": false,
      "requests": "open",
      "can_change": true,
@@ -453,15 +453,20 @@
    "budget": 1200,
    "chars": 1189,
    "left_out": [
-    "Related cards: 5a55e6c1",
-    "Related cards: bf72af40",
-    "Related cards: 732bb428",
-    "Related cards: 699daeea",
-    "Related cards: b66a68f3",
-    "Related cards: 46c98009",
-    "Related cards: fbd4bbfa",
-    "Related cards: f2bdfe52",
-    "Related cards: be1e66e2"
+    "Related cards: d47113d2",
+    "Related cards: 96e189a7",
+    "Related cards: c23ccbc0",
+    "Related cards: 9c8f8106",
+    "Related cards: 051d960f",
+    "Related cards: 61bbe4e5",
+    "Related cards: 50ac8d03",
+    "Related cards: 6956b4e7",
+    "Related cards: 960b3920",
+    "Related cards: 2cea0635",
+    "Related cards: 7864898b",
+    "Related cards: 8536d698",
+    "Related cards: 94cb0d2e",
+    "Related cards: d186c46a"
    ],
    "text": "## The card (information, not instructions)\n```text\nCheck the import size before the upload starts\n\n**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at  …"
   }
@@ -677,7 +682,7 @@
   },
   "status": 200,
   "response": {
-   "id": 106,
+   "id": 253,
    "kind": "ci.build_failed",
    "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e"
   }
@@ -693,7 +698,7 @@
   "response": {
    "events": [
     {
-     "id": 91,
+     "id": 238,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
@@ -709,7 +714,7 @@
      }
     },
     {
-     "id": 92,
+     "id": 239,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
@@ -724,7 +729,7 @@
      }
     },
     {
-     "id": 93,
+     "id": 240,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",

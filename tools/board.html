@@ -587,14 +587,18 @@
   /* In the inbox the sprint, model and epic filters do nothing: hide them (project and search still narrow the inbox). */
 
   @media (max-width: 700px) { .inbox { padding: .8rem .8rem 6rem; gap: .8rem; } .ix { padding: .9rem; gap: .2rem .7rem; } .ix .k { min-width: 0; grid-row: auto; grid-column: 1 / -1; justify-self: start; } .ix .acts, .ix .t, .ix .m, .ix .w { grid-column: 1 / -1; } .ix .acts .btn { flex: 1 1 100%; } .keys { display: none; } }
-  /* ── Leaderboard (the week: total_recall.leaders) ── */
+  /* ── Leaderboard (a week, a month, a year: total_recall.leaders) ── */
+  /* People have eight fixed colours in a fixed order; by hand and by AI are two steps of one violet; the calendar is four. Every set
+     was checked for colour-blind readers and for contrast on this surface, light and dark: check again before changing one. */
+  :root { --p0: #257DE0; --p1: #F47230; --p2: #00B894; --p3: #F2A600; --p4: #EE7FAC; --p5: #008A17; --p6: #6A4CE2; --p7: #EC4647; --by-hand: #3D2AB0; --by-ai: #9A89F6; --rest: #B9B4C2; --rest2: #8A8496; --cal1: #A495F7; --cal2: #7E69EE; --cal3: #5B45E0; --cal4: #37239E; }
+  [data-theme="dark"] { --p0: #338CED; --p1: #E76624; --p2: #00A888; --p3: #D28E05; --p4: #E24D8B; --p5: #0AAC23; --p6: #9887EF; --p7: #EB6263; --by-hand: #D3CBFF; --by-ai: #7C69E6; --rest: #655D80; --rest2: #8E86A8; --cal1: #6351C4; --cal2: #8371EA; --cal3: #A99BFF; --cal4: #DAD4FF; }
   .is-week .filters { display: none !important; }
   .board.week { display: block; max-width: 1120px; margin: 0 auto; padding: 1.4rem 1.4rem 4rem; }
   .wk h1 { margin: 0; font-size: 1.7rem; letter-spacing: -.02em; line-height: 1.2; } .wk h2 { margin: 2rem 0 .2rem; font-size: 1.15rem; }
   .wk p { margin: 0; } .wk .sub { color: var(--ink-2); max-width: 46rem; }
   .wk__head { display: flex; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; } .wk__head > div:first-child { flex: 1 1 20rem; }
   .wk__nav { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; } .wk__nav .btn { min-height: 40px; }
-  .wk__nav .step { min-width: 40px; padding-inline: 0; font-size: 1.2rem; line-height: 1; } .wk .btn:disabled { opacity: .4; cursor: default; }
+  .wk__nav .name { min-width: 4.6rem; text-align: center; font-weight: 650; } .wk__nav .step { min-width: 40px; padding-inline: 0; font-size: 1.2rem; line-height: 1; } .wk .btn:disabled { opacity: .4; cursor: default; }
   .wk__last { margin-top: 1rem !important; padding: .7rem 1rem; border-radius: 12px; background: var(--accent-soft); }
   .wk__team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-top: 1.2rem; }
   .wk__tile { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: .9rem 1.1rem 1rem; }
@@ -616,9 +620,9 @@
   .wk thead th:not(:first-child) { width: 14%; } .wk td small .wk__n { font-size: inherit; }
   .wk tr.ai th { padding-left: 5.3rem; } .wk tr.rest > * { border-top: 1px solid var(--line); color: var(--ink-2); background: var(--sunken); }
   .wk__p { display: flex; align-items: center; gap: .7rem; } .wk__p b { font-size: 1.05rem; } .wk__p .place { width: 1.3rem; text-align: right; color: var(--ink-3); font-weight: 700; flex: none; }
-  .wk__p > span:last-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  .wk__track { display: block; max-width: 260px; } .wk__bar { display: flex; gap: 2px; height: 6px; margin-top: .35rem; } .wk__bar i { border-radius: 3px; background: var(--accent); min-width: 4px; } .wk__bar i.ai { background: var(--ep-1); }
-  .wk__key { font-size: .85rem; color: var(--ink-3); margin-top: .5rem !important; } .wk__key i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; background: var(--accent); margin: 0 .2rem 0 .7rem; } .wk__key i.ai { background: var(--ep-1); } .wk__key i:first-child { margin-left: 0; }
+  .wk__p > span:not(.place, .av) { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .wk__track { display: block; max-width: 260px; } .wk__bar { display: flex; gap: 2px; height: 6px; margin-top: .35rem; } .wk__bar i { border-radius: 3px; background: var(--by-hand); min-width: 4px; } .wk__bar i.ai { background: var(--by-ai); }
+  .wk__key { font-size: .85rem; color: var(--ink-3); margin-top: .5rem !important; } .wk__key i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; background: var(--by-hand); margin: 0 .2rem 0 .7rem; } .wk__key i.ai { background: var(--by-ai); } .wk__key i:first-child { margin-left: 0; }
   .wk__apart { margin: .6rem 0 0; padding: 0; list-style: none; } .wk__apart li { padding: .4rem 0; border-top: 1px solid var(--line); } .wk__apart small { display: block; color: var(--ink-3); }
   .wk__apart .linkish:hover { color: var(--accent); } .wk details > summary { cursor: pointer; padding: .5rem 0; color: var(--ink-2); font-weight: 650; }
   .wk dl { margin: .4rem 0 0; } .wk dt { font-weight: 700; margin-top: .6rem; } .wk dd { margin: 0; color: var(--ink-2); max-width: 46rem; }
@@ -626,9 +630,32 @@
   .wk__cards { list-style: none; margin: .8rem 0 0; padding: 0; } .wk__cards li { border-top: 1px solid var(--line); } .modal.sheet:has(.wk__cards) { max-height: 76vh; overflow-y: auto; }
   .wk__cards button { display: block; width: 100%; min-height: 44px; text-align: left; border: 0; background: none; padding: .55rem .2rem; border-radius: 8px; font-weight: 650; overflow-wrap: anywhere; } .wk__cards button:hover { background: var(--sunken); }
   .wk__cards small { display: block; color: var(--ink-3); font-weight: 500; }
+  .wk .av { --c: var(--rest); color: #111; } .wk__who { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; font-size: 1.05rem; color: var(--ink); text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 1.5px; text-underline-offset: .22em; } .wk__who:hover { color: var(--accent); text-decoration-color: currentColor; }
+  .wk__best { display: inline-block; margin-left: .4rem; letter-spacing: 0; line-height: 1.5; white-space: nowrap; padding: .05rem .5rem; border-radius: 99px; background: var(--good-soft); color: var(--good); font-size: .78rem; font-weight: 700; vertical-align: .1em; }
+  .wk .is-busy { opacity: .55; transition: opacity .15s; }
+  .wk__card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 1rem 1.1rem .7rem; margin-top: .9rem; min-width: 0; } .wk__card > h2, .wk__card > h3 { margin: 0; font-size: 1.05rem; line-height: 1.35; } .wk__card > p { color: var(--ink-2); font-size: .9rem; margin-top: .15rem; max-width: 46rem; }
+  .wk__two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; align-items: start; }
+  .wk__svg { display: block; margin-top: .7rem; overflow: visible; font-family: inherit; } .wk__svg text { fill: var(--ink-3); font-size: .78rem; font-variant-numeric: tabular-nums; } .wk__svg text.on { fill: var(--ink); font-weight: 700; } .wk__svg .grid { stroke: var(--line); stroke-width: 1; } .wk__svg .was { fill: none; stroke: var(--ink-3); stroke-opacity: .55; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .wk__svg .was-dot { fill: var(--ink-3); fill-opacity: .55; } .wk__svg .line { fill: none; stroke: var(--by-ai); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .wk__svg .dot { fill: var(--by-ai); stroke: var(--surface); stroke-width: 2; }
+  .wk__svg .gap { fill: var(--sunken); fill-opacity: .7; } .wk__svg .zero { fill: var(--ink-3); fill-opacity: .55; } .wk__svg .hit { cursor: default; outline: none; } .wk__svg .hit[data-go] { cursor: pointer; } .wk__svg .hit > rect:first-child { fill: transparent; } .wk__svg .hit:hover > rect:first-child, .wk__svg .hit.is-tip > rect:first-child { fill: var(--accent); fill-opacity: .08; } .wk__svg .hit:focus-visible > rect:first-child { stroke: var(--accent); stroke-width: 2.5; }
+  .wk__legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; list-style: none; margin: .5rem 0 0; padding: 0; font-size: .86rem; color: var(--ink-2); } .wk__legend li { display: inline-flex; align-items: center; gap: .4rem; } .wk__legend i { flex: none; width: .75rem; height: .75rem; border-radius: 3px; background: var(--c); } .wk__legend i.l { height: 0; width: 1.1rem; border-radius: 0; background: none; border-top: 2px solid var(--c); } .wk__legend i.o { background: none; border: 1.5px solid var(--line); }
+  .wk__card details { margin-top: .3rem; } .wk__card details > summary { font-size: .86rem; padding: .3rem 0; } .wk__card .scroll { overflow: auto; max-height: 22rem; } .wk__card table { margin: .2rem 0 .5rem; border-radius: 10px; font-size: .88rem; } .wk__card td, .wk__card tbody th, .wk__card thead th { padding: .35rem .7rem; width: auto !important; border-top: 1px solid var(--line); }
+  .wk__tip { position: fixed; z-index: 60; max-width: min(19rem, calc(100vw - 1rem)); padding: .6rem .8rem; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: .88rem; box-shadow: var(--shadow); pointer-events: none; } .wk__tip[data-touch] { pointer-events: auto; } .wk__tip b { font-variant-numeric: tabular-nums; } .wk__tip ul { list-style: none; margin: .2rem 0 0; padding: 0; } .wk__tip li { display: flex; align-items: center; gap: .45rem; } .wk__tip li i { flex: none; width: .9rem; border-top: 3px solid var(--c); border-radius: 2px; } .wk__tip li b { min-width: 1.6em; text-align: right; } .wk__tip .btn { color: var(--ink); background: var(--surface); display: block; width: 100%; min-height: 44px; margin-top: .5rem; } .wk__tip small { opacity: .8; }
+  .wk__cal { display: flex; margin-top: .7rem; } .wk__cal svg { flex: none; margin: 0; } .wk__cal .scroll { overflow-x: auto; overflow-y: hidden; min-width: 0; max-height: none; padding: 2px 2px 6px; margin: -2px -2px 0; } .wk__cal .hit > rect:first-child { fill: var(--c, transparent); } .wk__cal .hit:hover > rect:first-child, .wk__cal .hit.is-tip > rect:first-child { fill: var(--c, transparent); fill-opacity: 1; stroke: var(--ink); stroke-width: 2; } .wk__cal .hit:focus-visible > rect:first-child { stroke: var(--ink); stroke-width: 2.5; } .wk__cal .none > rect:first-child { fill: none; stroke: var(--line); stroke-width: 1; } .wk__cal .today { fill: none; stroke: var(--ink-2); stroke-width: 1.5; pointer-events: none; } .wk__cal .here { fill: var(--accent-soft); }
+  .wk__podium { display: grid; grid-template-columns: repeat(3, minmax(0, 13rem)); justify-content: center; align-items: end; gap: .7rem; margin: 1rem 0 0; padding: 0; list-style: none; } .wk__podium li { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; } .wk__podium li:nth-child(1) { order: 2; } .wk__podium li:nth-child(2) { order: 1; } .wk__podium li:nth-child(3) { order: 3; } .wk__podium .av { width: 2.8rem; height: 2.8rem; font-size: 1rem; } .wk__podium li:first-child .av { width: 3.6rem; height: 3.6rem; font-size: 1.25rem; } .wk__podium .wk__who { text-align: center; margin: .35rem 0 .4rem; overflow-wrap: anywhere; min-height: 1.6rem; }
+  .wk__podium .step { width: 100%; border-radius: 14px 14px 0 0; background: var(--surface); border: 1px solid var(--line); border-bottom: 3px solid var(--c); padding: .5rem; font-weight: 800; font-size: 1.5rem; line-height: 1.2; } .wk__podium .step small { display: block; font-size: .82rem; font-weight: 600; color: var(--ink-3); } .wk__podium li:nth-child(1) .step { padding-block: 1.5rem; } .wk__podium li:nth-child(2) .step { padding-block: .9rem; }
+  .wk__models { list-style: none; margin: .7rem 0 0; padding: 0; } .wk__models li { display: grid; grid-template-columns: minmax(6.5rem, 9rem) 1fr; gap: .7rem; align-items: center; padding: .3rem 0; font-size: .92rem; } .wk__models .m { display: flex; align-items: center; gap: .5rem; } .wk__models .m i { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--by-ai); min-width: 3px; } .wk__models b { font-variant-numeric: tabular-nums; }
+  .wk__spark { flex: none; margin-left: auto; align-self: center; overflow: visible; cursor: default; } .wk__spark path { fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .wk__spark circle { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+  .wk__one { margin-top: .7rem; display: flex; align-items: center; gap: .9rem; } .wk__one .av { width: 3rem; height: 3rem; font-size: 1.1rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .wk--new .wk__col { animation: wk-up .45s cubic-bezier(.2, .8, .3, 1) backwards; animation-delay: calc(var(--i, 0) * 12ms); transform-origin: bottom; transform-box: view-box; } .wk--new .wk__tile .big, .wk--new .wk__podium .step { animation: wk-in .4s ease-out backwards; } .wk--new .wk__podium li:nth-child(2) .step { animation-delay: .1s; } .wk--new .wk__podium li:nth-child(1) .step { animation-delay: .2s; }
+    @keyframes wk-up { from { transform: scaleY(0); } } @keyframes wk-in { from { opacity: 0; transform: translateY(.5rem); } }
+  }
+  @media (max-width: 860px) { .wk__two { grid-template-columns: minmax(0, 1fr); gap: 0; } }
   @media (max-width: 700px) {
+    .wk__card { padding: .8rem .8rem .5rem; border-radius: 16px; } .wk__who { min-height: 44px; } .wk__podium { gap: .4rem; } .wk__podium .wk__who { margin: 0; min-height: 44px; } .wk__models .m i { height: 16px; }
+    .wk__card tbody tr { display: table-row; } .wk__card table { display: table; } .wk__card tbody { display: table-row-group; } .wk__card thead { position: static; width: auto; height: auto; clip: auto; display: table-header-group; } .wk__card td::before { content: none; } .wk__card td { text-align: right; }
     .board.week { padding: .8rem .8rem calc(84px + env(safe-area-inset-bottom)); } .wk h1 { font-size: 1.4rem; }
-    .wk__nav { width: 100%; } .wk__nav .btn { min-height: 44px; } .wk__nav .step { min-width: 44px; } .wk__nav [data-wkcopy] { flex: 1 1 100%; } .wk__nav [data-wkf="later"] + .btn:not([data-wkcopy]) { margin-left: auto; }
+    .wk__nav { width: 100%; } .wk__nav .btn { min-height: 44px; } .wk__nav .step { min-width: 44px; } .wk__nav [data-wkcopy] { flex: 1 1 auto; } .wk__nav .seg { flex: 1 1 100%; } .wk__nav .seg button { min-height: 44px; } .wk__by .seg button { min-height: 44px; } .wk__nav .name { flex: 1; text-align: center; white-space: nowrap; } .wk__nav [data-wkcopy] { padding-inline: .7rem; }
     .wk__team { grid-template-columns: 1fr 1fr; gap: .6rem; } .wk__tile { padding: .7rem .8rem .8rem; } .wk__tile .big { font-size: 2.1rem; } .wk__n { min-height: 44px; min-width: 44px; text-align: left; } .wk__tile .wk__n { margin-block: -.3rem; }
     .wk__by .seg { width: 100%; }
     .wk thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -1606,100 +1633,265 @@ function render() {
   }).join('');
 }
 
-/* ── Leaderboard: who moved the work this week, and how (GET /leaderboard, total_recall.leaders). The server counts, orders and
+/* ── Leaderboard: who moved the work in a week, a month or a year, and how (GET /leaderboard, total_recall.leaders). The server counts, orders and
    writes the text; this only draws it. Every number opens the cards behind it. ── */
-const WK = { on: false, week: '', by: localStorage.getItem('tr-week-by') || 'finished', data: null, key: '', at: 0, html: '', busy: '' };
+const WK = { on: false, period: 'week', at: '', who: '', by: localStorage.getItem('tr-week-by') || 'finished', data: null, key: '', at_: 0, html: '', busy: '', day: '', w: 0, tips: {} };
 const weekShown = () => (isPhone() ? S.view === 'week' : S.mode === 'week');
-{ const p = new URLSearchParams(location.search); if (p.get('view') === 'leaderboard') { S.mode = S.view = 'week'; WK.week = p.get('week') || ''; } }
-function weekUrl() {
+function weekRead() {                                               // ?week=2026-W52 is the older way to write ?at=2026-W52
+  const p = new URLSearchParams(location.search); if (p.get('view') !== 'leaderboard') return false;
+  WK.at = p.get('at') || p.get('week') || ''; WK.period = p.get('period') || (/^\d{4}$/.test(WK.at) ? 'year' : /^\d{4}-\d\d?$/.test(WK.at) ? 'month' : 'week'); WK.who = p.get('who') || ''; return true;
+}
+if (weekRead()) S.mode = S.view = 'week';
+function weekUrl(push) {
   const p = new URLSearchParams(location.search); const on = weekShown();
   if (on) p.set('view', 'leaderboard'); else if (!onRoad()) p.delete('view');
-  if (on && WK.week) p.set('week', WK.week); else p.delete('week');
+  const put = (k, v) => (on && v ? p.set(k, v) : p.delete(k));
+  put('period', WK.period === 'week' ? '' : WK.period); put('at', WK.at); put('who', WK.who); p.delete('week');
   const q = p.toString(); const want = q ? '?' + q : '';
-  if (want !== location.search) history.replaceState(null, '', location.pathname + want + location.hash);
+  if (want !== location.search) history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + want + location.hash);
 }
+function weekGo(to) { Object.assign(WK, to); if (WK.data && WK.data.error) WK.data = null; weekTip(); weekUrl(true); render(); }   // Back undoes each step
+window.addEventListener('popstate', () => { if (WK.on && weekRead()) { weekTip(); if (weekShown()) render(); else setMode('week'); } });
 async function loadWeek(key) {
-  if (WK.busy === key) return; WK.busy = key;
-  const ask = (tz) => api('GET', '/leaderboard?' + new URLSearchParams({ by: WK.by, ...(WK.week ? { week: WK.week } : {}), ...(S.project !== 'all' ? { project: S.project } : {}), ...(tz ? { tz } : {}) }));
+  if (WK.busy === key) return; WK.busy = key; const was = $('board').querySelector('.wk'); if (was && WK.key !== key) was.classList.add('is-busy');
+  const ask = (tz) => api('GET', '/leaderboard?' + new URLSearchParams({ by: WK.by, period: WK.period, ...(WK.at ? { at: WK.at } : {}), ...(S.project !== 'all' ? { project: S.project } : {}), ...(tz ? { tz } : {}) }));
   let got, err = '';
   try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; got = await ask(tz).catch((e) => { if (/time zone/.test(e.message)) return ask(''); throw e; }); }
   catch (e) { err = e.message || 'no answer'; }
   if (WK.busy === key) WK.busy = '';
-  if (key !== weekKey()) return;                                   // another week was asked for meanwhile
-  if (err && WK.data && WK.key === key) { WK.at = Date.now(); return toast(`Not refreshed: ${err}`, true); }
-  WK.data = got || { error: err }; WK.key = key; WK.at = Date.now();
+  if (key !== weekKey()) return;                                   // something else was asked for meanwhile
+  if (err && WK.data && WK.key === key) { WK.at_ = Date.now(); return toast(`Not refreshed: ${err}`, true); }
+  WK.data = got || { error: err }; WK.key = key; WK.at_ = Date.now();
   if (weekShown()) renderWeek();
 }
-const weekKey = () => [WK.week, WK.by, S.project].join('|');
+function weekDay() {                                                // a square of the calendar was opened: its week is here, now its cards
+  const got = WK.data; if (WK.day && got.series) { const b = got.series.bars.find((x) => x.day === WK.day); WK.day = ''; if (b && b.total) weekSheet(b.cards, `${weekName(got.by)}, ${b.name}`, b.cards.length); }
+}
+const weekKey = () => [WK.period, WK.at, WK.by, S.project].join('|');
+const weekName = (k) => (((WK.data || {}).measures || []).find((m) => m.key === k) || {}).name || k;
 function renderWeek() {
   const key = weekKey(); const fresh = WK.key === key;
-  if (!fresh || Date.now() - WK.at > 60000) loadWeek(key);
+  if (!fresh || Date.now() - WK.at_ > 60000) loadWeek(key);
+  if (fresh && WK.day) setTimeout(weekDay, 0);
+  const b = $('board'); const first = !b.classList.contains('week'); b.className = 'board week';
+  const cs = getComputedStyle(b); WK.w = Math.floor(b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)); WK.tips = {};
+  if (!fresh && WK.data && !WK.data.error && !first) return;       // the last answer stays, dimmed, until the next one is here
   let html;
-  try { html = !WK.data ? '<p class="empty" role="status">Counting the week…</p>' : WK.data.error ? weekError(WK.data.error) : weekHtml(WK.data); }
+  try { html = !WK.data || !fresh ? '<p class="empty" role="status">Counting…</p>' : WK.data.error ? weekError(WK.data.error) : WK.who ? weekOne(WK.data) : weekHtml(WK.data); }
   catch (e) { html = weekError(e.message); }
-  const b = $('board'); if (WK.html === html && b.classList.contains('week')) return;   // nothing new: an open list, the focus and the place stay
-  const f = b.contains(document.activeElement) ? document.activeElement.dataset.wkf : ''; const more = [...b.querySelectorAll('details')].map((x) => x.open);
-  b.className = 'board week'; b.innerHTML = html; WK.html = html;
-  b.querySelectorAll('details').forEach((x, i) => { x.open = !!more[i]; });
-  const back = f && b.querySelector(`[data-wkf="${f}"]`); if (back) back.focus();
+  if (WK.html === html && !first) return;                          // nothing new: an open list, the focus and the place stay
+  const at = b.contains(document.activeElement) ? document.activeElement : null; const f = at ? at.dataset.wkf : ''; const more = [...b.querySelectorAll('details[open]')].map((x) => x.dataset.k);
+  const sc = b.querySelector('.wk__cal .scroll'); const left = sc ? sc.scrollLeft : null; const drawn = [key, WK.who].join('|');
+  b.innerHTML = html; WK.html = html;
+  const root = b.firstElementChild; if (root && WK.drawn !== drawn && fresh) root.classList.add('wk--new'); const same = WK.drawn && WK.drawn.split('|')[1] === drawn.split('|')[1]; if (fresh) WK.drawn = drawn;
+  b.querySelectorAll('details').forEach((x) => { x.open = more.includes(x.dataset.k); });
+  const cal = b.querySelector('.wk__cal .scroll'); if (cal) { const t = cal.querySelector('.is-aim'); if (left !== null && same) cal.scrollLeft = left; else if (t) cal.scrollLeft = Number(t.getAttribute('data-x')) - cal.clientWidth * .75; }
+  const back = f && b.querySelector(`[data-wkf="${CSS.escape(f)}"]`); if (back) back.focus({ preventScroll: true });
 }
-const weekError = (m) => `<div class="wk"><div class="wk__quiet" role="alert"><h2>The week could not be shown</h2><p class="sub" style="margin-inline:auto">${esc(m)}</p><p style="margin-top:1rem"><button type="button" class="btn" data-wkgo="">Show this week</button></p></div></div>`;
+window.addEventListener('resize', () => { clearTimeout(WK.sized); WK.sized = setTimeout(() => { if (weekShown() && WK.data) { weekTip(); renderWeek(); } }, 120); });
+const weekError = (m) => `<div class="wk"><div class="wk__quiet" role="alert"><h2>The leaderboard could not be shown</h2><p class="sub" style="margin-inline:auto">${esc(m)}</p><p style="margin-top:1rem"><button type="button" class="btn" data-wkgo="">Show this week</button></p></div></div>`;
 const wkN = (ids, total, label, say = (n) => n) => (total ? `<button type="button" class="wk__n" data-wkcards="${esc(ids.join(' '))}" data-wklabel="${esc(label)}" data-wktotal="${total}" aria-label="${esc(`${total.toLocaleString()}: ${label}. Show the cards`)}">${say(total.toLocaleString())}</button>` : '<span class="muted" aria-label="none">–</span>');
+/* ── the charts: inline SVG, drawn for the width they get. One model per chart gives its marks, its tooltips and its table. ── */
+const wkColour = (line) => (line.slot == null ? (line.id === 'auto' ? 'var(--rest2)' : 'var(--rest)') : `var(--p${line.slot})`);
+const wkTwo = () => window.matchMedia('(min-width: 861px)').matches;
+const wkEm = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+function wkScale(max) {                                            // from zero, in whole cards, to a round number
+  const raw = Math.max(1, max) / 4; const p = 10 ** Math.floor(Math.log10(raw)); const step = Math.max(1, [1, 2, 5, 10].map((x) => x * p).find((x) => x >= raw)); const top = Math.max(step, Math.ceil(max / step) * step);
+  return { top, ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step) };
+}
+/* m = { id, w, h, bars: [{ label, name, state, before, go }], lines: [{ name, c, values }], side: false (true: beside each other), was: 'the week before', line: false (true: one line, no bars), table: first column's name } */
+function wkChart(m) {
+  const em = wkEm(); const n = m.bars.length; const total = (i) => m.lines.reduce((a, l) => a + (l.values[i] || 0), 0);
+  const known = m.bars.map((b, i) => (m.line ? m.lines[0].values[i] != null : b.state === 'ok' || b.state === 'now'));
+  const highs = m.bars.map((b, i) => Math.max(m.side ? Math.max(...m.lines.map((l) => l.values[i])) : total(i), m.was && b.before ? b.before : 0));
+  const { top, ticks } = wkScale(Math.max(...highs)); const left = Math.ceil(em * .55 * top.toLocaleString().length + em * .7); const foot = Math.ceil(em * 1.6); const head = Math.ceil(em * 1.3);
+  const pw = m.w - left - 2; const ph = m.h - foot - head; const band = pw / n; const x = (i) => left + band * i; const y = (v) => head + ph - ph * v / top; const r1 = (v) => Math.round(v * 10) / 10;
+  const say = (v) => Number(v).toLocaleString();
+  const grid = ticks.map((t) => `<line class="grid" x1="${left}" x2="${m.w}" y1="${r1(y(t))}" y2="${r1(y(t))}"/><text x="${left - em * .45}" y="${r1(y(t) + em * .27)}" text-anchor="end">${say(t)}</text>`).join('');
+  const wide = Math.max(...m.bars.map((b) => b.label.length)) * em * .47 + em * .5; const every = Math.max(1, Math.ceil(wide / band));
+  const labels = m.bars.map((b, i) => (i % every === 0 && (every === 1 || i + every <= n + every / 2) ? `<text x="${r1(x(i) + band / 2)}" y="${m.h - em * .35}" text-anchor="middle" class="${b.state === 'now' ? 'on' : ''}">${esc(b.label)}</text>` : '')).join('');
+  let gaps = ''; for (let i = 0; i < n; i += 1) if (m.bars[i].state === 'none') { let j = i; while (j + 1 < n && m.bars[j + 1].state === 'none') j += 1; const gw = band * (j - i + 1); gaps += `<rect class="gap" x="${r1(x(i) + 1)}" y="${head}" width="${r1(gw - 2)}" height="${r1(ph)}" rx="6"/>${gw > em * 5.6 ? `<text x="${r1(x(i) + gw / 2)}" y="${r1(head + ph / 2)}" text-anchor="middle">No record</text>` : ''}`; i = j; }
+  const cap = m.cap || 24; const k = m.side ? m.lines.length : 1; const bw = Math.max(2, Math.min(cap, (band * .72 - (k - 1) * 2) / k));
+  const bar = (bx, y0, y1, round, c, i) => { const h = Math.max(1.5, y0 - y1); const t = y0 - h; const r = round ? Math.min(4, h, bw / 2) : 0; return `<path class="wk__col" style="--i:${i};fill:${c}" d="M${r1(bx)} ${r1(y0)}V${r1(t + r)}q0 ${-r1(r)} ${r1(r)} ${-r1(r)}h${r1(bw - 2 * r)}q${r1(r)} 0 ${r1(r)} ${r1(r)}V${r1(y0)}z"/>`; };
+  const marks = m.bars.map((b, i) => {
+    if (m.line || !known[i]) return '';
+    const mid = x(i) + band / 2; const zero = (bx) => `<rect class="zero" x="${r1(bx)}" y="${r1(y(0) - 2)}" width="${r1(bw)}" height="2" rx="1"/>`;
+    if (m.side) return m.lines.map((l, q) => { const bx = mid - (k * bw + (k - 1) * 2) / 2 + q * (bw + 2); return l.values[i] ? bar(bx, y(0), y(l.values[i]), true, l.c, i) : zero(bx); }).join('');
+    const on = m.lines.filter((l) => l.values[i]); if (!on.length) return zero(mid - bw / 2);
+    let sum = 0; return on.map((l, q) => { const from = y(sum); sum += l.values[i]; const last = q === on.length - 1; const to = y(sum); return bar(mid - bw / 2, from, last || from - to < 4 ? to : to + 2, last, l.c, i); }).join('');
+  }).join('');
+  const path = (vals) => { let d = ''; let up = true; vals.forEach((v, i) => { if (v == null) { up = true; return; } d += `${up ? 'M' : 'L'}${r1(x(i) + band / 2)} ${r1(y(v))}`; up = false; }); return d; };
+  const was = m.was ? m.bars.map((b) => b.before) : []; const wasSeen = was.filter((v) => v != null).length;
+  const behind = wasSeen > 1 ? `<path class="was" d="${path(was)}"/>` : wasSeen ? was.map((v, i) => (v == null ? '' : `<circle class="was-dot" cx="${r1(x(i) + band / 2)}" cy="${r1(y(v))}" r="4"/>`)).join('') : '';
+  let line = ''; if (m.line) { const v = m.lines[0].values; const end = v.reduce((a, z, i) => (z == null ? a : i), -1); line = `<path class="line" d="${path(v)}"/>${end >= 0 ? `<circle class="dot" cx="${r1(x(end) + band / 2)}" cy="${r1(y(v[end]))}" r="5"/>` : ''}`; }
+  const best = m.bars.reduce((a, b, i) => (total(i) > (a < 0 ? 0 : total(a)) ? i : a), -1);          // the highest bar says its number; the rest say it when asked
+  const peak = !m.side && !m.line && best >= 0 && m.bars.filter((_, i) => total(i) === total(best)).length === 1 ? `<text class="on" x="${r1(Math.max(left + em, Math.min(m.w - em, x(best) + band / 2)))}" y="${r1(Math.max(em * .8, y(total(best)) - em * .35))}" text-anchor="middle">${say(total(best))}</text>` : '';
+  const tips = m.bars.map((b, i) => ({ head: b.name, none: b.state === 'none' || (m.line && !known[i]), total: m.side || m.line ? null : total(i), rows: m.lines.filter((l) => m.side || m.line || l.values[i]).map((l) => ({ c: l.c, n: l.values[i], name: l.name })), was: m.was && b.before != null ? { n: b.before, name: m.was } : null, go: b.go }));
+  WK.tips[m.id] = tips; const start = Math.max(0, m.bars.findIndex((b) => b.state === 'now') >= 0 ? m.bars.findIndex((b) => b.state === 'now') : best);
+  const hits = m.bars.map((b, i) => (b.state === 'later' ? '' : `<g class="hit" role="${b.go ? 'button' : 'img'}" tabindex="${i === start ? 0 : -1}" data-wktip="${m.id}" data-i="${i}" data-wkf="${m.id}-${i}"${b.go ? ' data-go' : ''} aria-label="${esc(wkSay(tips[i]))}"><rect x="${r1(x(i))}" y="${head}" width="${r1(band)}" height="${r1(ph + foot)}" rx="6"/></g>`)).join('');
+  return `<svg class="wk__svg" width="${m.w}" height="${m.h}" viewBox="0 0 ${m.w} ${m.h}" role="group" aria-label="${esc(m.title)}. The arrow keys go from bar to bar.">${grid}${gaps}${behind}<g aria-hidden="true">${marks}${line}${peak}</g>${labels}${hits}</svg>`;
+}
+const wkSay = (t) => `${t.head}: ${t.none ? 'no record' : [t.total == null ? '' : t.total.toLocaleString(), ...t.rows.map((r) => `${r.name} ${r.n == null ? 'no record' : r.n.toLocaleString()}`)].filter(Boolean).join(', ')}${t.was ? `; ${t.was.name} ${t.was.n.toLocaleString()}` : ''}${t.go ? `. ${t.go.say}` : ''}`;
+const wkTable = (id, first, bars, cols) => `<details data-k="t-${id}"><summary>Show as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="The chart as a table"><table><thead><tr><th scope="col">${first}</th>${cols.map((c) => `<th scope="col">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${bars.map((b, i) => (b.state === 'later' ? '' : `<tr><th scope="row">${esc(b.name)}</th>${cols.map((c) => `<td>${b.state === 'none' && c.values[i] !== 0 && !c.values[i] || b.state === 'none' || c.values[i] == null ? 'no record' : c.values[i].toLocaleString()}</td>`).join('')}</tr>`)).join('')}</tbody></table></div></details>`;
+const wkLegend = (lines, extra = '') => `<ul class="wk__legend">${lines.map((l) => `<li><i style="--c:${l.c}"></i>${esc(l.name)}</li>`).join('')}${extra}</ul>`;
+function wkMain(d, lines, title, cardsOf) {                         // the heart of the page: the chosen measure, bar by bar
+  const phone = isPhone(); const s = d.series; const pad = (phone ? 1.6 : 2.2) * wkEm() + 2; const was = d.running ? `last ${d.period}` : `the ${d.period} before`;
+  const bars = s.bars.map((b) => { const ids = cardsOf ? cardsOf(b) : b.cards; const open = b.state !== 'none' && b.state !== 'later';
+    return { ...b, before: cardsOf ? null : b.before, go: !open ? null : d.period === 'year' ? { period: 'month', at: b.at, say: `Open ${b.name}` } : d.period === 'month' ? { period: 'week', at: b.at, say: 'Open its week' } : ids && ids.length ? { cards: ids, label: `${weekName(d.by)}, ${b.name}`, say: `Show the ${plural(ids.length, 'card')}` } : null }; });
+  const hasWas = bars.some((b) => b.before != null); const m = { id: 'main', w: WK.w - pad, h: phone ? 230 : 320, bars, lines, was: hasWas ? was : '', title, cap: d.period === 'month' ? 24 : phone ? 28 : 44 };
+  return `<section class="wk__card" aria-labelledby="wk-main"><h2 id="wk-main">${esc(title)}</h2>${wkChart(m)}${wkLegend(lines, (hasWas ? `<li><i class="l" style="--c:var(--ink-3)"></i>${was}, everyone</li>` : '') + (s.began ? `<li>${esc(s.began.text)}</li>` : ''))}
+    ${wkTable('main', s.unit === 'month' ? 'Month' : 'Day', bars, [...(lines.length > 1 ? [{ name: 'Together', values: bars.map((_, i) => lines.reduce((a, l) => a + l.values[i], 0)) }] : []), ...lines, ...(hasWas ? [{ name: was.replace(/^./, (c) => c.toUpperCase()), values: bars.map((b) => b.before) }] : [])])}</section>`;
+}
+function wkCalendar(d) {
+  const c = d.calendar; const phone = isPhone(); const em = wkEm(); const side = Math.ceil(em * 2.3); const pad = (phone ? 1.6 : 2.2) * em + 2; const jan = new Date(Date.UTC(c.year, 0, 1)); const shift = (jan.getUTCDay() + 6) % 7;
+  const cols = Math.ceil((c.days.length + shift) / 7); const step = phone ? 27 : Math.max(16, Math.floor((WK.w - pad - side - 4) / cols * 10) / 10); const size = step - 3; const head = Math.ceil(em * 1.4);
+  const some = c.days.filter(Boolean).sort((a, b) => a - b); const cut = [...new Set([.25, .5, .75].map((q) => some[Math.floor(q * (some.length - 1))]))].filter((v) => v && v < some[some.length - 1]); const level = (v) => 1 + cut.filter((t) => v > t).length + (3 - cut.length);   // quarters of the days with work, so one great day does not pale the rest
+  const day = (i) => new Date(Date.UTC(c.year, 0, 1 + i)); const fmt = (i, o) => day(i).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o }); const X = (i) => Math.floor((i + shift) / 7) * step; const Y = (i) => head + ((i + shift) % 7) * step;
+  const aim = c.today != null && (d.running || c.to > c.today) ? c.today : Math.min(c.to, c.days.length) - 1; const here = d.period === 'week' ? `<rect class="here" x="${X(c.from) - 1.5}" y="${head - 3}" width="${step}" height="${7 * step + 3}" rx="5"/>` : '';
+  const tips = {}; let cells = ''; let months = '';
+  for (let i = 0; i < c.days.length; i += 1) {
+    if (day(i).getUTCDate() === 1) { const on = d.period !== 'year' && i < c.to && i + 27 >= c.from && (d.period === 'month' ? i === c.from : fmt(c.from, { month: 'short' }) === fmt(i, { month: 'short' })); months += `<text x="${X(i + 6)}" y="${em * .85}" class="${on ? 'on' : ''}">${fmt(i, { month: 'short' })}</text>`; }
+    const v = c.days[i]; if (v == null && c.today != null && i > c.today) continue;
+    const iso = day(i).toISOString().slice(0, 10); tips[i] = { head: fmt(i, { weekday: 'long', day: 'numeric', month: 'long' }), none: v == null, total: v, rows: [], what: weekName(d.by).toLowerCase(), go: v ? { period: 'week', at: weekOfDay(day(i)), day: iso, say: `Show the ${plural(v, 'card')}` } : null };
+    cells += `<g class="hit${v == null ? ' none' : ''}${i === aim ? ' is-aim' : ''}" data-x="${X(i)}" role="${v ? 'button' : 'img'}" tabindex="${i === aim ? 0 : -1}" data-wktip="cal" data-i="${i}" data-wkf="cal-${i}"${v ? ' data-go' : ''} aria-label="${esc(wkSay(tips[i]))}"${v == null ? '' : ` style="--c:${v ? `var(--cal${level(v)})` : 'var(--sunken)'}"`}><rect x="${X(i)}" y="${Y(i)}" width="${size}" height="${size}" rx="${phone ? 5 : 4}"/></g>${i === c.today ? `<rect class="today" x="${X(i) - 1.5}" y="${Y(i) - 1.5}" width="${size + 3}" height="${size + 3}" rx="6"/>` : ''}`;
+  }
+  WK.tips.cal = tips; const h = head + 7 * step; const w = cols * step; const last = some[some.length - 1]; const from = [1, ...cut.map((t) => t + 1)]; const span = (a, b) => (a >= b ? `${b}` : `${a} to ${b}`);
+  const byMonth = Array.from({ length: 12 }, () => null); c.days.forEach((v, i) => { if (v != null) { const q = day(i).getUTCMonth(); byMonth[q] = (byMonth[q] || 0) + v; } });
+  const rows = byMonth.map((v, q) => ({ name: new Date(Date.UTC(c.year, q, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }), v })).filter((r) => r.v != null); const days = c.days.map((v, i) => ({ v, i })).filter((r) => r.v).reverse();
+  return `<section class="wk__card" aria-labelledby="wk-cal"><h2 id="wk-cal">${esc(c.title)}</h2><div class="wk__cal"><svg class="wk__svg" width="${side}" height="${h}" aria-hidden="true">${['Mon', 'Wed', 'Fri', 'Sun'].map((t, i) => `<text x="0" y="${head + i * 2 * step + size * .5 + em * .27}">${t}</text>`).join('')}</svg>
+    <div class="scroll"><svg class="wk__svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="group" aria-label="${esc(c.title)}. The arrow keys go from day to day.">${here}${months}${cells}</svg></div></div>
+    <ul class="wk__legend">${c.note ? '<li><i class="o"></i>no record</li>' : ''}<li><i style="--c:var(--sunken)"></i>none</li>${last ? from.map((a, i) => `<li><i style="--c:var(--cal${level(a)})"></i>${span(a, cut[i] || last)}</li>`).join('') : ''}</ul>${c.note ? `<p>${esc(c.note)}</p>` : ''}
+    <details data-k="t-cal"><summary>Show as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="The calendar as a table"><table><thead><tr><th scope="col">Month or day</th><th scope="col">${esc(weekName(d.by))}</th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row"><b>${r.name}</b></th><td><b>${r.v.toLocaleString()}</b></td></tr>`).join('')}${days.map((r) => `<tr><th scope="row">${fmt(r.i, { weekday: 'long', day: 'numeric', month: 'long' })}</th><td>${r.v.toLocaleString()}</td></tr>`).join('')}</tbody></table></div></details></section>`;
+}
+function weekOfDay(x) { const t = new Date(x); t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7)); const y = t.getUTCFullYear(); return `${y}-W${String(1 + Math.round((t - new Date(Date.UTC(y, 0, 4)) - (3 - ((new Date(Date.UTC(y, 0, 4)).getUTCDay() + 6) % 7)) * 864e5) / 6048e5)).padStart(2, '0')}`; }
+function wkFlow(d) {
+  const f = d.flow; const two = wkTwo() && d.ai.total; const pad = (isPhone() ? 1.6 : 2.2) * wkEm() + 2; const w = (two ? (WK.w - .9 * wkEm()) / 2 : WK.w) - pad;
+  const bars = d.series.bars.map((b, i) => ({ ...b, state: b.state === 'none' && (f.created[i] || f.finished[i]) ? 'ok' : b.state, go: null }));
+  const lines = [{ name: 'Created', c: 'var(--rest)', values: f.created }, { name: 'Finished', c: 'var(--by-hand)', values: f.finished }]; const known = f.open.filter((v) => v != null).length; const open = [{ name: 'Open cards', c: 'var(--by-ai)', values: f.open }];
+  const a = d.ai; const how = [{ name: 'By hand', c: 'var(--by-hand)', values: a.hand }, { name: 'By AI', c: 'var(--by-ai)', values: a.ai }, ...(a.rest.some(Boolean) ? [{ name: 'Not recorded', c: 'var(--rest)', values: a.rest }] : [])]; const most = Math.max(1, ...a.models.map((x) => x.total)); const first = d.series.unit === 'month' ? 'Month' : 'Day';
+  const openHtml = known ? `<h3 style="margin-top:1rem">${esc(f.open_title)}</h3>${known > 2 ? wkChart({ id: 'open', w, h: 130, bars: bars.map((b, i) => ({ ...b, state: b.state === 'later' ? 'later' : f.open[i] == null ? 'none' : b.state })), lines: open, line: true, title: f.open_title }) : ''}<p>${esc(f.open_rule)} ${esc(f.open_since)}</p>` : '';
+  return `<div class="${d.ai.total ? 'wk__two' : ''}"><section class="wk__card" aria-label="Created against finished"><h2>${esc(f.title)}</h2>${wkChart({ id: 'flow', w, h: 190, bars, lines, side: true, title: f.title, cap: 20 })}${wkLegend(lines)}${openHtml}${wkTable('flow', first, bars, [...lines, ...open])}</section>
+    ${a.total ? `<section class="wk__card" aria-label="By hand and by AI"><h2>${esc(a.title)}</h2>${wkChart({ id: 'how', w, h: 190, bars, lines: how, title: a.title })}${wkLegend(how)}${a.models.length ? `<h3 style="margin-top:1rem">Which AI delivered them</h3><ul class="wk__models">${a.models.map((x) => `<li><span>${esc(x.name)}</span><span class="m"><i style="width:${Math.round(82 * x.total / most)}%"></i><b>${x.total.toLocaleString()}</b></span></li>`).join('')}</ul>` : ''}${wkTable('how', first, bars, how)}</section>` : ''}</div>`;
+}
+function wkSpark(p, d) {                                           // whole weeks only, and only from three on: two points are not a trend
+  const t = p.trend; if (t.length < 3) return ''; const w = 84; const h = 30; const top = Math.max(1, ...t.map((x) => x.total)); const x = (i) => 5 + (w - 10) * i / (t.length - 1); const y = (v) => h - 5 - (h - 10) * v / top;
+  WK.tips['s-' + p.id] = { 0: { head: `${weekName(d.by)}, whole weeks`, total: null, rows: t.map((v) => ({ c: wkColour(p), n: v.total, name: v.at.replace(/^\d+-W0?/, 'week ') })) } };
+  return `<svg class="wk__spark" style="--c:${wkColour(p)}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-wktip="s-${p.id}" data-i="0" tabindex="0" data-wkf="s-${p.id}" role="img" aria-label="${esc(`${p.name}, ${weekName(d.by).toLowerCase()} by week: ${t.map((v) => `${v.at.replace(/^\d+-W0?/, 'week ')} ${v.total}`).join(', ')}`)}"><rect width="${w}" height="${h}" fill="transparent"/><path d="${t.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v.total).toFixed(1)}`).join('')}"/><circle cx="${x(t.length - 1)}" cy="${y(t[t.length - 1].total).toFixed(1)}" r="4"/></svg>`;
+}
+const wkFace = (p) => avatar(p.name).replace(/style="--c:[^"]*"/, `style="--c:${wkColour(p)}${p.slot === 6 ? ';color:#fff' : ''}"`);
+const wkWho = (p) => `<button type="button" class="wk__who" data-wkwho="${p.id}" data-wkf="who-${p.id}">${esc(p.name)}</button>`;
+/* ── the page ── */
+function weekHead(d, h1, sub) {
+  const nav = `<div class="wk__nav"><div class="seg" role="group" aria-label="Period">${[['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([k, l]) => `<button type="button" data-wkperiod="${k}" data-wkf="period-${k}" aria-pressed="${k === d.period}">${l}</button>`).join('')}</div>
+      <button type="button" class="btn step" data-wkgo="${esc(d.earlier || '')}" data-wkf="earlier" aria-label="The ${d.period} before"${d.earlier ? '' : ' disabled'}>‹</button><span class="name">${esc(d.name)}</span><button type="button" class="btn step" data-wkgo="${esc(d.later || '')}" data-wkf="later" aria-label="The ${d.period} after"${d.later ? '' : ' disabled'}>›</button>
+      ${d.running ? '' : `<button type="button" class="btn" data-wkgo="" data-wkf="now">This ${d.period}</button>`}${WK.who ? '' : '<button type="button" class="btn" data-wkcopy data-wkf="copy">Copy as text</button>'}</div>`;
+  return `<header class="wk__head"><div>${h1}<p class="sub">${sub}</p></div>${nav}</header>`;
+}
+const wkBy = (d, label) => `<div class="wk__by"><h2>${label}</h2><div class="seg" role="group" aria-label="What to show and to order people by">${d.measures.map((m) => `<button type="button" data-wkby="${m.key}" data-wkf="by-${m.key}" aria-pressed="${m.key === d.by}">${esc(m.name)}</button>`).join('')}</div></div>`;
+const wkRule = (d) => `<p class="wk__key">${esc(d.measures.find((m) => m.key === d.by).rule)}</p>`;
+const wkUp = (x, d) => (x.total > x.before && x.before ? `<small class="up">${(x.total - x.before).toLocaleString()} more than ${d.running ? `this time last ${d.period}` : `the ${d.period} before`}</small>` : '');   // only ever a rise: a holiday is nobody's business
+const wkSplit = (x) => (x.hand && x.ai ? `${x.hand} by hand · ${x.ai} by AI` : x.ai ? 'by AI' : x.total ? 'by hand' : '');
 function weekHtml(d) {
-  const M = d.measures; const by = d.by; const name = (k) => (M.find((m) => m.key === k) || {}).name || k; const t = d.team;
+  const M = d.measures; const by = d.by; const t = d.team; const P = d.period;
   const where = d.project ? boardTitle(d.project) : S.me && S.me.projects ? 'your boards' : 'all boards';
-  const split = (x) => (x.hand && x.ai ? `${x.hand} by hand · ${x.ai} by AI` : x.ai ? 'by AI' : x.total ? 'by hand' : '');
   const tile = (m) => `<section class="wk__tile" aria-label="${esc(m.name)}, together"><h3>${esc(m.name)}</h3><div class="big">${t[m.key].total ? wkN(t[m.key].cards, t[m.key].total, `${m.name}, everyone together`) : '0'}</div>
-    <p class="${t[m.key].total > t[m.key].before ? 'up' : ''}">${esc(t[m.key].change)}</p>${m.key === 'decided' && t.freed.total ? `<p>${wkN(t.freed.cards, t.freed.total, 'Cards an answer freed', (n) => `${n} ${t.freed.total === 1 ? 'card' : 'cards'} freed to start`)}</p>` : ''}</section>`;
+    <p class="${t[m.key].before != null && t[m.key].total > t[m.key].before ? 'up' : ''}">${t[m.key].before == null ? '' : esc(t[m.key].change)}</p>${m.key === 'decided' && t.freed.total ? `<p>${wkN(t.freed.cards, t.freed.total, 'Cards an answer freed', (n) => `${n} ${t.freed.total === 1 ? 'card' : 'cards'} freed to start`)}</p>` : ''}</section>`;
   const most = Math.max(1, ...d.people.map((p) => p[by].total));
-  const up = (x) => (x.total > x.before && x.before ? `<small class="up">${x.total - x.before} more than ${d.running ? 'this time last week' : 'the week before'}</small>` : '');   // only ever a rise: a holiday is nobody's business
   const cell = (p, m) => { const x = p[m.key];
-    return `<td data-l="${esc(m.name)}" class="${m.key === by ? 'is-by' : ''}">${wkN(x.cards, x.total, `${m.name}, ${p.name}`)}<small>${esc(m.key === 'decided' ? '' : split(x))}</small>${m.key === 'decided' && p.freed.total ? `<small>${wkN(p.freed.cards, p.freed.total, `Cards ${p.name}'s answers freed`, (n) => `freed ${n}`)}</small>` : ''}</td>`; };
+    return `<td data-l="${esc(m.name)}" class="${m.key === by ? 'is-by' : ''}">${wkN(x.cards, x.total, `${m.name}, ${p.name}`)}<small>${esc(m.key === 'decided' ? '' : wkSplit(x))}</small>${m.key === 'decided' && p.freed.total ? `<small>${wkN(p.freed.cards, p.freed.total, `Cards ${p.name}'s answers freed`, (n) => `freed ${n}`)}</small>` : ''}</td>`; };
   const bar = (x) => (x.total ? `<span class="wk__track" aria-hidden="true"><span class="wk__bar" style="width:${Math.max(4, Math.round(100 * x.total / most))}%">${x.hand ? `<i style="flex:${x.hand}"></i>` : ''}${x.ai ? `<i class="ai" style="flex:${x.ai}"></i>` : ''}</span></span>` : '');
   const ai = (a) => { const has = M.filter((m) => a[m.key]).map((m) => `${m.name.toLowerCase()} ${a[m.key].toLocaleString()}`).join(', ');
     return `<tr class="ai"><th scope="row">${a.name === 'AI not named' ? '' : 'with '}${esc(a.name)} <small>${esc(has)}</small></th>${M.map((m) => `<td class="${m.key === by ? 'is-by' : ''}">${a[m.key] ? a[m.key].toLocaleString() : '<span class="muted">–</span>'}</td>`).join('')}</tr>`; };
-  const person = (p) => `<tr class="p"><th scope="row"><span class="wk__p"><span class="place" aria-label="${p.place ? `Place ${p.place}` : ''}">${p.place || ''}</span>${avatar(p.name)}<span><b>${esc(p.name)}</b>${p.you ? ' <span class="muted">you</span>' : ''}${bar(p[by])}${up(p[by])}</span></span></th>${M.map((m) => cell(p, m)).join('')}</tr>${p.ais.slice(0, 4).map(ai).join('')}`;
+  const person = (p) => `<tr class="p"><th scope="row"><span class="wk__p"><span class="place" aria-label="${p.place ? `Place ${p.place}` : ''}">${p.place || ''}</span>${wkFace(p)}<span>${wkWho(p)}${p.you ? ' <span class="muted">you</span>' : ''}${p.best ? `<span class="wk__best">Best ${P} so far</span>` : ''}${bar(p[by])}${wkUp(p[by], d)}</span>${wkSpark(p, d)}</span></th>${M.map((m) => cell(p, m)).join('')}</tr>${p.ais.slice(0, 4).map(ai).join('')}`;
   const rest = (label, why, x) => (Object.values(x).some((v) => v.total) ? `<tr class="rest"><th scope="row"><b>${label}</b> <small class="muted">${why}</small></th>${M.map((m) => `<td data-l="${esc(m.name)}">${x[m.key] ? wkN(x[m.key].cards, x[m.key].total, `${m.name}, ${label.toLowerCase()}`) : '<span class="muted">–</span>'}</td>`).join('')}</tr>` : '');
-  const last = d.last_week; const lastSays = last ? M.filter((m) => last[m.key]).map((m) => `<b>${last[m.key].toLocaleString()}</b> ${esc(m.name.toLowerCase())}`) : [];
-  const lastLine = lastSays.length ? `<p class="wk__last">Last week came to ${and(lastSays)}. <button type="button" class="linkish" data-wkgo="${esc(last.week)}">See last week</button></p>` : '';
+  const last = d.last; const lastSays = last ? M.filter((m) => last[m.key]).map((m) => `<b>${last[m.key].toLocaleString()}</b> ${esc(m.name.toLowerCase())}`) : [];
+  const lastLine = lastSays.length ? `<p class="wk__last">Last ${P} came to ${and(lastSays)}. <button type="button" class="linkish" data-wkgo="${esc(last.at)}">See last ${P}</button></p>` : '';
   const line = (x) => `<li><button type="button" class="linkish" data-wkcards="${esc(x.cards.join(' '))}" data-wklabel="${esc(x.text)}" data-wktotal="${x.total}">${esc(x.text)}</button>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</li>`;
-  const apart = [...d.imports, ...d.bulk];
-  return `<div class="wk"><header class="wk__head"><div><h1>${d.running ? 'This week, together' : 'The week, together'}</h1><p class="sub">${esc(d.days)}${d.running ? ', so far' : ''} · ${esc(where)}</p></div>
-      <div class="wk__nav"><button type="button" class="btn step" data-wkgo="${esc(d.earlier || '')}" data-wkf="earlier" aria-label="The week before"${d.earlier ? '' : ' disabled'}>‹</button><span class="muted">${esc(d.week.replace(/^\d+-W0?/, 'Week '))}</span><button type="button" class="btn step" data-wkgo="${esc(d.later || '')}" data-wkf="later" aria-label="The week after"${d.later ? '' : ' disabled'}>›</button>
-      ${d.running ? '' : '<button type="button" class="btn" data-wkgo="">This week</button>'}<button type="button" class="btn" data-wkcopy data-wkf="copy">Copy this week as text</button></div></header>
+  const apart = [...d.imports, ...d.bulk]; const top = d.people.filter((p) => p.place && p.place <= 3); const nth = { 1: '1st', 2: '2nd', 3: '3rd' };
+  const podium = top.length === 3 ? `<ol class="wk__podium" aria-label="The first three, by ${esc(weekName(by).toLowerCase())}">${top.map((p) => `<li style="--c:${wkColour(p)}">${wkFace(p)}${wkWho(p).replace('who-', 'top-')}<div class="step">${p[by].total.toLocaleString()}<small>${nth[p.place]}</small></div></li>`).join('')}</ol>` : '';
+  const lines = d.series.lines.map((l) => ({ ...l, c: wkColour(l) }));
+  const quiet = d.no_record ? `<div class="wk__quiet"><h2>No record of this ${P}</h2><p class="sub" style="margin-inline:auto">${esc(d.record.starts_text)}</p></div>` : `<div class="wk__quiet"><h2>A quiet ${P}${d.running ? ' so far' : ''}</h2><p class="sub" style="margin-inline:auto">${d.running ? 'The first card finished, filed or answered shows up here.' : `Nothing was finished, filed or answered. ${P.replace(/^./, (c) => c.toUpperCase())}s like that are fine.`}</p></div>`;
+  return `<div class="wk">${weekHead(d, `<h1>${d.running ? 'This' : 'The'} ${P}, together</h1>`, `${esc(d.days)}${d.running ? ', so far' : ''} · ${esc(where)}`)}
     ${lastLine}
-    ${d.quiet ? `<div class="wk__quiet"><h2>A quiet week${d.running ? ' so far' : ''}</h2><p class="sub" style="margin-inline:auto">${d.running ? 'The first card finished, filed or answered shows up here.' : 'Nothing was finished, filed or answered. Weeks like that are fine.'}</p></div>` : `<div class="wk__team">${M.map(tile).join('')}</div>`}
+    ${d.quiet ? quiet : `<div class="wk__team">${M.map(tile).join('')}</div>${t.finished.before == null ? `<p class="wk__key">${esc(d.record.starts_text)} There is no ${P} before this one to compare with yet.</p>` : ''}
+    ${wkBy(d, 'How it went')}${wkMain(d, lines, d.series.title)}${wkRule(d)}`}
     ${d.highlights.length ? `<h2>Worth a mention</h2><div class="wk__good">${d.highlights.map((h) => `<article><h3>${esc(h.title)}</h3>${h.card ? `<button type="button" class="linkish" data-open="${esc(h.card)}">${esc(h.card_title)}</button>` : ''}<p>${esc(h.why)}</p></article>`).join('')}</div>` : ''}
-    ${d.quiet ? '' : `<div class="wk__by"><h2>Who moved it</h2><div class="seg" role="group" aria-label="Order people by">${M.map((m) => `<button type="button" data-wkby="${m.key}" data-wkf="by-${m.key}" aria-pressed="${m.key === by}">${esc(m.name)}</button>`).join('')}</div></div>
-    <p class="sub">${esc(M.find((m) => m.key === by).rule)}</p>
-    <table><thead><tr><th scope="col">Person, and the AIs that worked for them</th>${M.map((m) => `<th scope="col" class="${m.key === by ? 'is-by' : ''}"${m.key === by ? ' aria-sort="descending"' : ''}>${esc(m.name)}</th>`).join('')}</tr></thead>
+    ${d.quiet ? '' : `<h2>Who moved it</h2>${podium}
+    <table class="wk__people"><thead><tr><th scope="col">Person, and the AIs that worked for them</th>${M.map((m) => `<th scope="col" class="${m.key === by ? 'is-by' : ''}"${m.key === by ? ' aria-sort="descending"' : ''}>${esc(m.name)}</th>`).join('')}</tr></thead>
       <tbody>${d.people.map(person).join('')}${rest('No person recorded', 'the record names nobody', d.unnamed)}${rest('Automation', 'scripts and services', d.automation)}</tbody></table>
-    <p class="wk__key"><i></i> by hand <i class="ai"></i> by their AI${d.answered_by_ai.total ? ` · ${plural(d.answered_by_ai.total, 'decision')} answered through an AI or a tool, counted for nobody` : ''}</p>`}
-    ${apart.length ? `<h2>Counted apart</h2><p class="sub">${esc(d.bulk_rule)}</p><ul class="wk__apart">${apart.slice(0, 3).map(line).join('')}</ul>${apart.length > 3 ? `<details><summary>${apart.length - 3} more</summary><ul class="wk__apart" style="margin:0">${apart.slice(3).map(line).join('')}</ul></details>` : ''}` : ''}
-    <details style="margin-top:1.6rem"><summary>How this is counted</summary><dl>${M.map((m) => `<dt>${esc(m.name)}</dt><dd>${esc(m.rule)}</dd>`).join('')}<dt>Freed</dt><dd>${esc(d.freed_rule)}</dd><dt>The record</dt><dd>${esc(d.record.text)}</dd></dl></details>
+    <p class="wk__key"><i></i> by hand <i class="ai"></i> by their AI${d.people.some((p) => p.trend.length > 2) ? ' · the small lines are whole weeks' : ''}${d.answered_by_ai.total ? ` · ${plural(d.answered_by_ai.total, 'decision')} answered through an AI or a tool, counted for nobody` : ''}</p>`}
+    ${d.record.starts == null ? '' : `<h2>${d.calendar.today == null ? 'The whole year' : 'The year so far'}</h2>${wkCalendar(d).replace('<h2 id="wk-cal">', '<h3 id="wk-cal">').replace('</h2>', '</h3>')}`}
+    ${d.quiet ? '' : `<h2>Where the work stands</h2>${wkFlow(d).replace(/<h2>/g, '<h3>').replace(/<\/h2>/g, '</h3>')}`}
+    ${apart.length ? `<h2>Counted apart</h2><p class="sub">${esc(d.bulk_rule)}</p><ul class="wk__apart">${apart.slice(0, 3).map(line).join('')}</ul>${apart.length > 3 ? `<details data-k="apart"><summary>${apart.length - 3} more</summary><ul class="wk__apart" style="margin:0">${apart.slice(3).map(line).join('')}</ul></details>` : ''}` : ''}
+    <details data-k="how" style="margin-top:1.6rem"><summary>How this is counted</summary><dl>${M.map((m) => `<dt>${esc(m.name)}</dt><dd>${esc(m.rule)}</dd>`).join('')}<dt>Freed</dt><dd>${esc(d.freed_rule)}</dd><dt>Open cards</dt><dd>${esc(d.flow.open_rule)} ${esc(d.flow.open_since)}</dd><dt>The record</dt><dd>${esc(d.record.starts_text)} ${esc(d.record.text)}</dd></dl></details>
     ${d.record.partly_old ? `<p class="sub" style="font-size:.9rem;margin-top:.4rem">${esc(d.record.text)}</p>` : ''}</div>`;
 }
-function weekCards(el, all) {
-  const ids = el.dataset.wkcards.split(' ').filter(Boolean); const m = byId(); const total = Number(el.dataset.wktotal); const some = ids.map((id) => m.get(id)).filter(Boolean);
-  const rule = ((WK.data && WK.data.measures) || []).find((x) => el.dataset.wklabel.startsWith(x.name + ','));
+/* One person, over the same period: their chart, their AIs, what they finished lately. */
+function weekOne(d) {
+  const name = d.names[WK.who]; const p = d.people.find((x) => x.id === WK.who); const back = '<p><button type="button" class="btn" data-wkwho="" data-wkf="everyone">‹ Everyone</button></p>'; const P = d.period;
+  if (!name) return `<div class="wk">${back}<div class="wk__quiet"><h2>Nobody by that name on the boards you see</h2></div></div>`;
+  const face = wkFace(p || { name, slot: Number(WK.who.slice(1)) < 8 ? Number(WK.who.slice(1)) : null });
+  const head = `${back}${weekHead(d, `<div class="wk__one">${face}<h1>${esc(name)}${p && p.best ? ` <span class="wk__best">Best ${P} so far</span>` : ''}</h1></div>`, `${esc(d.days)}${d.running ? ', so far' : ''}`)}`;
+  if (!p) return `<div class="wk">${head}<div class="wk__quiet"><h2>Nothing here for this ${P}</h2><p class="sub" style="margin-inline:auto">Step to another ${P} to see more.</p></div></div>`;
+  const x = p[d.by]; const mine = new Set(x.cards); const what = weekName(d.by); const lines = [{ name: 'By hand', c: 'var(--by-hand)', values: p.series.hand }, { name: `By ${name}'s AI`, c: 'var(--by-ai)', values: p.series.ai }].filter((l) => l.values.some(Boolean));
+  const tile = (m) => `<section class="wk__tile"><h3>${esc(m.name)}</h3><div class="big">${p[m.key].total ? wkN(p[m.key].cards, p[m.key].total, `${m.name}, ${name}`) : '0'}</div><p>${esc(m.key === 'decided' ? (p.freed.total ? `freed ${plural(p.freed.total, 'card')}` : '') : wkSplit(p[m.key]))}</p>${wkUp(p[m.key], d)}</section>`;
+  const most = Math.max(1, ...p.ais.map((a) => a[d.by] || 0)); const ais = p.ais.filter((a) => a[d.by]);
+  const s = { ...d, series: { ...d.series, bars: d.series.bars.map((b, i) => ({ ...b, total: p.series.hand[i] + p.series.ai[i] })) } };
+  return `<div class="wk">${head}<div class="wk__team">${d.measures.map(tile).join('')}</div>${wkBy(d, 'How it went')}
+    ${x.total ? wkMain(s, lines, `${what} by ${d.series.unit}: ${x.total.toLocaleString()} for ${name}${wkSplit(x) ? `, ${wkSplit(x).replace(' · ', ' and ')}` : ''}`, (b) => (b.cards || []).filter((c) => mine.has(c))) + wkRule(d) : `<div class="wk__quiet"><h2>${esc(what)}: nothing this ${P}</h2></div>`}
+    <div class="wk__two"><div>${p.trend.length > 2 ? `<section class="wk__card"><h2>${esc(what)} in the last ${p.trend.length} whole weeks</h2>${wkChart({ id: 'trend', w: (wkTwo() ? (WK.w - .9 * wkEm()) / 2 : WK.w) - (isPhone() ? 1.6 : 2.2) * wkEm() - 2, h: 170, title: `${what} by week`, bars: p.trend.map((v) => ({ label: v.at.slice(6).replace(/^0/, ''), name: `Week ${Number(v.at.slice(6))}`, state: 'ok', go: { period: 'week', at: v.at, say: 'Open this week' } })), lines: [{ name: what, c: wkColour(p), values: p.trend.map((v) => v.total) }] })}</section>` : ''}
+    ${ais.length ? `<section class="wk__card"><h2>${esc(what)}, by AI</h2><ul class="wk__models">${ais.map((a) => `<li><span>${esc(a.name)}</span><span class="m"><i style="width:${Math.round(82 * a[d.by] / most)}%"></i><b>${a[d.by].toLocaleString()}</b></span></li>`).join('')}</ul></section>` : ''}</div>
+    ${p.recent.length ? `<section class="wk__card"><h2>Finished lately</h2><ul class="wk__cards">${p.recent.map((r) => `<li><button type="button" data-open="${esc(r.card)}">${esc(r.title)}<small>${new Date(r.at * 1000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${r.ai ? `with ${esc(r.ai)}` : 'by hand'}</small></button></li>`).join('')}</ul></section>` : ''}</div></div>`;
+}
+function weekCards(el) { const ids = el.dataset.wkcards.split(' ').filter(Boolean); const label = el.dataset.wklabel; weekSheet(ids, label, label.startsWith('Helped,') ? ids.length : Number(el.dataset.wktotal)); }
+function weekSheet(ids, label, total, all) {
+  const m = byId(); const some = ids.map((id) => m.get(id)).filter(Boolean);
+  const rule = ((WK.data && WK.data.measures) || []).find((x) => label.startsWith(x.name + ','));
   const SAY = { todo: 'To do', 'in-progress': 'In progress', 'needs-review': 'In review', done: 'Done', rejected: 'Rejected' };
-  const show = all ? some : some.slice(0, 60); const sh = all || sheet(el.dataset.wklabel);
-  sh.set(`<h2 tabindex="-1">${esc(el.dataset.wklabel)}</h2><p class="lead">${plural(total, 'card')}${show.length < total ? `, the first ${show.length} here` : ''}.${rule ? ` ${esc(rule.rule)}` : /^Cards /.test(el.dataset.wklabel) && WK.data ? ` ${esc(WK.data.freed_rule)}` : ''}</p>
+  const show = all ? some : some.slice(0, 60); const sh = all || sheet(label);
+  sh.set(`<h2 tabindex="-1">${esc(label)}</h2><p class="lead">${plural(total, 'card')}${show.length < total ? `, the first ${show.length} here` : ''}.${rule ? ` ${esc(rule.rule)}` : /^Cards /.test(label) && WK.data ? ` ${esc(WK.data.freed_rule)}` : ''}</p>
     <ul class="wk__cards">${show.map((t) => `<li><button type="button" data-wkopen="${esc(t.id)}">${esc(t.title || 'Untitled card')}<small>${esc(boardTitle(meta(t).project || 'no board'))} · ${esc(SAY[t.status] || t.status)}</small></button></li>`).join('')}</ul>
     ${show.length < some.length ? '<div class="foot"><button type="button" class="btn" data-wkall>Show all of them</button></div>' : ''}`);
-  if (!all) sh.el.addEventListener('click', (e) => { const o = e.target.closest('[data-wkopen]'); if (o) { sh.close(); openDrawer(o.dataset.wkopen); } else if (e.target.closest('[data-wkall]')) weekCards(el, sh); });
+  if (!all) sh.el.addEventListener('click', (e) => { const o = e.target.closest('[data-wkopen]'); if (o) { sh.close(); openDrawer(o.dataset.wkopen); } else if (e.target.closest('[data-wkall]')) weekSheet(ids, label, total, sh); });
 }
+/* The tooltip: the same words on hover, on focus and on a tap. A tap shows it first, with a button to go on; a click goes at once. */
+function weekTip(el, touch) {
+  let box = document.getElementById('wk-tip'); document.querySelectorAll('.is-tip').forEach((x) => x.classList.remove('is-tip'));
+  const t = el && (WK.tips[el.dataset.wktip] || {})[el.dataset.i]; if (!t) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'wk-tip'; box.className = 'wk__tip'; box.setAttribute('aria-hidden', 'true'); document.body.append(box); }
+  el.classList.add('is-tip'); box.toggleAttribute('data-touch', !!touch); const n = (v) => (v == null ? 'no record' : v.toLocaleString());
+  box.innerHTML = `${t.none ? `<b>No record</b>` : t.total == null ? '' : `<b>${n(t.total)}</b> ${esc(t.what || 'together')}`}<div><small>${esc(t.head)}</small></div>${t.none ? '' : `<ul>${[...t.rows, ...(t.was ? [{ ...t.was, c: 'currentColor' }] : [])].map((r) => `<li><i style="--c:${r.c}"></i><b>${n(r.n)}</b> ${esc(r.name)}</li>`).join('')}</ul>`}${touch && t.go ? `<button type="button" class="btn" data-wktipgo>${esc(t.go.say)}</button>` : ''}`;
+  WK.tipFor = el; const a = el.getBoundingClientRect(); const b = box.getBoundingClientRect(); const cal = el.dataset.wktip === 'cal'; const up = a.top - b.height - 8;
+  box.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, a.left + a.width / 2 - b.width / 2))}px`; box.style.top = `${up > 60 ? up : cal ? a.bottom + 8 : Math.max(60, a.top + 8)}px`;
+}
+function weekTipGo(el) { const t = (WK.tips[el.dataset.wktip] || {})[el.dataset.i]; const g = t && t.go; if (!g) return; weekTip(); if (g.cards) return weekSheet(g.cards, g.label, g.cards.length); weekGo({ period: g.period, at: g.at, day: g.day || '' }); window.scrollTo(0, 0); }
+{ const b = $('board'); const tip = (e) => e.target.closest('[data-wktip]'); let touch = false; let keyed = 0;       // a page that scrolls to the focus moves under a resting mouse: that is not a hover
+  b.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch'; });
+  b.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch' || Date.now() - keyed < 500) return; const el = tip(e); if (el) weekTip(el); else if (WK.tipFor) weekTip(); });
+  b.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' && Date.now() - keyed > 500) weekTip(); });
+  b.addEventListener('focusin', (e) => { const el = tip(e); if (el && !touch && el.matches(':focus-visible')) { keyed = Date.now(); weekTip(el); } });
+  b.addEventListener('focusout', () => { if (!touch) weekTip(); });
+  b.addEventListener('click', (e) => { const el = tip(e); if (!el) return; if (touch && WK.tipFor !== el) weekTip(el, true); else if (touch && !document.getElementById('wk-tip')) weekTip(el, true); else weekTipGo(el); });
+  b.addEventListener('keydown', (e) => { const el = tip(e); if (!el) return; touch = false;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); return weekTipGo(el); } if (e.key === 'Escape') return weekTip();
+    const cal = el.dataset.wktip === 'cal'; const by = { ArrowRight: cal ? 7 : 1, ArrowLeft: cal ? -7 : -1, ArrowDown: cal ? 1 : 0, ArrowUp: cal ? -1 : 0 }[e.key]; const all = [...el.parentNode.querySelectorAll('.hit')]; if (!all.length) return;
+    const to = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : by ? all.find((x) => Number(x.dataset.i) === Number(el.dataset.i) + by) : null; if (by !== undefined || to) { e.preventDefault(); e.stopPropagation(); }
+    if (to) { el.tabIndex = -1; to.tabIndex = 0; to.focus(); } });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-wktipgo]')) weekTipGo(WK.tipFor); else if (!tip(e)) weekTip(); });
+  window.addEventListener('scroll', () => { const x = document.getElementById('wk-tip'); if (!x) return; const a = WK.tipFor.getBoundingClientRect(); if (a.bottom < 60 || a.top > innerHeight || !WK.tipFor.isConnected) weekTip(); else weekTip(WK.tipFor, x.hasAttribute('data-touch')); }, { passive: true, capture: true }); }
 document.addEventListener('click', async (e) => {
   const on = (k) => e.target.closest(`[data-${k}]`); let el;
   if ((el = on('wkcards'))) return weekCards(el);
-  if ((el = on('wkgo'))) { WK.week = el.dataset.wkgo; if (WK.data && WK.data.error) WK.data = null; return render(); }
+  if ((el = on('wkgo'))) return weekGo(WK.data && WK.data.error ? { period: 'week', at: '', who: '' } : { at: el.dataset.wkgo });
+  if ((el = on('wkperiod'))) return weekGo({ period: el.dataset.wkperiod, at: (WK.data && WK.data.switch && WK.data.switch[el.dataset.wkperiod]) || '' });
+  if ((el = on('wkwho'))) { weekGo({ who: el.dataset.wkwho }); return window.scrollTo(0, 0); }
   if ((el = on('wkby'))) { WK.by = el.dataset.wkby; localStorage.setItem('tr-week-by', WK.by); return render(); }
   if (on('wkcopy') && WK.data && WK.data.text) { await copyText(WK.data.text); return toast('Copied. Paste it in your team chat.'); }
   if ((el = on('wkset'))) { try { const r = await api('PUT', '/settings/leaderboard', { on: el.dataset.wkset === '1' }); WK.on = r.leaderboard; if (!WK.on && weekShown()) { S.mode = 'inbox'; S.view = ''; } render(); renderSection(); toast(WK.on ? 'The leaderboard is on' : 'The leaderboard is off for everyone'); } catch (err) { toast(err.message, true); } }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'l' && WK.on && !S.open && $('settings').hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.modal') && !e.target.closest('input, textarea, select')) setMode('week'); });
-const weekSetHtml = () => `<section class="set__sec"><h3>Leaderboard</h3><p>A page for the whole team: what was finished, filed, decided and helped each week, and by whom. Everyone sees it for the boards they may open.</p>
-  <p>It is <b>${WK.on ? 'on' : 'off'}</b> for everyone on this installation.${WK.on ? '' : ' Nothing is lost while it is off: the weeks are counted from the record when somebody opens the page.'}</p>
+const weekSetHtml = () => `<section class="set__sec"><h3>Leaderboard</h3><p>A page for the whole team: what was finished, filed, decided and helped each week, month and year, with charts, and by whom. Everyone sees it for the boards they may open.</p>
+  <p>It is <b>${WK.on ? 'on' : 'off'}</b> for everyone on this installation.${WK.on ? '' : ' Nothing is lost while it is off: it is counted from the record when somebody opens the page.'}</p>
   <div class="set__btns"><button type="button" class="btn${WK.on ? '' : ' btn--primary'}" data-wkset="${WK.on ? 0 : 1}">Switch it ${WK.on ? 'off' : 'on'} for everyone</button></div></section>`;
 /* ── end of Leaderboard ── */
 /* ── Working on hundreds of cards ── */

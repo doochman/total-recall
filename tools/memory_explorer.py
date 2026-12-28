@@ -677,14 +677,14 @@ async def route_settings(request: Request) -> JSONResponse:
 
 # ── The weekly leaderboard (total_recall.leaders) ──
 async def route_leaderboard(request: Request) -> JSONResponse:
-    """GET /leaderboard[?week=2026-W53&project=&tz=Europe/Dublin&by=finished] — one week on the boards this person sees."""
+    """GET /leaderboard[?period=month&at=2026-12&project=&tz=Europe/Dublin&by=finished]: a week, month or year on the boards this person sees."""
     from starlette.concurrency import run_in_threadpool
 
     from total_recall import leaders as _leaders
     q = request.query_params
     try:
         return JSONResponse(await run_in_threadpool(_leaders.leaderboard, _db_path_global, q.get("week"), q.get("project") or None,
-                                                    _person(request), q.get("tz"), q.get("by")))
+                                                    _person(request), q.get("tz"), q.get("by"), None, q.get("period"), q.get("at")))
     except _leaders.LeadersError as exc:
         return JSONResponse({"error": str(exc)}, status_code=_leaders.status_of(exc))
 
