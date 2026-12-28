@@ -480,7 +480,8 @@ def test_a_signed_card_from_the_board_runs_once_and_its_answer_lands_on_that_car
     assert len(pl.list_prompts()) == 1
     pl.prompt_tick()
     assert wait_for(lambda: prompt_state(pl, entry["id"]).get("state") == "done")
-    assert any(c == "board1" and "ANSWER to: list the open cards" in b["body"] for c, b in StubHive.comments)
+    # as above: the prompt is saved as done a moment before the card has its answer
+    assert wait_for(lambda: any(c == "board1" and "ANSWER to: list the open cards" in b["body"] for c, b in StubHive.comments))
 
 
 def test_an_unsigned_or_edited_prompt_card_is_refused_and_never_runs(pl):
