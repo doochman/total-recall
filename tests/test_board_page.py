@@ -90,4 +90,5 @@ def test_the_memory_page_escapes_attributes_and_pins_its_one_outside_script():
 def test_the_leaderboard_shows_the_servers_words_and_is_hidden_until_the_server_says_it_is_on():
     block = HTML.split("/* ── Leaderboard: who moved", 1)[1].split("end of Leaderboard", 1)[0]
     assert "esc(d.bulk_rule)" in block and "rule)" in block                 # how a number is counted is said once, in leaders.py
+    assert "http" not in block and "Math.random" not in block               # the charts are drawn here, from the answer and nothing else
     assert "WK.on = st.leaderboard === true" in HTML and "WK.on ? [['week', 'Leaderboard']]" in HTML
