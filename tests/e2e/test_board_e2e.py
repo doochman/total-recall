@@ -151,3 +151,17 @@ def test_the_phone_menu_is_one_list(board, browser):
     for sel in ("#q", "#boards", "#me"):
         assert page.locator(sel).is_visible(), sel
     assert errors == []
+
+
+@pytest.mark.parametrize("font", ["", "DejaVu Sans"])
+def test_the_header_fits_whatever_the_font(board, browser, font):
+    """How much fits on one row depends on the reader's font: it once ran off the edge on machines with a wider one."""
+    page, errors = page_at(browser, board, width=1360)
+    page.goto(board + "/board?view=roadmap")
+    page.wait_for_selector("#mode button >> nth=3")            # measure once every tab is drawn, not before
+    if font:
+        page.add_style_tag(content=f"* {{ font-family: '{font}' !important }}")
+    for width in (720, 1024, 1200, 1360, 1440, 1920):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{width} px"
+    assert errors == []

@@ -36,7 +36,8 @@
   /* ── Header ── */
   .top { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding: .8rem 1.4rem .7rem; }
   .top__row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
-  @media (min-width: 1320px) { .top__row { flex-wrap: nowrap; } .top__row > .search { min-width: 130px; } .top__row > .qa { flex: 1 1 240px; min-width: 110px; } }
+  /* never nowrap: how much fits on one row depends on the reader's font, so the row wraps by itself when it must */
+  @media (min-width: 1200px) { .top__row > .search { flex: 0 1 130px; min-width: 130px; } .top__row > .qa { flex: 1 1 110px; min-width: 110px; } }
   @media (min-width: 701px) and (max-width: 1460px) { .me .me__txt { display: none; } }
   @media (max-width: 1500px) { .brand small { display: none; } }
   .brand, .top__row .btn, .me__txt { white-space: nowrap; }
