@@ -55,7 +55,7 @@ GROUPS = [
     ("Agents over MCP", "The work tools for agent hosts, over Streamable HTTP.", r"^/mcp/"),
     ("Boards and people", "Boards, their links, who may open them, and roles.", r"^/api/(boards|projects|links|roles|people)"),
     ("Following changes", "The ledger, the live stream, and views of a whole board.",
-     r"^/api/(events|stream|export|insights|pilot|prs|ladder|lint|schema)"),
+     r"^/api/(news|events|stream|export|insights|pilot|prs|ladder|lint|schema)"),
     ("Runs and timers", "Timed runs and what runners tried.", r"^/api/(clock|timers|attempts)"),
     ("Server", "Health and the server's own state.", r"^/health|^/api/(server|nightshift)"),
     ("Memory (older)", "The memory library Total Recall started as. Not needed for the backlog.", r"."),

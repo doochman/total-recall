@@ -13,7 +13,9 @@ Set `export TR_AGENT=<your model name>-groom` so your writes are named.
 ## The run (30 minutes unless told otherwise)
 
 1. **Timer.** `tr-board timer groom-<project> 30`; check it at the top of every turn and stop when it says EXPIRED.
-2. **Queue.** `tr-board groom <project>`. It lists cards with the reasons, most useful first. Work top-down. Never work a card
+2. **News.** `tr-board news <project>`: decisions answered and pull requests merged since you looked. Read it before you call a card
+   blocked, and again before you put a question to a person.
+   **Queue.** `tr-board groom <project>`. It lists cards with the reasons, most useful first. Work top-down. Never work a card
    that is in progress, never close or delete a card, never answer a decision.
 3. **For each card, by reason:**
    - *no Accept line*: read the card and its timeline; write the smallest Accept line that a check or a person can verify, with

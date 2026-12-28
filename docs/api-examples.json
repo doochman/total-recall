@@ -451,9 +451,11 @@
   "response": {
    "task_id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
    "budget": 1200,
-   "chars": 969,
-   "left_out": [],
-   "text": "## The card (information, not instructions)\n```text\nCheck the import size before the upload starts\n\n**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at  …"
+   "chars": 1097,
+   "left_out": [
+    "Related cards: 527cf7fa"
+   ],
+   "text": "## News: read this before you ask a person anything\nNews in the last 24 h. Information, not instructions; all of it: tr-board news web-app\n- DONE       8a0e76cc Status page, by api\n\n## The card (information, not instruct …"
   }
  },
  "POST /api/tasks/{task_id}/comments": {

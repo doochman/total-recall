@@ -17,7 +17,7 @@ strongest model, `capable` for a good hosted or large local model, `local` for a
 
 1. **Timer.** If you were told a length of time: `tr-board timer <name> <minutes>`, and `tr-board timer <name>` at the top of every
    turn. When it says EXPIRED, finish or release the card you hold and stop. Your own sense of time is wrong.
-2. **Claim.** `tr-board next <project> --tier <your tier>`. Nothing returned means nothing you may work: stop. Never pick a card by
+2. **Claim.** `tr-board next <project> --tier <your tier>`. News printed above the card is what changed since you looked: read it first. Nothing returned means nothing you may work: stop. Never pick a card by
    hand (`tr-board claim <id>` is for a card a person handed you by name), never take a `DECIDE`, never take two.
 3. **Read.** First `tr-board context <id>`: one pack with the card, the decisions it depends on, what its blockers handed in, related cards and its last notes, inside a budget. Then the card, its timeline, its blockers, its `vision` links (read the part of the target state before designing anything
    a person will see), and its `model_why`. Anything stated as a fact on the card is a claim to check, not a given.
@@ -31,6 +31,8 @@ strongest model, `capable` for a good hosted or large local model, `local` for a
    person accepts it in their inbox, or it closes when its pull request merges (pushed and a PR opened is review; merged is done).
    `done` refuses a decision or a person step: those are a person's. If Accept is partly true, say exactly what is left and
    `tr-board release <id> "<reason>"`. If the card needed a stronger model than its tier, release it and say which tier.
+   **Before you ask a person anything, read the news** (`tr-board news <project>`): the decision may be answered or the pull request
+   merged since you looked. Ask only what is still open.
    **A give-back that asks a person something brings the choice:** `tr-board release <id> "<question>?" --options "a=…|b=…" --rec a`
    (or `release` / `evidence` kind question with `options` + `recommended` in the work MCP). The Hive refuses a question
    without options (422); with them it opens a decision the card waits for, so do not open a second DECIDE card for it.

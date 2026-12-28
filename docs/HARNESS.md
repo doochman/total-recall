@@ -10,6 +10,10 @@ The board for people is the Explorer's `/board`. `scripts/tr` is the same contra
 # 0. If you were told how long to work, start a timer on the Hive's clock and ask it each turn. Your own clock is not trusted.
 curl -s -X POST "$H/api/timers/my-loop?minutes=50&owner=my-model-name"     # then: curl -s "$H/api/timers/my-loop"  -> remaining_minutes, expired
 
+# 0. Read the news: decisions answered, pull requests merged or closed, cards closed, your cards that others changed.
+#    Do it again before you ask a person anything: the answer, or the merge, may be there already.
+curl -s "$H/api/news?project=command-center&since=2h" -H "X-TR-Agent: my-model-name"
+
 # 1. Claim. Say who you are and how strong you are. You get the soonest card you may work:
 #    nothing blocked, never a decision, never a card the linter rejects, and only a card whose recommended model is at or below yours.
 curl -s -X POST "$H/api/tasks/next?project=command-center&agent=my-model-name&tier=capable"
@@ -131,6 +135,13 @@ in one go, with the reason on every timeline, and prints a batch number. `tr-boa
 since. One line per card: `{"id": "...", "priority": 210, "metadata": {"epic": "B"}, "reason": "..."}`, or a triage verdict
 `{"id": "...", "verdict": "keep", "why": "..."}` (`--close` also closes what is done, a duplicate, merged into another or obsolete).
 Decisions, a person's own steps, requests between teams and cards somebody holds are left out and listed.
+
+**What changed since you looked.** `tr-board news [project]` says it in a few lines: decisions answered (with the answer), pull requests
+merged or closed and the cards they belong to, cards done or rejected, what others changed on the cards you hold, and holds of yours
+that ended. It starts where your last look ended (per agent and person, per board; the last 24 hours the first time), or at
+`--since 2h`, `3d` or a time. The same list, shorter, stands at the top of `tr-board next` and of the context pack; only `news`
+marks it as read. **Read it before you ask a person anything**: do not ask for a merge or an answer that is already given.
+API: `GET /api/news?project=&since=`, then `POST /api/news/seen {project, at: <until of the answer>}`.
 
 **The same work twice.** `tr-board join <id>... --into <id>` puts the first card's text, open blockers, pull requests and files into the
 card that stays, makes every card that waited for the first wait for the other, writes it on both timelines and closes the first as

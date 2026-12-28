@@ -7,6 +7,9 @@ All notable changes to **total-recall** are documented here.
 ## Unreleased
 
 ### Working on hundreds of cards
+- **What changed since you looked** (`tr-board news [project] [--since 2h|<time>|last]`, `GET /api/news`): decisions answered, pull
+  requests merged or closed, cards closed, what others changed on the cards you hold. It remembers where each agent stopped reading,
+  and the same short list stands at the top of `tr-board next` and of the context pack.
 - **Join a card into another that is the same work** (`tr-board join <id>... --into <id>`, **Join into another card…** on the board,
   `POST /api/tasks/{id}/join`). The text, open blockers, pull requests and files move to the card that stays; what waited for the
   first waits for the other; both timelines say so; undo puts it back and names what somebody changed since. Refused when the card

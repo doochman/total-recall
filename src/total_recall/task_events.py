@@ -26,6 +26,7 @@ def ensure(conn: sqlite3.Connection) -> None:
                  "card TEXT, kind TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}')")
     conn.execute("CREATE INDEX IF NOT EXISTS events_card ON events(card, id)")
     conn.execute("CREATE INDEX IF NOT EXISTS events_kind ON events(kind, id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS events_at ON events(at)")
     who.add_column(conn, "events")
 
 

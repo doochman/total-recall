@@ -2028,6 +2028,106 @@
     ]
    }
   },
+  "/api/news": {
+   "get": {
+    "description": "What changed since you looked: decisions answered, pull requests merged or closed, cards done or rejected, and what others\nchanged on the cards you hold. since is a span (2h, 3d), a time, or last: where POST /api/news/seen left you (the last 24\nhours the first time). Reading does not mark it as read. lines is the same in short text. Read it before you ask a person\nanything.",
+    "operationId": "api_news_api_news_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": "last",
+       "title": "Since",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api News",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/news/seen": {
+   "post": {
+    "description": "You have read the news of a board: {project?, at?}, at being the until of the answer you read. since=last starts there.",
+    "operationId": "api_news_seen_api_news_seen_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api News Seen",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
   "/api/nightshift": {
    "get": {
     "description": "The night shift's latest summary.json and the last nights' statuses (the folder is TR_NIGHTSHIFT_DIR; see docs/NIGHT-SHIFT.md).",

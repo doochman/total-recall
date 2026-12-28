@@ -1486,6 +1486,35 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             bus.publish("task_update", {"id": out["id"], "joined": out.get("into")})
         return out
 
+    # What changed since you looked (news.py).
+
+    @app.get("/api/news", dependencies=[Depends(require_read)])
+    async def api_news(request: Request, project: str | None = None, since: str = "last"):
+        """What changed since you looked: decisions answered, pull requests merged or closed, cards done or rejected, and what others
+        changed on the cards you hold. since is a span (2h, 3d), a time, or last: where POST /api/news/seen left you (the last 24
+        hours the first time). Reading does not mark it as read. lines is the same in short text. Read it before you ask a person
+        anything."""
+        from . import news as _news
+        from . import people as _people
+        viewer = request.scope.get("state", {}).get("tr_person")
+        if viewer and project and not _people.sees(viewer, project):
+            raise HTTPException(status_code=404, detail="Not found")
+        try:
+            got = await wq.run_read(_news.news, db_path, project, since, _caller(), viewer)
+        except _news.NewsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        return {**got, "when": _news.ago(got), "lines": _news.lines(got, 8)}
+
+    @app.post("/api/news/seen", dependencies=[Depends(require_read)])
+    async def api_news_seen(body: dict, request: Request):
+        """You have read the news of a board: {project?, at?}, at being the until of the answer you read. since=last starts there."""
+        from . import news as _news
+        project = str(body.get("project") or "") or None
+        try:
+            return await wq.submit(_news.seen, db_path, project, _caller(), body.get("at"))
+        except _news.NewsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
     async def _ask_body(request: Request) -> AskRequest | None:
         """The optional choice a give-back brings, read by hand: some proxies in front of the Hive send an empty body as "{}"."""
         raw = (await request.body()).strip()
@@ -1619,7 +1648,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         from . import task_context
         if not 1000 <= budget <= 200_000:
             raise HTTPException(status_code=422, detail="budget must be between 1000 and 200000 characters")
-        got = await wq.run_read(task_context.pack, db_path, task_id, budget, request.scope.get("state", {}).get("tr_person"))
+        got = await wq.run_read(task_context.pack, db_path, task_id, budget, request.scope.get("state", {}).get("tr_person"), _caller())
         if got is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return got

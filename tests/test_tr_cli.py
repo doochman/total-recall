@@ -1085,3 +1085,20 @@ def test_join_shows_first_then_joins_several_and_takes_one_back(env):
     assert "usage" in env.run("join", b[:8])[2]
     code, _, msg = env.run("join", b[:8], "--into", a[:8])
     assert code == 1 and "the card that stays is closed" in msg
+
+
+def test_news_comes_before_the_card_and_is_marked_read_by_news_only(env, as_agent):
+    as_agent("claude-opus-5-6")
+    shut, work = env.card("Closed by a person"), env.card("The next piece of work")
+    env.run("news", env.p)
+    as_agent("sam-bot")
+    env.api("PATCH", f"/api/tasks/{shut}", {"status": "done"})
+    as_agent("claude-opus-5-6")
+    for args in (("news", env.p, "--peek"), ("next", env.p, "claude-opus-5-6")):
+        code, out, _ = env.run(*args)
+        assert code == 0 and "Closed by a person" in out, out
+    assert out.index("Closed by a person") < out.index("The next piece of work") and env.get(work)["status"] == "in-progress"
+    assert "Closed by a person" in env.run("next", env.p, "claude-opus-5-6")[1]          # also when there is nothing to work on
+    assert "1 thing(s) changed" in env.run("news", env.p)[1]
+    assert "0 thing(s) changed" in env.run("news", env.p)[1] and "Closed by a person" not in env.run("next", env.p, "claude-opus-5-6")[1]
+    assert "1 thing(s) changed" in env.run("news", env.p, "--since", "2h")[1]

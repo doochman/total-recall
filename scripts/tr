@@ -36,6 +36,10 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr join <id>... --into <id> [--reason "..."] [--dry-run]
                                             the same work twice: put the text, open blockers, pull requests and files of the first into the
                                             card that stays, and close the first; tr join --undo <id> takes it back
+    tr news [project] [--since 2h|3d|<time>|last] [--peek]
+                                            what changed since you looked (last, the default, remembers per agent): decisions answered, pull
+                                            requests merged or closed, cards closed, your cards that others changed. Read it before you
+                                            ask a person anything. --peek does not mark it as read; next and context show the same list
     tr decisions [project]                  what waits for a person, and what was decided
     tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
     tr groom [project]                      the grooming queue: cards to refine, re-rank, give a second opinion or let go
@@ -359,7 +363,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived', 'held', 'stale', 'mine', 'all'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived', 'held', 'stale', 'mine', 'all', 'peek'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -443,6 +447,19 @@ def pairs(items):
     return body
 
 
+def news_first(project):
+    """What changed on the board since this agent looked, before the card: '' when nothing did, or the Hive is older."""
+    try:
+        n = json.load(urllib.request.urlopen(urllib.request.Request(H + '/api/news?' + urllib.parse.urlencode({'project': project}), headers={
+            **({'Authorization': 'Bearer ' + TOKEN} if TOKEN else {}), **identity()}), timeout=20))
+    except (OSError, ValueError):
+        return ''
+    if not n['count']:
+        return ''
+    rows = n['lines'][:12]
+    return '\n'.join([f"News on {project} {n['when']} (all of it, and mark it read: tr-board news {project})", *(f'  {x}' for x in rows)]) + '\n'
+
+
 def show(tid):
     t = call('GET', f'/api/tasks/{tid}')
     m = t.get('metadata') or {}
@@ -486,6 +503,9 @@ def main():
     if cmd == 'next':
         tier = f"&tier={flags['tier']}" if flags.get('tier') else ''
         r = call('POST', f'/api/tasks/next?project={urllib.parse.quote(a[0])}&agent={urllib.parse.quote(agent)}{tier}')
+        told = news_first(a[0])
+        if told:
+            print(told)
         if not r['task']:
             sys.exit('nothing workable: everything left is blocked or waits for a decision')
         show(r['task']['id'])
@@ -627,6 +647,16 @@ def main():
                 print(f"  {c['id'][:8]} {c['title'][:64]:<64} " + '; '.join(
                     f"{k} {v['from']} -> {v['to']}" if isinstance(v, dict) else ', '.join(v) for k, v in c['change'].items()))
             print_batch(r, 'changed', 'would change')
+    elif cmd == 'news':
+        q = {**({'project': a[0]} if a else {}), 'since': flags['since'] if isinstance(flags.get('since'), str) else 'last'}
+        n = call('GET', '/api/news?' + urllib.parse.urlencode(q))
+        print(f"{n['count']} thing(s) changed{' on ' + a[0] if a else ''} {n['when']}" + (f"; and {n['closed_by_you']} card(s) you closed yourself" if n['closed_by_you'] else ''))
+        for x in n['lines']:
+            print('  ' + x)
+        if not flags.get('peek') and q['since'] == 'last':      # a look at a span of your own choice moves nothing
+            r = call('POST', '/api/news/seen', {'project': a[0] if a else '', 'at': n['until']})
+            if not r['remembered']:
+                print('not remembered: ' + r['why'])
     elif cmd == 'join':
         if isinstance(flags.get('undo'), str):
             r = call('POST', f"/api/tasks/{resolve(flags['undo'])}/join/undo", {})
