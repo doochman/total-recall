@@ -20,6 +20,7 @@
 <p align="center">
   <a href="#try-it-in-a-minute"><b>Try it</b></a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#see-how-the-work-moves">Leaderboard</a> ·
   <a href="#use-it-on-your-project">Use it</a> ·
   <a href="#build-on-it"><b>Build on it</b></a> ·
   <a href="#for-a-team">For a team</a> ·
@@ -73,6 +74,20 @@ recommended option is already picked), press `b` for the board and `?` for every
 - **What you decide is remembered.** Your answers are written into each repository's `AGENTS.md`, so last week's call steers
   this week's agents.
 
+## See how the work moves
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/leaderboard.png" width="900" alt="The leaderboard for December, on the demo board: 25 cards finished, 46 created, 1 decision and 8 cards helped, each compared with last month; a bar for every day, stacked by person; four things worth a mention; and a podium with Priya Raman first, Maya Chen second and Sam Okafor third.">
+</p>
+
+- **The leaderboard** shows the team's week, month or year: what was finished, created and decided, and who helped whom. People and
+  the AIs that worked for them are told apart. Each card counts once; imports and bulk edits stand on their own and lift nobody, and
+  every number opens the cards behind it. An admin can switch it off.
+- **The roadmap** puts the same cards in four columns, now, next, later and parked, each with who gains and what it waits for.
+- **`tr-board news`** says what changed since you looked: answers, merges, closed cards. Agents read it before they ask you anything.
+- **Made for long backlogs**: join two cards that are the same work, change hundreds at once with a dry run and an undo, and let a
+  card wait for a pull request.
+
 ## Use it on your project
 
 ```bash
@@ -101,7 +116,7 @@ beside the answer a real Hive gave to it. Put your Hive's address in once and ev
 
 | You want to | Use | Guide |
 |---|---|---|
-| Read or write cards from a script, CI or an app | **REST**: 73 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html), the main ones with worked examples | [The API guide](https://doochman.github.io/total-recall/docs/api.html) |
+| Read or write cards from a script, CI or an app | **REST**: 97 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html), the main ones with worked examples | [The API guide](https://doochman.github.io/total-recall/docs/api.html) |
 | Let any AI agent work the backlog | **MCP**: ten tools, over stdio or Streamable HTTP at `/mcp/work` | [The work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html) |
 | React the moment something changes | **Webhooks**: a signed POST for every change | [Webhooks](https://doochman.github.io/total-recall/docs/webhooks.html) |
 | Catch up on what changed since you last looked | **The ledger**: `GET /api/events?since=<id>`, every state change in order | [Following changes](https://doochman.github.io/total-recall/docs/api.html#follow-changes) |
@@ -170,17 +185,17 @@ exact edits and one-file fixes reliably and little more: a tool, not a worker
 ## Maturity
 
 **Beta.** 0.5.2 is the first public release. Its author runs it as a squad server every day on several real projects; it is not
-yet proven with a second daily user or a second team. Measured on 22 December 2026:
+yet proven with a second daily user or a second team. Measured on 28 December 2026:
 
 | | |
 |---|---|
-| Tests | 1,528 pass in CI on Python 3.10 to 3.13, none failing; CodeQL and OpenSSF Scorecard on every change |
-| Coverage, everything | 75% of lines, 69% of branches (the package, the board and the scripts; CI fails below 70%) |
-| Coverage, the backlog | 88% of lines, 83% of branches (the API, access rules, teams, cards, the inbox, the board) |
-| How tests run | about 260 call functions directly, 760 drive the API or the board with each person's token, 520 are in files that start real processes |
-| End to end | a 55-check rehearsal runs two teams on a real server in server mode on every build; every API example on the site is re-run |
-| Least covered | the older memory library (4% to 34%) and paths that need outside services (email sign-in, Slack, Trello) |
-| Real use | one squad server: 8 boards, 1,472 cards, 729 closed, 330 decisions answered by people; used on each of the last 14 days by one person, on one day by a second |
+| Tests | 1,698 pass in CI on Python 3.10 to 3.13, none failing, and the board is tested in a real browser; CodeQL and OpenSSF Scorecard on every change |
+| Coverage, everything | 77% of lines, 72% of branches (the package, the board and the scripts; CI fails below 70%) |
+| Coverage, the backlog | 90% of lines, 85% of branches (the API, access rules, teams, cards, the inbox, the leaderboard, the board) |
+| How tests run | about 260 call functions directly, 850 drive the API or the board with each person's token, 610 are in files that start real processes |
+| End to end | a 57-check rehearsal runs two teams on a real server in server mode on every build; every API example on the site is re-run |
+| Least covered | the older memory library (4% to 49%) and paths that need outside services (email sign-in, Slack, Trello) |
+| Real use | one squad server: 11 boards, 2,669 cards, 1,348 done, 401 decisions answered; opened on 12 of the last 14 days by one person, and on two days each by two others |
 
 Reproduce: `pytest --cov --cov-branch` and `scripts/team-rehearsal`.
 

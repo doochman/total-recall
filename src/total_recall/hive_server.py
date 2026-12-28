@@ -1687,14 +1687,16 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/leaderboard", dependencies=[Depends(require_read)])
     async def api_leaderboard(request: Request, week: str | None = None, project: str | None = None, tz: str | None = None,
-                              by: str | None = None):
-        """Who moved the work in one week (2026-W53, Monday to Sunday in tz; this week by default), and how: finished, created,
-        decided and helped, each in distinct cards, with imports and bulk edits apart. A person's token counts only the boards they
-        may open. by ranks by one of the four; text is the week in Markdown, to paste in a chat."""
+                              by: str | None = None, period: str | None = None, at: str | None = None):
+        """Who moved the work in one week, month or year in tz (at=2026-W53, 2026-12 or 2026; the running one by default; week= is at=
+        for a week), and how: finished, created, decided and helped, each in distinct cards, with imports and bulk edits apart. A
+        person's token counts only the boards they may open. by ranks by one of the four and draws the charts: series is the period bar
+        by bar and by person, calendar the year day by day, flow created against finished with the open cards, ai which AI delivered.
+        text is the period in Markdown, to paste in a chat."""
         from . import leaders
         person = request.scope.get("state", {}).get("tr_person")
         try:
-            return await wq.run_read(leaders.leaderboard, db_path, week, project, person, tz, by)
+            return await wq.run_read(leaders.leaderboard, db_path, week, project, person, tz, by, None, period, at)
         except leaders.LeadersError as exc:
             raise HTTPException(status_code=leaders.status_of(exc), detail=str(exc))
 

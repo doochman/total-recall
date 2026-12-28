@@ -23,10 +23,20 @@ _DONE = [
     [("Smaller images on the first screen", "web-app", MAYA, MAYA, "Opus 5.6", ""), ("Document the export format", "web-app", SAM, SAM, "", ""),
      ("Move settings into one table", "api", PRIYA, PRIYA, "Sonnet 5.6", MAYA)],
 ]
+# The ten weeks before those, so the month, the year and the calendar have something to draw: only titles, handed round the three.
+_OLDER = """Keyboard shortcuts for the board|Sort the invoices by date|Retry a failed upload|Dark mode for the settings page|Shorter names in the menu
+Validate the email address on sign-up|Export the audit log|Cache the project list|A test for the password reset|Explain the empty search page
+Drop two unused columns|Resize the avatar on upload|Warn before leaving an unsaved form|Speed up the first page|Paginate the activity feed
+Rename a project in place|Return 404, not 500, for a missing file|Send one email a day, not ten|Copy a link to a card|Fix the time zone in reports
+Limit login attempts|A health check for the worker|Group notifications by project|Tidy the release notes|Show who edited a page
+Restore a page from its history|Compress old attachments|Label every form field|Read the config once|Fewer queries on the dashboard
+Print the invoice on one page|Remember the last tab|Archive finished projects|Test the import with odd dates|Contrast on the buttons
+Log slow requests|A first version of the API guide|Invite somebody by email|Upgrade the web framework|Clean up expired sessions""".replace("\n", "|").split("|")
+_PACE = [6, 5, 3, 6, 4, 2, 5, 4, 3, 2]                       # how many of them in each week, the latest first
 
 
 def _weeks(conn: sqlite3.Connection, now: float) -> None:
-    """This week so far and the two before it, for the leaderboard: written straight to the record, since it has already happened."""
+    """This week so far and the twelve before it, for the leaderboard: written straight to the record, since it has already happened."""
     import json
     import uuid
     from datetime import datetime, timedelta
@@ -58,7 +68,12 @@ def _weeks(conn: sqlite3.Connection, now: float) -> None:
 
     monday = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
     monday -= timedelta(days=monday.weekday())
-    for back, cards in enumerate(_DONE):
+    weeks, n = list(_DONE), 0
+    for many in _PACE:
+        weeks.append([(t, "api" if (n + i) % 3 == 0 else "web-app", (MAYA, SAM, PRIYA)[(n + i) % 3], (PRIYA, MAYA, PRIYA, MAYA, SAM)[(n + i) % 5],
+                       ("Opus 5.6", "Sonnet 5.6", "", "Opus 5.6", "")[(n + i) % 5], (SAM, "", MAYA)[(n + i) % 3]) for i, t in enumerate(_OLDER[n:n + many])])
+        n += many
+    for back, cards in enumerate(weeks):
         start = (monday - timedelta(days=7 * back)).timestamp()
         length = (now - start) if back == 0 else 4.7 * 86400
         for i, (title, project, filed, did, ai, reviewer) in enumerate(cards):

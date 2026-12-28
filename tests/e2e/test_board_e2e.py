@@ -98,6 +98,39 @@ def test_the_leaderboard_opens_its_cards_and_survives_a_refresh(board, browser, 
     assert errors == []
 
 
+@pytest.mark.parametrize("width", [1360, 390])
+def test_the_leaderboards_charts_go_deeper_and_back_comes_out_again(board, browser, width):
+    page, errors = page_at(browser, board, width=width)
+    page.goto(board + "/board?view=leaderboard&period=year")
+    page.wait_for_selector("[data-wktip=main]")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("WK.data.series.lines.flatMap(l => l.values).reduce((a, b) => a + b, 0) === WK.data.team.finished.total")
+    month = page.locator('[data-wktip=main][tabindex="0"]')                    # one tab stop: the running month
+    month.focus()
+    assert "together" in page.inner_text("#wk-tip")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("h1:has-text('This month, together')")
+    page.go_back()
+    page.wait_for_selector("h1:has-text('This year, together')")
+    page.click("tr.p .wk__who")
+    page.wait_for_selector(".wk__one")
+    assert "who=p" in page.url and page.locator(".wk__cards li").count() == 8
+    page.click("[data-wkf=everyone]")
+    page.wait_for_selector(".wk__podium")
+    page.click("[data-wkby=created]")
+    page.wait_for_function("WK.data.by === 'created' && document.querySelector('#wk-main').textContent.startsWith('Created')")
+    page.click("details[data-k=t-main] summary")
+    assert page.locator("details[data-k=t-main] tbody tr").count() == page.evaluate("WK.data.series.bars.filter(b => b.state !== 'later').length")
+    assert errors == []
+
+
+def test_a_link_to_a_week_still_works(board, browser):
+    page, errors = page_at(browser, board)
+    page.goto(board + "/board?view=leaderboard&week=2026-W02")
+    page.wait_for_selector(".wk__nav")
+    assert page.inner_text(".wk__nav .name") == "Week 2" and "at=2026-W02" in page.url and errors == []
+
+
 def test_the_board_switcher_shows_one_board(board, browser):
     page, errors = page_at(browser, board, mode="board")
     page.click("#bsw")
@@ -161,7 +194,17 @@ def test_the_header_fits_whatever_the_font(board, browser, font):
     page.wait_for_selector("#mode button >> nth=3")            # measure once every tab is drawn, not before
     if font:
         page.add_style_tag(content=f"* {{ font-family: '{font}' !important }}")
-    for width in (720, 1024, 1200, 1360, 1440, 1920):
+    for width in (720, 1024, 1200, 1280, 1360, 1440, 1920):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{width} px"
+        tops = page.evaluate("['new', 'me'].map(i => { const r = document.getElementById(i).getBoundingClientRect(); return r.top + r.height / 2 })")
+        assert abs(tops[0] - tops[1]) < 8, f"{width} px: the settings button dropped to a line of its own"
     assert errors == []
+
+
+def test_nothing_in_the_phone_menu_runs_off_the_edge(board, browser):
+    page, errors = page_at(browser, board, width=390, height=844, mode="board")
+    page.locator('[aria-label*="menu" i]:visible').first.click()
+    page.wait_for_selector("#epics .epic")
+    wide = page.evaluate("[...document.querySelectorAll('#top *')].filter(e => e.offsetWidth && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.id || e.className)")
+    assert wide == [] and errors == []

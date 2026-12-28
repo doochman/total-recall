@@ -46,7 +46,7 @@ src/total_recall/
   task_context.py       the context pack an agent reads before it starts a card (GET /api/tasks/{id}/context)
   task_prs.py           pull requests on cards and the merge queue; tools/pr_sync.py keeps them current from GitHub
   task_insights.py      decision wait, lead and cycle time, per agent (GET /api/insights)
-  leaders.py            the weekly leaderboard: four measures in distinct cards, imports and bulk edits apart (GET /api/leaderboard,
+  leaders.py            the leaderboard of a week, month or year: four measures in distinct cards, counted once and cut into charts (GET /api/leaderboard,
                         /leaderboard, tr leaders). RULES are the words the page shows: change the counting and the sentence together
   nightshift_state.py   reads the night shift's state folder for /nightshift and /api/nightshift
   people.py             who is calling the Explorer and what they may do: roles (CAPS), personal links (hash kept), the boards

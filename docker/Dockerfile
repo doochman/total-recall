@@ -12,12 +12,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # The dependencies (torch among them) depend only on pyproject.toml, so they get a layer of their own (stub files stand in for the
 # package and the board files the wheel force-includes): a change under src/
 # no longer reinstalls them (card 8cfb008c; it took about 20 minutes per code change). A stub package lets pip resolve them.
-COPY pyproject.toml README.md ./
+# not the README here: a changed sentence would install every package again (it comes with the source below)
+COPY pyproject.toml ./
 # EXTRAS picks the optional dependencies. The default keeps the memory library's neural embedder (torch, about 9 GB); a server
 # that only hosts the backlog and the board builds with --build-arg EXTRAS=hive (about 300 MB). See docs/HOSTING.md.
 ARG EXTRAS=neural
 RUN --mount=type=cache,target=/root/.cache/pip \
-    mkdir -p src/total_recall && echo '__version__ = "0"' > src/total_recall/__init__.py && \
+    touch README.md && mkdir -p src/total_recall && echo '__version__ = "0"' > src/total_recall/__init__.py && \
     mkdir -p tools/static tools/proposals && touch tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html tools/portfolio.html && \
     mkdir -p scripts skills/tr-harness skills/tr-groom && touch scripts/tr skills/tr-harness/SKILL.md skills/tr-groom/SKILL.md && \
     pip install --upgrade pip && \
@@ -29,6 +30,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
         watchdog
 
 # Then the code itself: only the package, without touching the dependencies.
+COPY README.md ./
 COPY src/ ./src/
 # The wheel carries the board (pyproject force-include), so the package build needs these files; the stubs above stood in for them.
 COPY tools/memory_explorer.py tools/memory_explorer.html tools/board.html tools/vision.html tools/portfolio.html ./tools/

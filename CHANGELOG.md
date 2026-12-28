@@ -6,6 +6,25 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### The leaderboard: weeks, months and years, with charts
+- **Week, Month or Year** at the top of the Leaderboard. Every number, person, highlight and the copied text follow it; the address keeps
+  it (`?view=leaderboard&period=month&at=2026-12`), Back steps out again, and old `?week=` links still work.
+- **Charts, drawn on the page**: the chosen measure over time, stacked by person, with the period before behind it (a bar opens the month,
+  the week, the cards); the year as a calendar; created against finished, and the open cards; by hand against by AI, and which AI
+  delivered. Each has a sentence for a title, its values on hover, focus and tap, and a table. Bulk edits and imports are in none.
+- **One person**: a small line of their last whole weeks in the table, and a page with their chart, their AIs and what they finished lately.
+- **A podium** when three people scored, a person's best and a team's record week or month, round numbers. Only what the record supports.
+- **No record is not zero**: days before the record starts are drawn apart, and nothing is compared with them. Open cards are counted only
+  from the day the ledger began to keep every change.
+- `GET /api/leaderboard?period=week|month|year&at=`, with `series`, `calendar`, `flow` and `ai` in the answer; `tr-board leaders --month`
+  and `--year`, with bars. `last_week` in the answer is now `last`, and a card two people helped counts for each of them, once ever, so
+  that the days add up to the months and the months to the year.
+- The demo backlog has thirteen weeks of made-up work.
+- **The header stays on one row from 1200 px**: on a laptop the settings button no longer drops to a line of its own, and a hint that does not
+  fit ends in "…". On a phone, the list of epics in the menu no longer runs off the edge.
+- The README and the website show the leaderboard, the roadmap and `tr-board news`, with new pictures and the figures of 28 December 2026.
+- The image builds without installing every package again when only the README changed.
+
 ### The weekly leaderboard
 - **A Leaderboard on the board** (`l`, or the menu on a phone): the team's week first, then who moved it. Four measures, each in distinct
   cards and each opening the cards behind it: **finished** (for whoever delivered it, not who pressed done), **created**, **decided**
@@ -16,7 +35,6 @@ All notable changes to **total-recall** are documented here.
   before. A few highlights, each with its reason, only when the record shows them. **Copy this week as text** for a chat.
 - `GET /api/leaderboard`, `tr-board leaders [project] [--week 2026-W53] [--markdown]`. A person sees counts from their boards only, and an admin
   switches it off for the installation in **Settings › Leaderboard**.
-- The demo backlog has two past weeks and this one, by three made-up people.
 
 ### Working on hundreds of cards
 - **What changed since you looked** (`tr-board news [project] [--since 2h|<time>|last]`, `GET /api/news`): decisions answered, pull

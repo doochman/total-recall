@@ -27,7 +27,7 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr list ... [--person Ada] [--ai opus] [--held] [--stale] [--mine]
                                             by whose AI made or holds it; --stale: the lease ran out, has no end, or nobody holds it
     tr who [project] [--all]                counts: whose cards, which AI, held now, holds that ran out or that nobody has
-    tr leaders [project] [--week 2026-W53] [--by finished|created|decided|helped] [--markdown]
+    tr leaders [project] [--week 2026-W53 | --month [2026-12] | --year [2026]] [--by finished|created|decided|helped] [--markdown]
                                             the week: who finished, filed, decided and helped, with imports and bulk edits apart
     tr let-go <id> [reason]                 end the hold on a card (its holder's person, or an admin): back to the queue, free to take
     tr bulk <file.json|file.jsonl> --reason "..." [--apply] [--close]
@@ -1024,14 +1024,21 @@ def my_zone():
 
 
 def leaders(a, flags):
-    """The weekly leaderboard (src/total_recall/leaders.py counts; this only prints)."""
-    q = {'tz': my_zone(), **({'project': a[0]} if a else {}), **{k: flags[k] for k in ('week', 'by') if isinstance(flags.get(k), str)}}
+    """The leaderboard of a week, a month or a year (src/total_recall/leaders.py counts; this only prints)."""
+    q = {'tz': my_zone(), **({'project': a[0]} if a else {}), **({'by': flags['by']} if isinstance(flags.get('by'), str) else {})}
+    asked = [k for k in ('week', 'month', 'year') if flags.get(k)]
+    if len(asked) > 1:
+        sys.exit('Say one of --week, --month and --year')
+    if asked:
+        q.update({'period': asked[0], **({'at': str(flags[asked[0]])} if flags[asked[0]] is not True else {})})
     d = call('GET', '/api/leaderboard?' + urllib.parse.urlencode(q))
+    if 'period' not in d:                          # it would answer with a week, whatever was asked
+        sys.exit('This Hive is older than your tr and counts weeks only: update the Hive for this command')
     if flags.get('markdown'):
         return print(d['text'], end='')
     keys = [m['key'] for m in d['measures']]
     head = f"{'':<30}" + ''.join(f"{m['name']:>10}" for m in d['measures']) + f"{'Freed':>8}"
-    print(f"{d['week']}, {d['days']}{', so far' if d['running'] else ''}, on {d['project'] or 'all boards'}\n\n{head}")
+    print(f"{d['at']}, {d['days']}{', so far' if d['running'] else ''}, on {d['project'] or 'all boards'}\n\n{head}")
     row = lambda name, get, freed='': print(f"{name[:29]:<30}" + ''.join(f"{get(k):>10}" for k in keys) + f"{freed:>8}")
     row('Together', lambda k: d['team'][k]['total'], d['team']['freed']['total'])
     for p in d['people']:
@@ -1045,7 +1052,18 @@ def leaders(a, flags):
         if any(x['total'] for x in part.values()):
             row(name, lambda k: part[k]['total'] if k in part else '-')
     if d['quiet']:
-        print('A quiet week so far.' if d['running'] else 'A quiet week.')
+        print(d['record']['starts_text'] if d['no_record'] else f"A quiet {d['period']} so far." if d['running'] else f"A quiet {d['period']}.")
+    else:
+        s = d['series']
+        top = max(b['total'] for b in s['bars']) or 1
+        print(s['title'])
+        for b in s['bars']:
+            if b['state'] in ('ok', 'now'):
+                bar = '█' * max(1, round(40 * b['total'] / top)) if b['total'] else ''
+                print(f"  {b['label']:>6} {bar}{' ' if bar else ''}{b['total']}")
+        if s['began']:
+            print(f"  {s['began']['text']}")
+        print()
     for h in d['highlights']:
         print(f"  * {h['title']}: " + (f"{h['card'][:8]} {h['card_title'][:70]}. " if h['card'] else '') + h['why'])
     for x in d['imports'] + d['bulk']:
