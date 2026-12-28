@@ -631,6 +631,27 @@ def test_timer_that_ran_out_says_stop(env):
     assert "EXPIRED, stop" in env.run("timer", name)[1]
 
 
+def test_the_report_names_the_open_pull_requests_that_no_card_does(env):
+    """The merge order of one night was only in a chat: a pull request on no card is one that nobody waits for."""
+    from total_recall import board_settings, merge_queue
+
+    name = f"loop-{env.p}"
+    env.run("timer", name, "5")
+    c = env.card("Has its pull request", prs=[{"repo": "o/r", "number": 1, "url": "https://github.com/o/r/pull/1", "state": "green"}])
+    assert c
+    first = env.run("report", name)[1]
+    assert "that no card names" not in first and "GitHub was not asked in the last hour" in first
+    prs = [{"repo": "o/r", "number": n, "url": f"https://github.com/o/r/pull/{n}", "title": f"Change {n}", "state": "green", "base": "main", "head": f"b{n}"}
+           for n in (1, 2)]
+    env.api("POST", "/api/prs", {"repos": ["o/r"], "prs": prs})
+    try:
+        out = env.run("report", name)[1]
+        assert "Open pull requests that no card names (1)" in out and "o/r#2 Change 2" in out and "o/r#1" not in out
+        assert "GitHub was not asked" not in out
+    finally:
+        board_settings.put(env.db, merge_queue.PRS, {}, "test")  # one Hive for the whole file: the next test finds it as new
+
+
 def test_timer_and_report_failures(env):
     code, _, msg = env.run("timer", "never-started")
     assert code == 1 and msg.startswith("404 GET /api/timers/never-started")

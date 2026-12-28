@@ -42,6 +42,10 @@ curl -s -X POST "$H/api/tasks/$ID/release?agent=my-model-name&reason=Which+estat
   -d '{"options":[{"key":"towers","label":"Towers"},{"key":"ducci","label":"Ducci"}],"recommended":"towers"}'
 ```
 
+**Before you stop:** if you opened, pushed or closed a pull request, link it to its card (`tr-board link <id> <link>`), and
+read `tr-board report <timer>`: it lists the open pull requests that no card names. That keeps the merge queue whole for the
+person who merges.
+
 Then go to 1. One card at a time. As a command line: `tr-board next <project> --tier capable`, `tr-board note`, `tr-board attach`,
 `tr-board done` (hands it in for review; `--close` closes it outright, for the operator), `tr-board release`. `tr-board claim <id>`
 takes one named card on the same lease; `tr-board block <card> <blocker>` and `tr-board unblock` link what a card waits for.

@@ -1009,6 +1009,13 @@ def main():
             print(f"handover written: {len(r['done'])} done, {len(r['released'])} given back, {len(r['discovered'])} discovered")
         else:
             print(call('GET', f'/api/timers/{urllib.parse.quote(a[0])}/report?fmt=markdown')['markdown'])
+        # the merge queue shows them, but no card says what they are for or who waits for them
+        pulls = call('GET', '/api/prs')
+        if loose := [p for p in pulls['queue'] if not p.get('card')]:
+            print(f"Open pull requests that no card names ({len(loose)}). Yours among them? tr link <card> <pull request>\n"
+                  + '\n'.join(f"  {p['repo']}#{p['number']} {(p.get('title') or '')[:80]}" for p in loose))
+        if pulls.get('stale') or not pulls.get('checked_at'):
+            print('A pull request that was just opened may be missing here: GitHub was not asked in the last hour (tools/pr_sync.py).')
     elif cmd == 'routines':
         import importlib.util
         here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
