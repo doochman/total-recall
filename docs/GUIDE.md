@@ -270,7 +270,7 @@ flowchart TB
 | **Models** | One way to ask Ollama, an OpenAI-compatible server or Claude; a person's own key for Claude, OpenAI or OpenRouter | `llm.py` |
 | **Signed prompts** | The board signs a prompt card; the loop service runs only signed ones | `prompt_sign.py` |
 | **The person-on-the-loop logic** | Inbox ranking, the later shelf, the grooming queue, lens opinions, the context pack, pull requests, insights | `task_inbox.py`, `task_context.py`, `task_prs.py`, `task_insights.py` |
-| **Leaderboard** | One week on the boards you may open: finished, created, decided and helped, in distinct cards, by hand and by AI apart; imports, bulk edits and automation never lift a rank. An admin switches it off in Settings › Leaderboard | `leaders.py` |
+| **Leaderboard** | A week, a month or a year on the boards you may open, with charts: finished, created, decided and helped, in distinct cards, by hand and by AI apart; imports, bulk edits and automation never lift a rank. An admin switches it off in Settings › Leaderboard | `leaders.py` |
 | **loopd** | Runs `claude -p` unattended in worktrees, pushes only `tr/` branches, takes prompts from the phone, and stops at its caps | `tools/loopd.py`, `docs/LEAVE-THE-DESK.md` |
 | **Runner** | Small local models on `local` cards, judged only by the card's trusted check | `tools/backlog_runner.py` |
 | **Night shift and early riser** | Every regression at each repository's real `main`, with no model. Then a capped agent reads the night | `tools/nightshift.py`, `docs/NIGHT-SHIFT.md` |
@@ -316,7 +316,7 @@ It has ten tools, and no decide tool, because agents never answer decisions ([do
 | Pull requests | `metadata.prs`; `GET /api/prs` is the merge queue in stack order |
 | Decisions | `POST /api/tasks/{id}/decide {choice, text}` |
 | Flow | `GET /api/insights?project=&days=14` |
-| The week | `GET /api/leaderboard?week=2026-W53&project=&tz=Europe/Dublin&by=finished`: a week is an ISO week, Monday to Sunday in `tz` (UTC when not given); this week and every board you may open by default. `text` is the week in Markdown. From a shell: `tr leaders [project] [--week 2026-W53] [--markdown]` |
+| The week, month or year | `GET /api/leaderboard?period=month&at=2026-12&project=&tz=Europe/Dublin&by=finished`: `period` is `week` (ISO, Monday to Sunday), `month` or `year` in `tz` (UTC when not given), `at` is `2026-W53`, `2026-12` or `2026`; the running week and every board you may open by default. `series` is the period bar by bar and by person, `calendar` the year day by day (`null`: no record, or not yet), `flow` created against finished with the open cards, `ai` which AI delivered, `text` the period in Markdown. From a shell: `tr leaders [project] [--week 2026-W53] [--month [2026-12]] [--year [2026]] [--markdown]` |
 | Ids | Every `/api/tasks/{id}` route takes the 8 characters people read |
 
 ---
