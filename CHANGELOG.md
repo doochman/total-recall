@@ -6,6 +6,18 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### The weekly leaderboard
+- **A Leaderboard on the board** (`l`, or the menu on a phone): the team's week first, then who moved it. Four measures, each in distinct
+  cards and each opening the cards behind it: **finished** (for whoever delivered it, not who pressed done), **created**, **decided**
+  (a person's answers, and the cards they freed; an AI never scores) and **helped** (other people's cards).
+- **By hand and by AI are apart**, with the AIs under the person they worked for. Imports, bulk edits (20 or more cards, each within a
+  minute of the last, or any `tr-board bulk`), automation and what nobody is named for have lines of their own and lift nobody.
+- Weeks are ISO weeks, Monday to Sunday in the reader's time zone; a running week is compared with the same moment of the week
+  before. A few highlights, each with its reason, only when the record shows them. **Copy this week as text** for a chat.
+- `GET /api/leaderboard`, `tr-board leaders [project] [--week 2026-W53] [--markdown]`. A person sees counts from their boards only, and an admin
+  switches it off for the installation in **Settings › Leaderboard**.
+- The demo backlog has two past weeks and this one, by three made-up people.
+
 ### Who made it, who holds it
 - **Every card says whose AI made it**, as two facts: the person and the AI ("Ada's AI (Opus 5.6)"). The person comes from the token,
   never from what the caller claims; on the shared operator token a person can be named (`X-TR-Person`, `TR_PERSON`) and is

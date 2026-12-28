@@ -565,6 +565,59 @@
   /* In the inbox the sprint, model and epic filters do nothing: hide them (project and search still narrow the inbox). */
 
   @media (max-width: 700px) { .inbox { padding: .8rem .8rem 6rem; gap: .8rem; } .ix { padding: .9rem; gap: .2rem .7rem; } .ix .k { min-width: 0; grid-row: auto; grid-column: 1 / -1; justify-self: start; } .ix .acts, .ix .t, .ix .m, .ix .w { grid-column: 1 / -1; } .ix .acts .btn { flex: 1 1 100%; } .keys { display: none; } }
+  /* ── Leaderboard (the week: total_recall.leaders) ── */
+  .is-week .filters { display: none !important; }
+  .board.week { display: block; max-width: 1120px; margin: 0 auto; padding: 1.4rem 1.4rem 4rem; }
+  .wk h1 { margin: 0; font-size: 1.7rem; letter-spacing: -.02em; line-height: 1.2; } .wk h2 { margin: 2rem 0 .2rem; font-size: 1.15rem; }
+  .wk p { margin: 0; } .wk .sub { color: var(--ink-2); max-width: 46rem; }
+  .wk__head { display: flex; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; } .wk__head > div:first-child { flex: 1 1 20rem; }
+  .wk__nav { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; } .wk__nav .btn { min-height: 40px; }
+  .wk__nav .step { min-width: 40px; padding-inline: 0; font-size: 1.2rem; line-height: 1; } .wk .btn:disabled { opacity: .4; cursor: default; }
+  .wk__last { margin-top: 1rem !important; padding: .7rem 1rem; border-radius: 12px; background: var(--accent-soft); }
+  .wk__team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-top: 1.2rem; }
+  .wk__tile { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: .9rem 1.1rem 1rem; }
+  .wk__tile h3 { margin: 0; font-size: .95rem; font-weight: 700; color: var(--ink-2); } .wk__tile p { color: var(--ink-3); font-size: .88rem; }
+  .wk__tile .big { font-size: 2.6rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+  .wk__n { border: 0; background: none; padding: .1rem .3rem; margin: 0 -.3rem; border-radius: 8px; font-variant-numeric: tabular-nums; font-weight: inherit; color: inherit; text-decoration: underline dotted 1.5px; text-decoration-color: var(--ink-3); text-underline-offset: .22em; }
+  .wk__n:hover { background: var(--accent-soft); color: var(--accent); }
+  .wk .up { color: var(--good); font-weight: 650; } .wk th .up { display: block; font-size: .82rem; margin-top: .25rem; }
+  .wk__good { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .8rem; margin-top: .7rem; }
+  .wk__good article { border-radius: 16px; padding: .9rem 1.1rem; background: var(--good-soft); overflow-wrap: anywhere; }
+  .wk__good h3 { margin: 0 0 .25rem; font-size: .92rem; color: var(--good); } .wk__good .linkish { display: block; font-weight: 700; color: var(--ink); text-decoration: none; margin-bottom: .2rem; }
+  .wk__good .linkish:hover { text-decoration: underline; } .wk__good p { color: var(--ink-2); font-size: .92rem; }
+  .wk__by { display: flex; gap: .5rem 1rem; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-top: 2rem; } .wk__by h2 { margin: 0; }
+  .wk table { width: 100%; border-collapse: collapse; margin-top: .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; border-spacing: 0; overflow: hidden; }
+  .wk thead th { font-size: .84rem; font-weight: 700; color: var(--ink-3); padding: .7rem .8rem .5rem; text-align: right; } .wk thead th:first-child { text-align: left; }
+  .wk td { text-align: right; padding: .55rem .8rem; vertical-align: top; font-variant-numeric: tabular-nums; } .wk tbody th { text-align: left; font-weight: 400; padding: .55rem .8rem; }
+  .wk .is-by { color: var(--ink); } .wk td.is-by .wk__n { font-weight: 800; font-size: 1.25rem; } .wk td small { display: block; color: var(--ink-3); font-size: .8rem; }
+  .wk tr.p > * { border-top: 1px solid var(--line); padding-top: .8rem; } .wk tr.ai > * { padding-block: .1rem .45rem; color: var(--ink-2); font-size: .9rem; } .wk tr.ai td.is-by { font-weight: 700; }
+  .wk thead th:not(:first-child) { width: 14%; } .wk td small .wk__n { font-size: inherit; }
+  .wk tr.ai th { padding-left: 5.3rem; } .wk tr.rest > * { border-top: 1px solid var(--line); color: var(--ink-2); background: var(--sunken); }
+  .wk__p { display: flex; align-items: center; gap: .7rem; } .wk__p b { font-size: 1.05rem; } .wk__p .place { width: 1.3rem; text-align: right; color: var(--ink-3); font-weight: 700; flex: none; }
+  .wk__p > span:last-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .wk__track { display: block; max-width: 260px; } .wk__bar { display: flex; gap: 2px; height: 6px; margin-top: .35rem; } .wk__bar i { border-radius: 3px; background: var(--accent); min-width: 4px; } .wk__bar i.ai { background: var(--ep-1); }
+  .wk__key { font-size: .85rem; color: var(--ink-3); margin-top: .5rem !important; } .wk__key i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; background: var(--accent); margin: 0 .2rem 0 .7rem; } .wk__key i.ai { background: var(--ep-1); } .wk__key i:first-child { margin-left: 0; }
+  .wk__apart { margin: .6rem 0 0; padding: 0; list-style: none; } .wk__apart li { padding: .4rem 0; border-top: 1px solid var(--line); } .wk__apart small { display: block; color: var(--ink-3); }
+  .wk__apart .linkish:hover { color: var(--accent); } .wk details > summary { cursor: pointer; padding: .5rem 0; color: var(--ink-2); font-weight: 650; }
+  .wk dl { margin: .4rem 0 0; } .wk dt { font-weight: 700; margin-top: .6rem; } .wk dd { margin: 0; color: var(--ink-2); max-width: 46rem; }
+  .wk__quiet { margin-top: 1.2rem; padding: 2rem 1.4rem; border: 1px dashed var(--line); border-radius: 18px; background: var(--surface); text-align: center; } .wk__quiet h2 { margin: 0 0 .3rem; }
+  .wk__cards { list-style: none; margin: .8rem 0 0; padding: 0; } .wk__cards li { border-top: 1px solid var(--line); } .modal.sheet:has(.wk__cards) { max-height: 76vh; overflow-y: auto; }
+  .wk__cards button { display: block; width: 100%; min-height: 44px; text-align: left; border: 0; background: none; padding: .55rem .2rem; border-radius: 8px; font-weight: 650; overflow-wrap: anywhere; } .wk__cards button:hover { background: var(--sunken); }
+  .wk__cards small { display: block; color: var(--ink-3); font-weight: 500; }
+  @media (max-width: 700px) {
+    .board.week { padding: .8rem .8rem calc(84px + env(safe-area-inset-bottom)); } .wk h1 { font-size: 1.4rem; }
+    .wk__nav { width: 100%; } .wk__nav .btn { min-height: 44px; } .wk__nav .step { min-width: 44px; } .wk__nav [data-wkcopy] { flex: 1 1 100%; } .wk__nav [data-wkf="later"] + .btn:not([data-wkcopy]) { margin-left: auto; }
+    .wk__team { grid-template-columns: 1fr 1fr; gap: .6rem; } .wk__tile { padding: .7rem .8rem .8rem; } .wk__tile .big { font-size: 2.1rem; } .wk__n { min-height: 44px; min-width: 44px; text-align: left; } .wk__tile .wk__n { margin-block: -.3rem; }
+    .wk__by .seg { width: 100%; }
+    .wk thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .wk table, .wk tbody { display: block; } .wk tbody tr { display: grid; grid-template-columns: repeat(4, 1fr); } .wk tbody th { grid-column: 1 / -1; padding: .8rem .8rem .2rem; }
+    .wk td { text-align: left; padding: .2rem .4rem .6rem .8rem; } .wk td .muted { line-height: 44px; } .wk td small { margin-top: -.3rem; } .wk td small:has(.wk__n) { margin-top: 0; } .wk td::before { content: attr(data-l); display: block; font-size: .76rem; color: var(--ink-3); font-weight: 600; }
+    .wk tr.p > * { padding-top: .2rem; border-top: 0; } .wk tr.p > th { padding-top: .8rem; border-top: 1px solid var(--line); } .wk tr.rest > td { border-top: 0; }
+    .wk tr.ai th { padding: 0 .8rem 0 2.8rem; } .wk tr.ai td { display: none; } .wk tr.ai th small { display: inline; color: var(--ink-3); } .wk tr.ai:last-child th, .wk tr.ai:has(+ .p) th, .wk tr.ai:has(+ .rest) th { padding-bottom: .8rem; }
+    .wk td.is-by .wk__n { font-size: 1.1rem; } .wk details > summary { min-height: 44px; } .wk__good .linkish, .wk__last .linkish { min-height: 44px; display: flex; align-items: center; } .wk__last .linkish { display: inline-flex; } .wk__apart .linkish { min-height: 44px; display: inline-flex; align-items: center; }
+  }
+  @media (min-width: 701px) { .wk tr.ai th small { display: none; } }
+  /* ── end of Leaderboard ── */
 </style>
 </head>
 <body>
@@ -983,7 +1036,7 @@ function renderPhone(rows, m) {
   else html = '<div class="seg mscope" id="m-scope" role="group" aria-label="Which cards"></div>' + sec('To do', todo, 'Nothing to do here.')
     + `<section class="msec"><h2>Done <span>${done.length}</span></h2>${S.doneAll ? cards(done, 'Nothing closed yet.') : done.length ? `<button type="button" class="more" id="done-all">Show the ${done.length} done</button>` : '<p class="empty">Nothing closed yet.</p>'}</section>`;
   if (S.view !== 'you' && emptyBoard()) html = emptyHtml();
-  $('board').innerHTML = (S.view !== 'you' ? boardHead() : '') + html;
+  if (S.view !== 'week') { $('board').classList.remove('week'); $('board').innerHTML = (S.view !== 'you' ? boardHead() : '') + html; }   // the leaderboard draws itself
   if ($('m-scope')) seg($('m-scope'), [...SPRINTS, ['all', 'Everything']], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
   const count = { you: S.inbox ? inboxItems().length : you.length, now: doing.length, backlog: todo.length };
   $('mtabs').innerHTML = (can('prompt') ? VIEWS : [...VIEWS.slice(0, 3), SETTINGS_TAB]).map(([k, label, icon]) => `<button type="button" data-view="${k}" aria-current="${S.view === k}">${icon}${esc(label)}${count[k] ? `<i class="${k === 'you' ? 'hot' : ''}">${count[k]}</i>` : ''}</button>`).join('');
@@ -1289,7 +1342,7 @@ const inboxItems = () => inboxAll().filter((i) => !S.forMe || i.for_me);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 function modeSeg() {
   const n = inboxItems().length;
-  $('mode').innerHTML = [['inbox', 'Inbox'], ['board', 'Board']].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${S.mode === v}">${l}${v === 'inbox' && n ? `<i>${n}</i>` : ''}</button>`).join('');
+  $('mode').innerHTML = [['inbox', 'Inbox'], ['board', 'Board'], ...(WK.on ? [['week', 'Leaderboard']] : [])].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${isPhone() ? (S.view === 'you' ? 'inbox' : S.view === 'week' ? 'week' : 'board') === v : S.mode === v}">${l}${v === 'inbox' && n ? `<i>${n}</i>` : ''}</button>`).join('');
 }
 /* The tab tells you, even when you are elsewhere: a count on the favicon, and (if you allow it) one desktop notification per new
    decision. Items already waiting when the board loaded never notify. Off with localStorage tr-notify = off. */
@@ -1326,7 +1379,7 @@ function askNotify() {
 // The board as an installable app (manifest + a service worker that never caches cards).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('/sw.js').catch(() => {});
 setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visible') fetch('/presence', { method: 'POST', headers: { 'X-Editor': 'board' } }).catch(() => {}); }, 60000);
-function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
+function setMode(v) { S.mode = v; if (v !== 'week') localStorage.setItem('tr-mode', v); if (isPhone()) { S.view = { inbox: 'you', board: 'backlog', week: 'week' }[v] || S.view; menu(false); } S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
    Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
 /* Trash, on every card: one press, then Undo for a few seconds; a trashed card is restored from its drawer. */
@@ -1477,7 +1530,7 @@ function inboxHtml() {
     ${other.length ? `<details class="ix-group ix-more"${S.moreOpen ? ' open' : ''}><summary><h2>Also waiting on ${can('decide') ? 'you' : 'the host'} <span>${other.length}</span></h2><small>questions, cards given back, steps only you can do</small></summary>${rows(other)}</details>` : ''}
     <p class="keys"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> opens · <kbd>b</kbd> the board · <kbd>?</kbd> all keys${'Notification' in window && Notification.permission === 'default' && localStorage.getItem('tr-notify') !== 'off' ? ' · <button type="button" class="linkish" data-asknotify>tell me about new decisions</button>' : ''}</p></div>${inboxSide()}`;
 }
-const KEYS = [['i / b', 'the inbox / the board'], ['p', 'switch board'], [',', 'settings'], ['j / k', 'next / previous item or card'], ['Enter', 'open it'], ['Esc', 'close the card'],
+const KEYS = [['i / b', 'the inbox / the board'], ['l', 'the leaderboard'], ['p', 'switch board'], [',', 'settings'], ['j / k', 'next / previous item or card'], ['Enter', 'open it'], ['Esc', 'close the card'],
   ['d', 'in a card: go to its decision'], ['s', 'in a card: save'], ['/', 'search'], ['?', 'this list']];
 function keysHelp() {
   if (document.getElementById('keys-help')) return document.getElementById('keys-help').remove();
@@ -1510,6 +1563,7 @@ function render() {
   if (isPhone()) renderPhone(rows, m);
   epicPicker(); whoPicker(); syncUrl();
   document.body.classList.toggle('is-inbox', S.mode === 'inbox' && !isPhone());
+  document.body.classList.toggle('is-week', weekShown() && !isPhone()); weekUrl(); if (weekShown()) return renderWeek();
   if (isPhone()) return;
   if (S.mode === 'inbox') { $('board').className = 'inbox'; $('board').innerHTML = inboxHtml(); return; }
   $('board').className = 'board';
@@ -1525,6 +1579,103 @@ function render() {
       ${cut ? `<button type="button" class="more" id="done-all">Show all ${total} done</button>` : ''}</section>`;
   }).join('');
 }
+
+/* ── Leaderboard: who moved the work this week, and how (GET /leaderboard, total_recall.leaders). The server counts, orders and
+   writes the text; this only draws it. Every number opens the cards behind it. ── */
+const WK = { on: false, week: '', by: localStorage.getItem('tr-week-by') || 'finished', data: null, key: '', at: 0, html: '', busy: '' };
+const weekShown = () => (isPhone() ? S.view === 'week' : S.mode === 'week');
+{ const p = new URLSearchParams(location.search); if (p.get('view') === 'leaderboard') { S.mode = S.view = 'week'; WK.week = p.get('week') || ''; } }
+function weekUrl() {
+  const p = new URLSearchParams(location.search); const on = weekShown();
+  if (on) p.set('view', 'leaderboard'); else p.delete('view');
+  if (on && WK.week) p.set('week', WK.week); else p.delete('week');
+  const q = p.toString(); const want = q ? '?' + q : '';
+  if (want !== location.search) history.replaceState(null, '', location.pathname + want + location.hash);
+}
+async function loadWeek(key) {
+  if (WK.busy === key) return; WK.busy = key;
+  const ask = (tz) => api('GET', '/leaderboard?' + new URLSearchParams({ by: WK.by, ...(WK.week ? { week: WK.week } : {}), ...(S.project !== 'all' ? { project: S.project } : {}), ...(tz ? { tz } : {}) }));
+  let got, err = '';
+  try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; got = await ask(tz).catch((e) => { if (/time zone/.test(e.message)) return ask(''); throw e; }); }
+  catch (e) { err = e.message || 'no answer'; }
+  if (WK.busy === key) WK.busy = '';
+  if (key !== weekKey()) return;                                   // another week was asked for meanwhile
+  if (err && WK.data && WK.key === key) { WK.at = Date.now(); return toast(`Not refreshed: ${err}`, true); }
+  WK.data = got || { error: err }; WK.key = key; WK.at = Date.now();
+  if (weekShown()) renderWeek();
+}
+const weekKey = () => [WK.week, WK.by, S.project].join('|');
+function renderWeek() {
+  const key = weekKey(); const fresh = WK.key === key;
+  if (!fresh || Date.now() - WK.at > 60000) loadWeek(key);
+  let html;
+  try { html = !WK.data ? '<p class="empty" role="status">Counting the week…</p>' : WK.data.error ? weekError(WK.data.error) : weekHtml(WK.data); }
+  catch (e) { html = weekError(e.message); }
+  const b = $('board'); if (WK.html === html && b.classList.contains('week')) return;   // nothing new: an open list, the focus and the place stay
+  const f = b.contains(document.activeElement) ? document.activeElement.dataset.wkf : ''; const more = [...b.querySelectorAll('details')].map((x) => x.open);
+  b.className = 'board week'; b.innerHTML = html; WK.html = html;
+  b.querySelectorAll('details').forEach((x, i) => { x.open = !!more[i]; });
+  const back = f && b.querySelector(`[data-wkf="${f}"]`); if (back) back.focus();
+}
+const weekError = (m) => `<div class="wk"><div class="wk__quiet" role="alert"><h2>The week could not be shown</h2><p class="sub" style="margin-inline:auto">${esc(m)}</p><p style="margin-top:1rem"><button type="button" class="btn" data-wkgo="">Show this week</button></p></div></div>`;
+const wkN = (ids, total, label, say = (n) => n) => (total ? `<button type="button" class="wk__n" data-wkcards="${esc(ids.join(' '))}" data-wklabel="${esc(label)}" data-wktotal="${total}" aria-label="${esc(`${total.toLocaleString()}: ${label}. Show the cards`)}">${say(total.toLocaleString())}</button>` : '<span class="muted" aria-label="none">–</span>');
+function weekHtml(d) {
+  const M = d.measures; const by = d.by; const name = (k) => (M.find((m) => m.key === k) || {}).name || k; const t = d.team;
+  const where = d.project ? boardTitle(d.project) : S.me && S.me.projects ? 'your boards' : 'all boards';
+  const split = (x) => (x.hand && x.ai ? `${x.hand} by hand · ${x.ai} by AI` : x.ai ? 'by AI' : x.total ? 'by hand' : '');
+  const tile = (m) => `<section class="wk__tile" aria-label="${esc(m.name)}, together"><h3>${esc(m.name)}</h3><div class="big">${t[m.key].total ? wkN(t[m.key].cards, t[m.key].total, `${m.name}, everyone together`) : '0'}</div>
+    <p class="${t[m.key].total > t[m.key].before ? 'up' : ''}">${esc(t[m.key].change)}</p>${m.key === 'decided' && t.freed.total ? `<p>${wkN(t.freed.cards, t.freed.total, 'Cards an answer freed', (n) => `${n} ${t.freed.total === 1 ? 'card' : 'cards'} freed to start`)}</p>` : ''}</section>`;
+  const most = Math.max(1, ...d.people.map((p) => p[by].total));
+  const up = (x) => (x.total > x.before && x.before ? `<small class="up">${x.total - x.before} more than ${d.running ? 'this time last week' : 'the week before'}</small>` : '');   // only ever a rise: a holiday is nobody's business
+  const cell = (p, m) => { const x = p[m.key];
+    return `<td data-l="${esc(m.name)}" class="${m.key === by ? 'is-by' : ''}">${wkN(x.cards, x.total, `${m.name}, ${p.name}`)}<small>${esc(m.key === 'decided' ? '' : split(x))}</small>${m.key === 'decided' && p.freed.total ? `<small>${wkN(p.freed.cards, p.freed.total, `Cards ${p.name}'s answers freed`, (n) => `freed ${n}`)}</small>` : ''}</td>`; };
+  const bar = (x) => (x.total ? `<span class="wk__track" aria-hidden="true"><span class="wk__bar" style="width:${Math.max(4, Math.round(100 * x.total / most))}%">${x.hand ? `<i style="flex:${x.hand}"></i>` : ''}${x.ai ? `<i class="ai" style="flex:${x.ai}"></i>` : ''}</span></span>` : '');
+  const ai = (a) => { const has = M.filter((m) => a[m.key]).map((m) => `${m.name.toLowerCase()} ${a[m.key].toLocaleString()}`).join(', ');
+    return `<tr class="ai"><th scope="row">${a.name === 'AI not named' ? '' : 'with '}${esc(a.name)} <small>${esc(has)}</small></th>${M.map((m) => `<td class="${m.key === by ? 'is-by' : ''}">${a[m.key] ? a[m.key].toLocaleString() : '<span class="muted">–</span>'}</td>`).join('')}</tr>`; };
+  const person = (p) => `<tr class="p"><th scope="row"><span class="wk__p"><span class="place" aria-label="${p.place ? `Place ${p.place}` : ''}">${p.place || ''}</span>${avatar(p.name)}<span><b>${esc(p.name)}</b>${p.you ? ' <span class="muted">you</span>' : ''}${bar(p[by])}${up(p[by])}</span></span></th>${M.map((m) => cell(p, m)).join('')}</tr>${p.ais.slice(0, 4).map(ai).join('')}`;
+  const rest = (label, why, x) => (Object.values(x).some((v) => v.total) ? `<tr class="rest"><th scope="row"><b>${label}</b> <small class="muted">${why}</small></th>${M.map((m) => `<td data-l="${esc(m.name)}">${x[m.key] ? wkN(x[m.key].cards, x[m.key].total, `${m.name}, ${label.toLowerCase()}`) : '<span class="muted">–</span>'}</td>`).join('')}</tr>` : '');
+  const last = d.last_week; const lastSays = last ? M.filter((m) => last[m.key]).map((m) => `<b>${last[m.key].toLocaleString()}</b> ${esc(m.name.toLowerCase())}`) : [];
+  const lastLine = lastSays.length ? `<p class="wk__last">Last week came to ${and(lastSays)}. <button type="button" class="linkish" data-wkgo="${esc(last.week)}">See last week</button></p>` : '';
+  const line = (x) => `<li><button type="button" class="linkish" data-wkcards="${esc(x.cards.join(' '))}" data-wklabel="${esc(x.text)}" data-wktotal="${x.total}">${esc(x.text)}</button>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</li>`;
+  const apart = [...d.imports, ...d.bulk];
+  return `<div class="wk"><header class="wk__head"><div><h1>${d.running ? 'This week, together' : 'The week, together'}</h1><p class="sub">${esc(d.days)}${d.running ? ', so far' : ''} · ${esc(where)}</p></div>
+      <div class="wk__nav"><button type="button" class="btn step" data-wkgo="${esc(d.earlier || '')}" data-wkf="earlier" aria-label="The week before"${d.earlier ? '' : ' disabled'}>‹</button><span class="muted">${esc(d.week.replace(/^\d+-W0?/, 'Week '))}</span><button type="button" class="btn step" data-wkgo="${esc(d.later || '')}" data-wkf="later" aria-label="The week after"${d.later ? '' : ' disabled'}>›</button>
+      ${d.running ? '' : '<button type="button" class="btn" data-wkgo="">This week</button>'}<button type="button" class="btn" data-wkcopy data-wkf="copy">Copy this week as text</button></div></header>
+    ${lastLine}
+    ${d.quiet ? `<div class="wk__quiet"><h2>A quiet week${d.running ? ' so far' : ''}</h2><p class="sub" style="margin-inline:auto">${d.running ? 'The first card finished, filed or answered shows up here.' : 'Nothing was finished, filed or answered. Weeks like that are fine.'}</p></div>` : `<div class="wk__team">${M.map(tile).join('')}</div>`}
+    ${d.highlights.length ? `<h2>Worth a mention</h2><div class="wk__good">${d.highlights.map((h) => `<article><h3>${esc(h.title)}</h3>${h.card ? `<button type="button" class="linkish" data-open="${esc(h.card)}">${esc(h.card_title)}</button>` : ''}<p>${esc(h.why)}</p></article>`).join('')}</div>` : ''}
+    ${d.quiet ? '' : `<div class="wk__by"><h2>Who moved it</h2><div class="seg" role="group" aria-label="Order people by">${M.map((m) => `<button type="button" data-wkby="${m.key}" data-wkf="by-${m.key}" aria-pressed="${m.key === by}">${esc(m.name)}</button>`).join('')}</div></div>
+    <p class="sub">${esc(M.find((m) => m.key === by).rule)}</p>
+    <table><thead><tr><th scope="col">Person, and the AIs that worked for them</th>${M.map((m) => `<th scope="col" class="${m.key === by ? 'is-by' : ''}"${m.key === by ? ' aria-sort="descending"' : ''}>${esc(m.name)}</th>`).join('')}</tr></thead>
+      <tbody>${d.people.map(person).join('')}${rest('No person recorded', 'the record names nobody', d.unnamed)}${rest('Automation', 'scripts and services', d.automation)}</tbody></table>
+    <p class="wk__key"><i></i> by hand <i class="ai"></i> by their AI${d.answered_by_ai.total ? ` · ${plural(d.answered_by_ai.total, 'decision')} answered through an AI or a tool, counted for nobody` : ''}</p>`}
+    ${apart.length ? `<h2>Counted apart</h2><p class="sub">${esc(d.bulk_rule)}</p><ul class="wk__apart">${apart.slice(0, 3).map(line).join('')}</ul>${apart.length > 3 ? `<details><summary>${apart.length - 3} more</summary><ul class="wk__apart" style="margin:0">${apart.slice(3).map(line).join('')}</ul></details>` : ''}` : ''}
+    <details style="margin-top:1.6rem"><summary>How this is counted</summary><dl>${M.map((m) => `<dt>${esc(m.name)}</dt><dd>${esc(m.rule)}</dd>`).join('')}<dt>Freed</dt><dd>${esc(d.freed_rule)}</dd><dt>The record</dt><dd>${esc(d.record.text)}</dd></dl></details>
+    ${d.record.partly_old ? `<p class="sub" style="font-size:.9rem;margin-top:.4rem">${esc(d.record.text)}</p>` : ''}</div>`;
+}
+function weekCards(el, all) {
+  const ids = el.dataset.wkcards.split(' ').filter(Boolean); const m = byId(); const total = Number(el.dataset.wktotal); const some = ids.map((id) => m.get(id)).filter(Boolean);
+  const rule = ((WK.data && WK.data.measures) || []).find((x) => el.dataset.wklabel.startsWith(x.name + ','));
+  const SAY = { todo: 'To do', 'in-progress': 'In progress', 'needs-review': 'In review', done: 'Done', rejected: 'Rejected' };
+  const show = all ? some : some.slice(0, 60); const sh = all || sheet(el.dataset.wklabel);
+  sh.set(`<h2 tabindex="-1">${esc(el.dataset.wklabel)}</h2><p class="lead">${plural(total, 'card')}${show.length < total ? `, the first ${show.length} here` : ''}.${rule ? ` ${esc(rule.rule)}` : /^Cards /.test(el.dataset.wklabel) && WK.data ? ` ${esc(WK.data.freed_rule)}` : ''}</p>
+    <ul class="wk__cards">${show.map((t) => `<li><button type="button" data-wkopen="${esc(t.id)}">${esc(t.title || 'Untitled card')}<small>${esc(boardTitle(meta(t).project || 'no board'))} · ${esc(SAY[t.status] || t.status)}</small></button></li>`).join('')}</ul>
+    ${show.length < some.length ? '<div class="foot"><button type="button" class="btn" data-wkall>Show all of them</button></div>' : ''}`);
+  if (!all) sh.el.addEventListener('click', (e) => { const o = e.target.closest('[data-wkopen]'); if (o) { sh.close(); openDrawer(o.dataset.wkopen); } else if (e.target.closest('[data-wkall]')) weekCards(el, sh); });
+}
+document.addEventListener('click', async (e) => {
+  const on = (k) => e.target.closest(`[data-${k}]`); let el;
+  if ((el = on('wkcards'))) return weekCards(el);
+  if ((el = on('wkgo'))) { WK.week = el.dataset.wkgo; if (WK.data && WK.data.error) WK.data = null; return render(); }
+  if ((el = on('wkby'))) { WK.by = el.dataset.wkby; localStorage.setItem('tr-week-by', WK.by); return render(); }
+  if (on('wkcopy') && WK.data && WK.data.text) { await copyText(WK.data.text); return toast('Copied. Paste it in your team chat.'); }
+  if ((el = on('wkset'))) { try { const r = await api('PUT', '/settings/leaderboard', { on: el.dataset.wkset === '1' }); WK.on = r.leaderboard; if (!WK.on && weekShown()) { S.mode = 'inbox'; S.view = ''; } render(); renderSection(); toast(WK.on ? 'The leaderboard is on' : 'The leaderboard is off for everyone'); } catch (err) { toast(err.message, true); } }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'l' && WK.on && !S.open && $('settings').hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.modal') && !e.target.closest('input, textarea, select')) setMode('week'); });
+const weekSetHtml = () => `<section class="set__sec"><h3>Leaderboard</h3><p>A page for the whole team: what was finished, filed, decided and helped each week, and by whom. Everyone sees it for the boards they may open.</p>
+  <p>It is <b>${WK.on ? 'on' : 'off'}</b> for everyone on this installation.${WK.on ? '' : ' Nothing is lost while it is off: the weeks are counted from the record when somebody opens the page.'}</p>
+  <div class="set__btns"><button type="button" class="btn${WK.on ? '' : ' btn--primary'}" data-wkset="${WK.on ? 0 : 1}">Switch it ${WK.on ? 'off' : 'on'} for everyone</button></div></section>`;
+/* ── end of Leaderboard ── */
 
 /* ── Drawer ── */
 function field(label, html) { return `<div class="field"><label>${esc(label)}</label>${html}</div>`; }
@@ -2189,7 +2340,7 @@ async function whoami() {
   document.body.classList.toggle('guest', !can('edit'));
   for (const c of ['comment', 'suggest', 'decide', 'edit', 'delete', 'prompt', 'people']) document.body.classList.toggle('cannot-' + c, !can(c));
   $('prompt').hidden = !can('prompt');
-  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS;
+  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; WK.on = st.leaderboard === true;
     if (st.served && typeof st.served === 'object') SERVED = Object.assign({ 7331: 8443 }, st.served, jsonSetting('tr-served', {})); } catch { EPICS = {}; BLINKS = {}; }
   const nm = S.me.name || 'You';
   document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -2207,6 +2358,7 @@ const SECTIONS = [
   ['hooks', 'Webhooks', () => can('edit')],
   ['ai', 'AI model', () => can('edit')],
   ['epics', 'Epics', () => can('people')],
+  ['week', 'Leaderboard', () => can('people')],
   ['blinks', 'Board links', () => can('people') || (S.boards || []).some((b) => b.can_manage)],
   ['loop', 'Loop', () => can('loop')],
   ['backups', 'Backups', () => can('loop')],
@@ -2229,7 +2381,7 @@ async function renderSection() {
   clearInterval(setTimer); setTimer = null;
   const body = $('set-body'), tab = S.setTab;
   body.innerHTML = '<p class="muted">Loading…</p>';
-  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
+  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, week: weekSetHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
   catch (e) { body.innerHTML = `<p class="set__err" role="alert">${esc(e.message)}</p>`; }
   if (tab === 'you') {
     seg($('set-size'), [['comfortable', 'Normal'], ['large', 'Larger']], document.documentElement.dataset.size, (v) => { document.documentElement.dataset.size = v; localStorage.setItem('tr-size', v); renderSection(); });

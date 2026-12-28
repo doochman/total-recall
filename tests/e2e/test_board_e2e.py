@@ -81,6 +81,23 @@ def test_the_inbox_opens_and_a_decision_takes_one_click(board, browser):
     assert errors == []
 
 
+@pytest.mark.parametrize("width", [1360, 390])
+def test_the_leaderboard_opens_its_cards_and_survives_a_refresh(board, browser, width):
+    page, errors = page_at(browser, board, width=width)
+    page.goto(board + "/board?view=leaderboard")
+    page.wait_for_selector(".wk")
+    page.click("[data-wkf=earlier]")
+    page.wait_for_selector("text=The week, together")
+    assert page.locator("tr.p").count() == 3 and page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.evaluate("load()")                                    # the refresh every 15 seconds must not draw another view over it
+    page.wait_for_timeout(800)
+    page.click(".wk__tile .wk__n")
+    assert page.locator(".wk__cards li").count() == 6
+    page.click(".wk__cards button")
+    page.wait_for_selector(".drawer")
+    assert errors == []
+
+
 def test_the_board_switcher_shows_one_board(board, browser):
     page, errors = page_at(browser, board, mode="board")
     page.click("#bsw")
