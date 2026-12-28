@@ -572,6 +572,12 @@ async def route_task_update(request: Request) -> JSONResponse:
             problem = was and _teams.update_problem(was.get("metadata"), data.get("status"), meta)
             if problem:
                 return JSONResponse({"error": problem}, status_code=409)
+            if data.get("status") == "done":
+                from total_recall import proof
+                from total_recall import who as _who
+                problem = proof.problem(_db_path_global, was, _who.CURRENT.get(), meta)
+                if problem:
+                    return JSONResponse({"error": problem}, status_code=422)
         given = {k: (str(data[k]) if data.get(k) is not None else None) for k in ("title", "status", "branch", "description")}
         if all(v is None for v in given.values()) and prio is None and meta is None:
             return JSONResponse({"error": "nothing to update"}, status_code=400)
@@ -659,13 +665,14 @@ async def route_settings(request: Request) -> JSONResponse:
     """GET /settings — the board's settings everyone reads (its epics). PUT /settings/epics {epics: {code: name}} — the host changes them."""
     from total_recall import board_settings as _bs
     from total_recall import leaders as _leaders
+    from total_recall import proof as _proof
     if request.method == "GET":
         person = _person(request)
         links = {p: v for p, v in _bs.all_board_links(_db_path_global).items() if _people.sees(person, p)}
         from total_recall import served as _served
         # served: the host's local port -> served port, so every viewer's board rewrites the host's localhost links the same way
         return JSONResponse({"epics": _bs.get(_db_path_global, "epics", {}), "links": links, "link_kinds": _bs.LINK_KINDS,
-                             "served": _served.ports(), "leaderboard": _leaders.is_on(_db_path_global)})
+                             "served": _served.ports(), "leaderboard": _leaders.is_on(_db_path_global), "proof": _proof.is_on(_db_path_global)})
     try:
         data = await request.json()
         epics = _bs.clean_epics((data or {}).get("epics"))
@@ -1242,8 +1249,8 @@ async def route_insights(request: Request) -> JSONResponse:
 
 
 async def route_prs(request: Request) -> JSONResponse:
-    """GET /prs[?project=] — the merge queue from the pull requests linked on cards (total_recall.task_prs)."""
-    from total_recall import task_ops, task_prs
+    """GET /prs[?project=] — the merge queue (total_recall.merge_queue): whoever sees every board also gets the pull requests no card names."""
+    from total_recall import merge_queue, task_ops
     try:
         scopes = _scopes(request)
     except _Hidden:
@@ -1253,7 +1260,62 @@ async def route_prs(request: Request) -> JSONResponse:
         cards = [c for p in scopes for c in task_ops.list_(conn, None, 10_000, p)]
     finally:
         conn.close()
-    return JSONResponse({"queue": task_prs.queue([c for c in cards if c.get("status") != "rejected"])})
+    return JSONResponse(merge_queue.read(_db_path_global, [c for c in cards if c.get("status") != "rejected"], scopes == [None]))
+
+
+async def route_task_similar(request: Request) -> JSONResponse:
+    """POST /tasks/similar {title, description?} — the cards this person sees that read like the one they are writing (total_recall.similar)."""
+    from starlette.concurrency import run_in_threadpool
+
+    from total_recall import similar as _similar
+    try:
+        data = await request.json()
+        title = str(data.get("title") or "").strip()
+    except (ValueError, AttributeError):
+        title = ""
+    if not title:
+        return JSONResponse({"error": "title required"}, status_code=422)
+    return JSONResponse({"similar": await run_in_threadpool(_similar.similar, _db_path_global, title, str(data.get("description") or ""), _person(request))})
+
+
+async def route_loose_ends(request: Request) -> JSONResponse:
+    """GET /loose-ends[?project=] — cards whose status is probably not true any more (total_recall.proof).
+    POST {key, ids?, project?} puts a group right as one bulk change; POST /loose-ends/undo {batch} takes it back. Admins only."""
+    from starlette.concurrency import run_in_threadpool
+
+    from total_recall import bulk, proof
+    person = _person(request)
+    if request.method == "GET":
+        project = request.query_params.get("project") or None
+        if project and not _people.sees(person, project):
+            return JSONResponse({"error": "Not found"}, status_code=404)
+        return JSONResponse(await run_in_threadpool(proof.loose_ends, _db_path_global, project, person))
+    if person.get("role") != _people.ADMIN or person.get("projects") is not None:
+        return JSONResponse({"error": "Changing many cards at once is for the board's admins."}, status_code=403)
+    try:
+        data = await request.json()
+        if request.url.path.endswith("/undo"):
+            return JSONResponse(await run_in_threadpool(bulk.undo, _db_path_global, str(data["batch"]), _editor(request)))
+        return JSONResponse(await run_in_threadpool(proof.tidy, _db_path_global, data.get("key"), _editor(request), data.get("ids"),
+                                                    data.get("project") or None, person, True))
+    except (proof.ProofError, bulk.BulkError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+    except (KeyError, ValueError, AttributeError, TypeError):
+        return JSONResponse({"error": "send {key, ids?, project?}, or {batch} to undo"}, status_code=422)
+
+
+async def route_proof_setting(request: Request) -> JSONResponse:
+    """PUT /settings/proof {on: true|false} — an admin says whether an AI needs proof on a card before it can close it."""
+    from total_recall import board_settings as _bs
+    from total_recall import proof
+    try:
+        on = (await request.json())["on"]
+        if not isinstance(on, bool):
+            raise ValueError
+    except (ValueError, TypeError, KeyError):
+        return JSONResponse({"error": "Send {\"on\": true} or {\"on\": false}."}, status_code=422)
+    _bs.put(_db_path_global, proof.SETTING, {"on": on}, _actor(request, None))
+    return JSONResponse({"proof": on})
 
 
 async def route_shelf(request: Request) -> JSONResponse:
@@ -2510,6 +2572,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/tasks",           route_task_add,    methods=["POST"]),
             Route("/tasks/reorder",   route_task_reorder, methods=["POST"]),
             Route("/tasks/draft",     route_task_draft,   methods=["POST"]),
+            Route("/tasks/similar",   route_task_similar, methods=["POST"]),
             Route("/tasks/{task_id}/groom", route_task_groom, methods=["POST"]),
             Route("/tasks/{task_id}/ask", route_task_ask, methods=["POST"]),
             Route("/tasks/{task_id}", route_task_update, methods=["PATCH"]),
@@ -2527,6 +2590,7 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/settings",        route_settings),
             Route("/settings/epics",  route_settings, methods=["PUT"]),
             Route("/settings/leaderboard", route_leaderboard_setting, methods=["PUT"]),
+            Route("/settings/proof",  route_proof_setting, methods=["PUT"]),
             Route("/leaderboard",     route_leaderboard),
             Route("/settings/links/{project}", route_board_links, methods=["PUT"]),
             Route("/boards",          route_boards, methods=["GET", "POST"]),
@@ -2548,6 +2612,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/proposals/{name}", route_proposal),
             Route("/groom",           route_groom),
             Route("/prs",             route_prs),
+            Route("/loose-ends",      route_loose_ends,   methods=["GET", "POST"]),
+            Route("/loose-ends/undo", route_loose_ends,   methods=["POST"]),
             Route("/insights",        route_insights),
             Route("/pilot",           route_pilot),
             Route("/export",          route_export),

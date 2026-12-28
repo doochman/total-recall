@@ -23,7 +23,9 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr unblock <id> <blocker-id>            it no longer waits for that card
                                             a blocker may also be a pull request (its link, or owner/repo#12): the card waits until
                                             it is merged or closed, and pr_sync takes the wait away with a note
-    tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
+    tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind). A card that reads
+                                            like one that exists, open or closed, is not filed until you add --anyway "why it differs"
+    tr like <words...>                      the cards that read like this, whatever became of them. Look before you file
     tr list ... [--person Ada] [--ai opus] [--held] [--stale] [--mine]
                                             by whose AI made or holds it; --stale: the lease ran out, has no end, or nobody holds it
     tr who [project] [--all]                counts: whose cards, which AI, held now, holds that ran out or that nobody has
@@ -45,6 +47,10 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
                                             what changed since you looked (last, the default, remembers per agent): decisions answered, pull
                                             requests merged or closed, cards closed, your cards that others changed. Read it before you
                                             ask a person anything. --peek does not mark it as read; next and context show the same list
+    tr queue [project]                      the merge queue: every open pull request, the ones to merge first on top, and when GitHub was asked
+    tr loose [project] [--fix landed|unheld] [--apply]
+                                            cards whose status is not true any more: merged but open, in progress but held by nobody,
+                                            closed without proof. --fix says what it would change; --apply does it (tr bulk undo takes it back)
     tr decisions [project]                  what waits for a person, and what was decided
     tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
     tr groom [project]                      the grooming queue: cards to refine, re-rank, give a second opinion or let go
@@ -172,6 +178,21 @@ def resolve(prefix):
 
 PERSONS = {'decide': "A decision is a person's: it waits in their inbox. Ask with tr-board note <id> --kind question --options 'a=..|b=..' --rec a, or give it back with tr-board release.",
            'you': "A person step is a person's: it waits in their inbox. Say what you found with tr-board note."}
+
+
+def like(title, text=''):
+    """The cards that read like this one ([] when the Hive is older than the question)."""
+    req = urllib.request.Request(H + '/api/tasks/similar', method='POST', data=json.dumps({'title': title, 'description': text}).encode(),
+                                 headers={'Content-Type': 'application/json', **({'Authorization': 'Bearer ' + TOKEN} if TOKEN else {}), **identity()})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)['similar']
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def like_line(x):
+    return f"  {x['id'][:8]} [{x['project']}] {x['title'][:80]}  ({x['became']}, {round(100 * x['score'])}% alike)"
 
 
 def persons(t):
@@ -728,8 +749,40 @@ def main():
     elif cmd == 'new':
         body = pairs(a[2:]); meta = body.pop('metadata', {})
         meta.setdefault('created_by', agent)
+        alike = like(a[1], body.get('description', ''))
+        if any(x['close'] for x in alike) and not ANYWAY:
+            sys.exit('Not filed: these cards read like yours. Read them (tr-board show <id>); if yours is not the same work, add --anyway "why it differs".\n'
+                     + '\n'.join(like_line(x) for x in alike if x['close']))
         t = call('POST', '/api/tasks', {'title': a[1], 'project': a[0], 'description': body.pop('description', ''), 'priority': body.pop('priority', 260), 'metadata': meta})
         print(line(t))
+        if alike and not ANYWAY:
+            print('reads a little like:\n' + '\n'.join(like_line(x) for x in alike[:3]))
+    elif cmd == 'like':
+        if not a:
+            sys.exit(usage_for(cmd))
+        print('\n'.join(like_line(x) for x in like(' '.join(a))) or 'nothing reads like that')
+    elif cmd == 'queue':
+        r = call('GET', '/api/prs' + (f"?project={urllib.parse.quote(a[0])}" if a else ''))
+        for p in r['queue']:
+            print(f"  {'MERGE' if p.get('ready') else p.get('state') or '?':<8} {p['repo']}#{p['number']:<5} {(p.get('title') or p.get('card_title') or '')[:70]:<70} needs {p['needs']}"
+                  + (f"  card {p['card'][:8]}" if p.get('card') else '  no card'))
+        at = r.get('checked_at')
+        print(f"{len(r['queue'])} open, {r.get('ready', 0)} ready to merge. "
+              + (f"GitHub was asked at {time.strftime('%Y-%m-%d %H:%M', time.localtime(at))}{': ask again before you rely on it (tools/pr_sync.py)' if r.get('stale') else ''}."
+                 if at else 'GitHub was never asked: run tools/pr_sync.py (docs/GUIDE.md).'))
+    elif cmd == 'loose':
+        if isinstance(flags.get('fix'), str):
+            print_batch(call('POST', '/api/loose-ends', {'key': flags['fix'], 'project': a[0] if a else None, 'apply': 'apply' in flags}), 'changed', 'would change')
+            return
+        r = call('GET', '/api/loose-ends' + (f"?project={urllib.parse.quote(a[0])}" if a else ''))
+        for g in r['groups']:
+            print(f"{g['count']} {g['name'][0].lower() + g['name'][1:]}. {g['say']}" + (f"  (--fix {g['key']})" if g['fix'] else ''))
+            for c in g['cards'][:10]:
+                print(f"    {c['id'][:8]} [{c['project']}] {c['title'][:80]}")
+            if g['count'] > 10:
+                print(f"    and {g['count'] - 10} more")
+        if not r['groups']:
+            print('no loose ends')
     elif cmd == 'decisions':
         for t in sorted(all_tasks(a[0] if a else None), key=lambda t: t['priority']):
             m = t.get('metadata') or {}

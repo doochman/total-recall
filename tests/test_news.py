@@ -106,8 +106,8 @@ def test_what_others_changed_on_a_card_i_hold_and_a_hold_that_was_ended(hive):
 
 def test_my_own_closing_is_counted_not_listed_and_a_reopened_card_is_no_news(hive):
     a, b = card(hive, "I close this"), card(hive, "Closed and opened again")
-    ok(hive.patch(f"/api/tasks/{a}", json={"status": "done"}, headers=BOT))
-    ok(hive.patch(f"/api/tasks/{b}", json={"status": "done"}, headers=SAM))
+    ok(hive.patch(f"/api/tasks/{a}", json={"status": "done"}, headers={**BOT, "X-TR-Anyway": "this test is about something else"}))
+    ok(hive.patch(f"/api/tasks/{b}", json={"status": "done"}, headers={**SAM, "X-TR-Anyway": "this test is about something else"}))
     ok(hive.patch(f"/api/tasks/{b}", json={"status": "todo"}, headers=SAM))
     got = look(hive)
     assert got["closed"]["count"] == 0 and got["closed_by_you"] == 1
@@ -116,7 +116,7 @@ def test_my_own_closing_is_counted_not_listed_and_a_reopened_card_is_no_news(hiv
 def test_only_the_boards_the_caller_sees(hive):
     a, b = card(hive, "On web"), card(hive, "On the other board", project="secret")
     for i in (a, b):
-        ok(hive.patch(f"/api/tasks/{i}", json={"status": "done"}, headers=SAM))
+        ok(hive.patch(f"/api/tasks/{i}", json={"status": "done"}, headers={**SAM, "X-TR-Anyway": "this test is about something else"}))
     assert ids(ok(hive.get("/api/news?project=web", headers=hive.vic))["closed"]) == [a]
     assert hive.get("/api/news?project=secret", headers=hive.vic).status_code in (403, 404)
     assert hive.get("/api/news", headers=hive.vic).status_code != 200 or "On the other board" not in hive.get("/api/news", headers=hive.vic).text
@@ -144,7 +144,7 @@ def test_the_context_pack_starts_with_the_news_and_stays_in_its_budget(hive):
     read(hive)
     assert "News" not in ctx()
     for n in range(8):
-        ok(hive.patch(f"/api/tasks/{card(hive, f'Closed number {n}')}", json={"status": "done"}, headers=SAM))
+        ok(hive.patch(f"/api/tasks/{card(hive, f'Closed number {n}')}", json={"status": "done"}, headers={**SAM, "X-TR-Anyway": "this test is about something else"}))
     text = ctx()
     assert text.index("read this before you ask a person") < text.index("Next work") + 400 and "and 6 more cards closed" in text
     assert len(ctx(2000)) <= 2000

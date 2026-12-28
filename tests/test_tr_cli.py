@@ -1112,3 +1112,20 @@ def test_a_card_waits_for_a_pull_request_until_it_is_told_not_to(env):
     assert env.run("unblock", t[:8], "acme/web#8")[0] == 1
     assert "waits for nothing" in env.run("unblock", t[:8], "ACME/web#7")[1]
     assert "After the merge" in env.run("list", env.p, "--workable")[1]
+
+
+# ── the queue, look before you file, loose ends ────────────────────────────────────────────────────────────────
+def test_new_names_a_twin_and_files_with_a_reason(env):
+    for t in ("Rotate the signing key", "Dark mode for settings", "Archive old projects"):
+        env.card(t)
+    old = env.card("Export the zebra catalogue as CSV")
+    r = env.run("new", env.p, "CSV export of the zebra catalogue")
+    assert "Not filed" in str(r) and old[:8] in str(r)
+    assert "CSV export of the zebra" in str(env.run("new", env.p, "CSV export of the zebra catalogue", "--anyway", "this one is for guests"))
+    assert old[:8] in str(env.run("like", "zebra", "catalogue", "export")) and "nothing reads like that" in str(env.run("like", "qwertyuiop"))
+
+
+def test_queue_and_loose_say_what_there_is(env):
+    env.card("Merged work", prs=[{"repo": "o/app", "number": 1, "state": "merged"}])
+    assert "GitHub was never asked" in str(env.run("queue", env.p))
+    assert "no loose ends" in str(env.run("loose", env.p))

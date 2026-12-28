@@ -9,7 +9,8 @@ Standard library and the `gh` command only (it uses your GitHub sign-in; nothing
 branch is ``tr/<first 8 characters of the card id>`` or its title or body says ``card <8 characters>``. A change of state becomes
 one event on the card's timeline; a card in needs-review whose pull requests are all merged is closed, with an event saying so.
 A card that waits for a pull request (``waits_for_pr``) stops waiting, with a note, when that one is merged or closed. Each merge or
-close is also a line on the ledger (pr.merged, pr.closed), which is what ``tr-board news`` tells.
+close is also a line on the ledger (pr.merged, pr.closed), which is what ``tr-board news`` tells. Every open pull request, with a card or
+without, goes to the merge queue (POST /api/prs), which the board and ``tr-board queue`` show.
 
 Settings: HIVE (default http://127.0.0.1:8000), HIVE_TOKEN, TR_PR_REPOS (comma list; default below), GH (the gh binary).
 """
@@ -174,12 +175,14 @@ def sync(hive, gh, repos: list[str], dry_run: bool = False, log=print) -> list[s
             if isinstance(p, dict) and p.get("repo") and p.get("number"):
                 links.setdefault(c["id"], {})[(p["repo"], int(p["number"]))] = p
     fresh: dict[tuple, dict] = {}
+    read: list[str] = []
     for repo in repos:
         try:
             prs = gh.open_prs(repo)
         except Exception as exc:  # one repository out of reach must not stop the others
             log(f"skip {repo}: {exc}")
             continue
+        read.append(repo)
         for pr in prs:
             fresh[(repo, int(pr["number"]))] = pr
             hits = set(CARD_IN_BRANCH.findall(pr.get("headRefName") or "")) | set(CARD_IN_TEXT.findall((pr.get("title") or "") + "\n" + (pr.get("body") or "")))
@@ -190,6 +193,11 @@ def sync(hive, gh, repos: list[str], dry_run: bool = False, log=print) -> list[s
                 cid = by_issue.get((repo.lower(), int(n)))
                 if cid:
                     links.setdefault(cid, {}).setdefault((repo, int(pr["number"])), {"repo": repo, "number": int(pr["number"])})
+    if not dry_run and read:
+        try:                                                      # the whole queue, also the pull requests no card names
+            hive.call("POST", "/api/prs", {"repos": read, "prs": [summary(pr, repo) for (repo, _n), pr in fresh.items()]})
+        except Exception as exc:                                  # an older Hive has no such route: the cards are still kept
+            log(f"the merge queue was not saved: {exc}")
     wrote: list[str] = []
     card_by_id = {c["id"]: c for c in cards}
     for cid, mine in links.items():

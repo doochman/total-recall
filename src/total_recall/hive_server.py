@@ -766,7 +766,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         """Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it
         is a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an
         edit made from a stale copy (409). A card another agent holds on a live lease is refused (409) unless X-TR-Anyway gives the
-        reason, which goes on the timeline; a caller that does not say who it is gets a warning instead."""
+        reason, which goes on the timeline; a caller that does not say who it is gets a warning instead. An AI that moves a card to
+        done with no evidence comment, file or merged pull request on it is refused (422), with X-TR-Anyway as the way round."""
         if body.status in ("done", "rejected"):
             # A decision is a person's. The board answers it in its own session (the Explorer writes the database itself), a
             # bridge through /decide, and a person's "trash" or "done" through /act: never a status change through this route,
@@ -816,6 +817,15 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                          "metadata": {**(before.get("metadata") or {}), **(body.metadata or {})}}
                 _strict_refusal(after)
         warning = await _hold_guard(task_id, request)
+        if body.status == "done":
+            from . import proof, task_notes
+            card, me = await wq.run_read(store.get_task, task_id), _caller()
+            problem = await wq.run_read(proof.problem, db_path, card, me, body.metadata)
+            anyway = _clean_text(request.headers.get("x-tr-anyway") or "", 200)
+            if problem and not anyway:
+                raise HTTPException(status_code=422, detail=problem)
+            if problem and card:
+                task_notes.event(db_path, card["id"], f"**Closed without proof.** {anyway}", _who_wrote(request))
         try:
             ok = await wq.submit(
                 store.update_task, task_id, body.status, body.branch, body.priority, body.description,
@@ -986,6 +996,18 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             return await run_in_threadpool(task_draft.draft, str(body.get("sentence", "")), str(body.get("project") or "default"))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+
+    @app.post("/api/tasks/similar", dependencies=[Depends(require_read)])
+    async def api_task_similar(body: dict, request: Request):
+        """Look before you file: {title, description?} gives the cards you may see that read like it, best first, closed and rejected ones
+        too: {similar: [{id, title, project, status, became, score, close}]}. became says what happened to it (a decision's answer, why
+        it was rejected). close marks one worth reading before you file. Nothing is saved or refused. See similar.py."""
+        from . import similar as _s
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise HTTPException(status_code=422, detail="title is the line you would give the card")
+        person = request.scope.get("state", {}).get("tr_person")
+        return {"similar": await wq.run_read(_s.similar, db_path, title, str(body.get("description") or ""), person)}
 
     @app.post("/api/tasks/reorder", dependencies=[Depends(require_write)])
     async def api_task_reorder(body: dict):
@@ -1701,11 +1723,45 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             raise HTTPException(status_code=leaders.status_of(exc), detail=str(exc))
 
     @app.get("/api/prs", dependencies=[Depends(require_read)])
-    async def api_prs(project: str | None = None):
-        """The merge queue: every open pull request linked from a card, in the order to merge (stacks in order)."""
-        from . import task_prs
+    async def api_prs(request: Request, project: str | None = None):
+        """The merge queue: open pull requests in the order to merge, the ready ones first and a stack in its order. Without project, whoever
+        sees every board also gets the ones no card names (card is null). checked_at says when GitHub was last asked (pr_sync), stale
+        that it was more than an hour ago."""
+        from . import merge_queue
         cards = await wq.run_read(store.list_tasks, None, 10_000, project)
-        return {"queue": task_prs.queue([c for c in cards if c.get("status") != "rejected"])}
+        person = request.scope.get("state", {}).get("tr_person") or {}
+        return await wq.submit(merge_queue.read, db_path, [c for c in cards if c.get("status") != "rejected"],
+                               not project and person.get("projects") is None)
+
+    @app.post("/api/prs", dependencies=[Depends(require_write)])
+    async def api_prs_save(body: dict, request: Request):
+        """What GitHub has open now, from pr_sync after each pass, for admins: {repos: [owner/name], prs: [{repo, number, url, title,
+        state, base, head}]}. It replaces what the last pass said."""
+        from . import merge_queue
+        _admin_only(request)
+        try:
+            return await wq.submit(merge_queue.save, db_path, body, _who_wrote(request))
+        except merge_queue.QueueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    @app.get("/api/loose-ends", dependencies=[Depends(require_read)])
+    async def api_loose_ends(request: Request, project: str | None = None):
+        """Cards whose status is probably not true any more: merged but still open (landed), in progress though nobody has held them for a
+        day (unheld), and closed by an AI in the last 14 days without proof (unproven)."""
+        from . import proof
+        return await wq.submit(proof.loose_ends, db_path, project, request.scope.get("state", {}).get("tr_person"))
+
+    @app.post("/api/loose-ends", dependencies=[Depends(require_write)])
+    async def api_loose_ends_tidy(body: dict, request: Request):
+        """Put a group right, for admins: {key: landed|unheld, ids?, project?, apply}. landed closes the cards, unheld puts them back in to
+        do. Without apply it says what would change. It is one bulk change: /api/bulk/{batch}/undo takes it back."""
+        from . import proof
+        _admin_only(request)
+        try:
+            return await _bulk(proof.tidy, body.get("key"), _who_wrote(request), body.get("ids"), body.get("project") or None, None,
+                               body.get("apply") is True)
+        except proof.ProofError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
 
     @app.post("/api/shelf", dependencies=[Depends(require_write)])
     async def api_shelf(days: int = 30, project: str | None = None, apply: bool = False, by: str = "groom"):

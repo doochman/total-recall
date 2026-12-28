@@ -6,6 +6,17 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### A queue that keeps itself, a look before you file, and done means proven
+- **An AI now needs proof to close a card (on by default).** Moving a card to done as a named AI is refused (422) unless the card has an
+  evidence comment, an attached file or a merged pull request. `X-TR-Anyway: <why>` (`--anyway`) goes round it and is written on the timeline. People
+  and callers that do not name an AI are not held to it. Switch it off in **Settings › Loop**.
+- **Loose ends** on the board, `tr-board loose` and `GET/POST /api/loose-ends`: merged but still open, in progress with no holder and no open
+  pull request, closed by an AI without proof. The first two are put right in one press, with an undo.
+- **The merge queue** on the board, `tr-board queue` and `GET /api/prs`: `pr_sync` saves every open pull request on each pass, with a card or
+  without. Ready ones first, stacked ones in order, and when GitHub was last asked.
+- **Look before you file**: `POST /api/tasks/similar` and `tr-board like` find the cards that read like yours, whatever became of them. The board
+  shows them under a title as you type; `tr-board new` and the MCP's `propose` stop once and name a very close one.
+
 ### The leaderboard: weeks, months and years, with charts
 - **Week, Month or Year** at the top of the Leaderboard. Every number, person, highlight and the copied text follow it; the address keeps
   it (`?view=leaderboard&period=month&at=2026-12`), Back steps out again, and old `?week=` links still work.

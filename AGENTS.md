@@ -55,6 +55,9 @@ src/total_recall/
                         who holds a card, and the refusal when another agent changes a held one
   bulk.py               many cards in one go: dry run, reason on each timeline, undo; saying whose cards an import brought in
   news.py               what changed on a board since a caller looked, from the ledger (table news_seen: where each caller stopped reading)
+  similar.py            the cards that read like this text, on every board the caller sees (POST /api/tasks/similar). It shows; callers decide to stop
+  proof.py              an AI closes a card only with proof on it, and the loose ends: cards whose status is probably not true any more
+  merge_queue.py        every open pull request, from the snapshot pr_sync saves (GET /api/prs); the order is task_prs.queue
   task_join.py          joining a card into another that is the same work: what moves, what is refused, the undo (table task_joins)
   signin.py, signin_web.py   sign-in with a verified email (Google, GitHub, an emailed link): sessions, moving link-only people, the
                         sign-in pages. Off until configured (docs/HOSTING.md)

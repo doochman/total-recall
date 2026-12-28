@@ -135,7 +135,7 @@ def test_the_whole_request_from_one_team_to_another(org):
     assert got["id"] == rid
     assert h.post(f"/api/tasks/{rid}/handoff", json={"summary": "GET /export?month=YYYY-MM returns CSV; see api/export.py"},
                   headers=org["raj"]).status_code == 200
-    assert h.patch(f"/api/tasks/{rid}", json={"status": "done"}, headers=org["raj"]).status_code == 200
+    assert h.patch(f"/api/tasks/{rid}", json={"status": "done"}, headers={**org["raj"], "X-TR-Anyway": "this test is about something else"}).status_code == 200
     # 4. Maya's card is workable again, and her agent reads what they handed in
     pack = h.get(f"/api/tasks/{org['card']}/context", headers=org["maya"]).json()["text"]
     assert "GET /export?month=YYYY-MM returns CSV" in pack

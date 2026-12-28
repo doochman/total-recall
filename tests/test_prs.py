@@ -126,6 +126,26 @@ class TestSync:
         pr_sync.sync(HiveOverClient(hive), gh, ["o/r"], log=lambda *_: None)
         assert hive.get(f"/api/tasks/{t}").json()["metadata"]["pr_state"] == "green"
 
+    def test_every_open_pull_request_goes_to_the_queue_with_a_card_or_without(self, hive):
+        cid, gh = card(hive, "Named"), FakeGH()
+        gh.open = {("o/r", 1): gh_pr(1, f"tr/{cid[:8]}"), ("o/r", 2): gh_pr(2, "bot/packages")}
+        pr_sync.sync(HiveOverClient(hive), gh, ["o/r"], log=lambda *_: None)
+        got = hive.get("/api/prs").json()
+        assert {(p["number"], (p["card"] or "")[:8]) for p in got["queue"]} == {(1, cid[:8]), (2, "")} and got["repos"] == ["o/r"] and not got["stale"]
+        gh.open = {}
+        pr_sync.sync(HiveOverClient(hive), gh, ["o/r"], log=lambda *_: None, dry_run=True)
+        assert len(hive.get("/api/prs").json()["queue"]) == 2                    # a dry run saves nothing
+
+    def test_a_hive_that_does_not_know_the_queue_still_gets_its_cards(self, hive):
+        class Old(HiveOverClient):
+            def call(self, method, path, body=None):
+                if path == "/api/prs":
+                    raise RuntimeError("404")
+                return super().call(method, path, body)
+        cid, gh = card(hive, "Named"), FakeGH()
+        gh.open = {("o/r", 1): gh_pr(1, f"tr/{cid[:8]}")}
+        assert len(pr_sync.sync(Old(hive), gh, ["o/r"], log=lambda *_: None)) == 1
+
     def test_dry_run_writes_nothing(self, hive):
         t = card(hive, "dry")
         gh = FakeGH()
