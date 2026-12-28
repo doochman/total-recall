@@ -12,7 +12,7 @@ curl -s -X POST "$H/api/timers/my-loop?minutes=50&owner=my-model-name"     # the
 
 # 0. Read the news: decisions answered, pull requests merged or closed, cards closed, your cards that others changed.
 #    Do it again before you ask a person anything: the answer, or the merge, may be there already.
-curl -s "$H/api/news?project=command-center&since=2h" -H "X-TR-Agent: my-model-name"
+curl -s "$H/api/news?project=web&since=2h" -H "X-TR-Agent: my-model-name"
 
 # 1. Claim. Say who you are and how strong you are. You get the soonest card you may work:
 #    nothing blocked, never a decision, never a card the linter rejects, and only a card whose recommended model is at or below yours.
