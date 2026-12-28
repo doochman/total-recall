@@ -50,6 +50,12 @@ const URL = process.env.BOARD || 'http://127.0.0.1:7410/board';
     const r = await p.evaluate(() => { const b = document.querySelector('.drawer').getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; });
     return { x: Math.round(r.x), y: 0, width: Math.round(r.width), height: Math.round(r.y + r.height) };
   } });
+  // The leaderboard and the roadmap: the demo's own people and dates, from the top of the page to the end of its main part.
+  await shot('leaderboard', { w: 1360, h: 1400, prep: async (p) => {
+    await p.goto(URL + '?view=leaderboard&period=month', { waitUntil: 'networkidle' }); await p.waitForTimeout(1500);
+    return undefined;
+  } });
+  await shot('roadmap', { w: 1360, h: 860, prep: async (p) => { await p.goto(URL + '?view=roadmap', { waitUntil: 'networkidle' }); await p.waitForTimeout(1000); } });
   // Settings, People: who sees which board, and what each role can do.
   await shot('settings-team', { w: 1360, h: 820, prep: async (p) => { await p.evaluate(() => openSettings('team')); await p.waitForTimeout(800); } });
   // The GIF: decide the top card (its recommendation is picked), Undo shows, the count drops, then the board.

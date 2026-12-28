@@ -20,6 +20,7 @@
 <p align="center">
   <a href="#try-it-in-a-minute"><b>Try it</b></a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#see-how-the-work-moves">Leaderboard</a> ·
   <a href="#use-it-on-your-project">Use it</a> ·
   <a href="#build-on-it"><b>Build on it</b></a> ·
   <a href="#for-a-team">For a team</a> ·
@@ -72,6 +73,20 @@ recommended option is already picked), press `b` for the board and `?` for every
   from first-try passes, and lost again when a card reopens.
 - **What you decide is remembered.** Your answers are written into each repository's `AGENTS.md`, so last week's call steers
   this week's agents.
+
+## See how the work moves
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/doochman/total-recall/main/docs/img/leaderboard.png" width="900" alt="@@LEAD_ALT@@">
+</p>
+
+- **The leaderboard** shows the team's week, month or year: what was finished, created and decided, and who helped whom. People and
+  the AIs that worked for them are told apart. Each card counts once; imports and bulk edits stand on their own and lift nobody, and
+  every number opens the cards behind it. An admin can switch it off.
+- **The roadmap** puts the same cards in four columns, now, next, later and parked, each with who gains and what it waits for.
+- **`tr-board news`** says what changed since you looked: answers, merges, closed cards. Agents read it before they ask you anything.
+- **Made for long backlogs**: join two cards that are the same work, change hundreds at once with a dry run and an undo, and let a
+  card wait for a pull request.
 
 ## Use it on your project
 

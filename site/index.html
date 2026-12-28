@@ -224,6 +224,26 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
       </div>
 
       <div class="stop reveal">
+        <div class="frame"><img src="img/leaderboard.png" width="@@LW@@" height="@@LH@@" loading="lazy" alt="@@LEAD_ALT@@"></div>
+        <div>
+          <span class="num-step">THE LEADERBOARD</span>
+          <h3>Who moved the work, by week, month and year</h3>
+          <p>What was finished, created and decided, and who helped whom. People and the AIs that worked for them are told
+            apart, and every number opens the cards behind it.</p>
+          <p class="small">Each card counts once. Imports and bulk edits stand on their own and lift nobody. An admin can switch it off.</p>
+        </div>
+      </div>
+      <div class="stop reveal">
+        <div class="frame"><img src="img/roadmap.png" width="@@RW@@" height="@@RH@@" loading="lazy" alt="@@ROAD_ALT@@"></div>
+        <div>
+          <span class="num-step">THE ROADMAP</span>
+          <h3>Now, next, later, and what waits</h3>
+          <p>The same cards in the order you mean to do them: who gains from each, how much it is worth, and what it waits
+            for. No second list to keep up to date.</p>
+          <p class="small"><code>tr-board news</code> says what changed since you looked, so agents do not ask what you already answered.</p>
+        </div>
+      </div>
+      <div class="stop reveal">
         <div class="frame"><img src="img/settings-team.png" width="2720" height="1640" loading="lazy" alt="Settings, People: Alex, the admin at this computer, sees every board; Maya Chen is a maintainer of web-app, Priya Raman a viewer of api and web-app, Sam Okafor a guest of api. Below, what each role can do."></div>
         <div>
           <span class="num-step">YOUR TEAM</span>
@@ -266,7 +286,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
     <div class="grid g4">
       <div class="card reveal"><div class="ico" aria-hidden="true">⇄</div><h3>REST</h3><p>Cards, decisions, people and
         boards. <a href="docs/reference.html">Every route</a>, with its parameters and a curl line.</p></div>
-      <div class="card reveal"><div class="ico" aria-hidden="true">✦</div><h3>MCP</h3><p>Nine work tools for any agent
+      <div class="card reveal"><div class="ico" aria-hidden="true">✦</div><h3>MCP</h3><p>Ten work tools for any agent
         host, over stdio or Streamable HTTP at <code>/mcp/work</code>. <a href="docs/work-mcp.html">The tools</a></p></div>
       <div class="card reveal"><div class="ico" aria-hidden="true">↯</div><h3>Webhooks</h3><p>A signed POST to your URL
         for every change: a claim, a decision, a merge. <a href="docs/webhooks.html">Signing</a></p></div>
@@ -315,8 +335,8 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
     <div class="grid g2 mat2">
       <div class="card"><h3>How the tests run</h3><p>About 260 tests call functions directly; about 760 drive the API or the board in process,
         with each person's own token; about 520 are in files that also start real processes: the Hive, the board, the CLI, the
-        work MCP over stdio. Every API example on this site is run again on each build. A browser check of the board at desk and
-        phone width is run by hand before a release, not in CI yet.</p></div>
+        work MCP over stdio. Every API example on this site is run again on each build. The board itself is opened in a real browser, at desk and
+        phone width, on every build.</p></div>
       <div class="card"><h3>What is covered least</h3><p>The older memory library (the local sync, the sandbox, the first server:
         4% to 34%), and the paths that need outside services: email sign-in, Slack and Trello. Covered best: card writes, the context pack and the inbox (97%), decisions (96%), access rules (94%), teams (91%) and the
         Hive's API (89%).</p></div>
@@ -375,7 +395,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
             <li class="b"><span>Export any board as Markdown or JSON</span></li>
             <li class="n"><span>One outside squad, joined in under ten minutes</span></li>
             <li class="n"><span>An hour-long run on a real VM</span></li>
-            <li class="n"><span>The board's browser checks in CI</span></li>
+            <li class="b"><span>The board's browser checks in CI</span></li>
           </ul>
           <p class="gate"><b>Gate:</b> an outside squad joins in under 10 minutes and keeps using it for two weeks. <b>Now:</b> not started.</p>
         </div>
