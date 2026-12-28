@@ -189,7 +189,7 @@ yet proven with a second daily user or a second team. Measured on 28 December 20
 
 | | |
 |---|---|
-| Tests | 1,718 pass in CI on Python 3.10 to 3.13, none failing; CodeQL and OpenSSF Scorecard on every change |
+| Tests | 1,698 pass in CI on Python 3.10 to 3.13, none failing, and the board is tested in a real browser; CodeQL and OpenSSF Scorecard on every change |
 | Coverage, everything | 77% of lines, 72% of branches (the package, the board and the scripts; CI fails below 70%) |
 | Coverage, the backlog | 90% of lines, 85% of branches (the API, access rules, teams, cards, the inbox, the leaderboard, the board) |
 | How tests run | about 260 call functions directly, 850 drive the API or the board with each person's token, 610 are in files that start real processes |
