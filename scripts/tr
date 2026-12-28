@@ -29,7 +29,8 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr who [project] [--all]                counts: whose cards, which AI, held now, holds that ran out or that nobody has
     tr let-go <id> [reason]                 end the hold on a card (its holder's person, or an admin): back to the queue, free to take
     tr bulk <file.json|file.jsonl> --reason "..." [--apply] [--close]
-                                            many cards at once (admins), a dry run unless --apply: {id, status?, priority?, metadata?, reason}
+                                            many cards at once (admins), a dry run unless --apply: {id, title?, status?, priority?, epic?,
+                                            blocked_by? (the whole list), above? / below? (text around the description), metadata?, reason}
                                             or triage verdicts {id, verdict, why, ...}, kept on the card as metadata.verdict (--close also
                                             closes the ones judged done, duplicate, merge or obsolete)
     tr bulk list | tr bulk undo <batch>     what was changed in bulk, and putting it back
@@ -421,6 +422,9 @@ def verdict_change(v, close):
 def print_batch(r, did, would):
     for c in r['left_out']:
         print(f"  left out {str(c.get('id'))[:8]} {str(c.get('title', ''))[:60]}: {c['left_out']}")
+    for c in r['cards']:
+        if c.get('kept'):
+            print(f"  put back in part {c['id'][:8]} {c['title'][:60]}: left as it is, changed since: {', '.join(c['kept'])}")
     print(f"{did if r['applied'] else would} {r['count']} card(s), {len(r['left_out'])} left out"
           + (f"; batch {r['batch']} (undo: tr-board bulk undo {r['batch']})" if r['applied'] and did != 'put back' else ''))
     if not r['applied']:

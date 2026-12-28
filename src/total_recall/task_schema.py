@@ -16,7 +16,7 @@ A card with no tier is treated as ``frontier``: it is never offered to a weaker 
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Callable, Iterable
 
 SPRINTS = ("S1", "S2", "later")
 PRIORITY_BANDS = {"S1": (1, 99), "S2": (100, 199), "later": (200, 10**9)}   # lower is sooner; the band follows the sprint
@@ -53,6 +53,21 @@ def _section(desc: str, word: str) -> bool:
     rest = re.split(r"\n\s*(?:#+\s|\*\*[A-Z])", (desc or "")[m.end():], maxsplit=1)[0]
     rest = re.sub(r"^[\s.:*#\-]+", "", rest).strip()
     return len(rest) >= 8 and not rest.startswith("(")
+
+
+def wait_circle(start: str, waits_for: Callable[[str], Iterable[str]]) -> list[str] | None:
+    """A way from ``start`` back to itself through cards that wait for each other, as ids, or None. ``waits_for(id)`` is what a card waits
+    for: nothing for a closed one."""
+    stack, seen = [(start, [start])], set()
+    while stack:
+        at, path = stack.pop()
+        for n in waits_for(at):
+            if n == start:
+                return path
+            if n not in seen:
+                seen.add(n)
+                stack.append((n, path + [n]))
+    return None
 
 
 def lint(task: dict[str, Any], known_ids: set[str] | None = None) -> list[dict[str, str]]:

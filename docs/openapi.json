@@ -1154,7 +1154,7 @@
     ]
    },
    "post": {
-    "description": "Change many cards at once, for admins: {changes: [{id, status?, priority?, metadata?, reason?}], reason, apply}. Without\napply nothing is written: the answer lists what would change and what is left out, and why. See bulk.py.",
+    "description": "Change many cards at once, for admins: {changes: [{id, title?, status?, priority?, epic?, blocked_by?, metadata?, above?,\nbelow?, reason?}], reason, apply}. above and below put a block of text before or after the description; blocked_by is the whole\nlist from now on. Without apply nothing is written: the answer lists what would change and what is left out, and why. See\nbulk.py.",
     "operationId": "api_bulk_api_bulk_post",
     "requestBody": {
      "content": {
@@ -1240,7 +1240,7 @@
   },
   "/api/bulk/{batch}/undo": {
    "post": {
-    "description": "Put a batch's cards back as they were. A card changed since keeps its change and is listed in left_out.",
+    "description": "Put a batch's cards back as they were. What somebody changed since stays: such a card is listed in left_out, or, put back in\npart, says so in kept.",
     "operationId": "api_bulk_undo_api_bulk__batch__undo_post",
     "parameters": [
      {

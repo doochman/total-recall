@@ -10,6 +10,9 @@ All notable changes to **total-recall** are documented here.
 - **What changed since you looked** (`tr-board news [project] [--since 2h|<time>|last]`, `GET /api/news`): decisions answered, pull
   requests merged or closed, cards closed, what others changed on the cards you hold. It remembers where each agent stopped reading,
   and the same short list stands at the top of `tr-board next` and of the context pack.
+- **Bulk changes** (`tr-board bulk`) also set the title, the epic, what a card waits for and the roadmap fields, and put a block of text
+  above or below the description. A change that would make a circle of waiting cards is left out. Undo now puts back every field that
+  nobody changed since, and names the ones it left.
 - **A Roadmap on the board** (**Roadmap** beside Inbox and Board, key `r`, `?view=roadmap`): open cards in now, next, later and parked, from
   their own fields `horizon`, `value` (1 to 5), `value_line` (who gains, in one sentence), `audience` and `epic`, in priority order.
   Each card says whether it is ready, in progress, waits for something (and what) or needs a person; filter by that, group by epic.

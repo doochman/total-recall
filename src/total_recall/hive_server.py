@@ -1427,8 +1427,10 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/bulk", dependencies=[Depends(require_write)])
     async def api_bulk(body: dict, request: Request):
-        """Change many cards at once, for admins: {changes: [{id, status?, priority?, metadata?, reason?}], reason, apply}. Without
-        apply nothing is written: the answer lists what would change and what is left out, and why. See bulk.py."""
+        """Change many cards at once, for admins: {changes: [{id, title?, status?, priority?, epic?, blocked_by?, metadata?, above?,
+        below?, reason?}], reason, apply}. above and below put a block of text before or after the description; blocked_by is the whole
+        list from now on. Without apply nothing is written: the answer lists what would change and what is left out, and why. See
+        bulk.py."""
         from . import bulk as _b
         _admin_only(request)
         return await _bulk(_b.changes, body.get("changes"), body.get("reason"), _who_wrote(request), body.get("apply") is True)
@@ -1442,7 +1444,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/bulk/{batch}/undo", dependencies=[Depends(require_write)])
     async def api_bulk_undo(batch: str, request: Request):
-        """Put a batch's cards back as they were. A card changed since keeps its change and is listed in left_out."""
+        """Put a batch's cards back as they were. What somebody changed since stays: such a card is listed in left_out, or, put back in
+        part, says so in kept."""
         from . import bulk as _b
         _admin_only(request)
         return await _bulk(_b.undo, batch, _who_wrote(request))

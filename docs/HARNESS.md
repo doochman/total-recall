@@ -136,6 +136,10 @@ and the link in the address bar keeps them.
 in one go, with the reason on every timeline, and prints a batch number. `tr-board bulk undo <batch>` puts back what nobody has changed
 since. One line per card: `{"id": "...", "priority": 210, "metadata": {"epic": "B"}, "reason": "..."}`, or a triage verdict
 `{"id": "...", "verdict": "keep", "why": "..."}` (`--close` also closes what is done, a duplicate, merged into another or obsolete).
+A line may also set `title`, `epic`, `blocked_by` (the whole list from now on), `waits_for_pr`, `horizon`, `value`, `value_line`,
+`audience`, `badge`, `sprint`, `size`, `stage` and `model_tier` beside the id, and add a block of text with `above` or `below` the
+description, which it never replaces. A change that would make a card wait for itself, through any number of others, is left out. Undo
+works field by field: what somebody changed since stays and is named, and a block is taken out of a text that was edited elsewhere.
 Decisions, a person's own steps, requests between teams and cards somebody holds are left out and listed.
 
 **What changed since you looked.** `tr-board news [project]` says it in a few lines: decisions answered (with the answer), pull requests

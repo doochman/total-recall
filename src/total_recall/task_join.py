@@ -21,7 +21,7 @@ import time
 import uuid
 from typing import Any, Mapping
 
-from . import people, task_events, task_files, task_notes, task_ops, task_prs, who
+from . import people, task_events, task_files, task_notes, task_ops, task_prs, task_schema, who
 from .redact import redact_text
 
 CLOSED = ("done", "rejected")
@@ -89,21 +89,12 @@ def _joined_into(conn: sqlite3.Connection, card: str) -> str | None:
 
 def _wait_circle(conn: sqlite3.Connection, start: str, waits: Mapping[str, list[str]]) -> list[str] | None:
     """A way from ``start`` back to itself through open cards that wait for each other; ``waits`` overrides what is stored."""
-    stack, seen = [(start, [start])], set()
-    while stack:
-        at, path = stack.pop()
+    def of(at: str) -> list[str]:
         if at in waits:
-            nexts = waits[at]
-        else:
-            card = task_ops.get(conn, at)
-            nexts = _blockers(card) if card and card["status"] not in CLOSED else []
-        for n in nexts:
-            if n == start:
-                return path
-            if n not in seen:
-                seen.add(n)
-                stack.append((n, path + [n]))
-    return None
+            return waits[at]
+        card = task_ops.get(conn, at)
+        return _blockers(card) if card and card["status"] not in CLOSED else []
+    return task_schema.wait_circle(start, of)
 
 
 def _check(conn: sqlite3.Connection, src: dict[str, Any], dst: dict[str, Any], me: Mapping[str, Any] | None, anyway: str) -> None:
