@@ -83,6 +83,49 @@ class ActionError(ValueError):
     pass
 
 
+def may_let_go(db_path: str, task_id: str, caller: dict[str, Any] | None, admin: bool) -> str | None:
+    """Why this caller may not end the hold on a card, or None. Its holder's person may, with any of their agents, and an admin."""
+    from . import who
+    conn = sqlite3.connect(db_path, timeout=5)
+    try:
+        row = conn.execute("SELECT status, metadata_json FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if row is None:
+            raise ActionError("no such task")
+        by = str(json.loads(row[1] or "{}").get("claimed_by") or "")
+        if row[0] != "in-progress":
+            raise ActionError(f"it is {row[0]}: nobody holds it")
+        if admin or not by or who.is_theirs(caller, who.read(conn, task_id, "held"), by):
+            return None
+        return f"Held by {by}: they or an admin can let it go."
+    finally:
+        conn.close()
+
+
+def let_go(db_path: str, task_id: str, by: str, reason: str = "") -> dict[str, Any]:
+    """End the hold on a card in progress: back to the queue, in its normal place, free for anyone. Whose hold it was stays on the
+    timeline. Unlike a release it asks nobody anything."""
+    from . import task_events, task_notes, who
+    conn = sqlite3.connect(db_path, timeout=5)
+    try:
+        row = conn.execute("SELECT status, metadata_json FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if row is None:
+            raise ActionError("no such task")
+        if row[0] != "in-progress":
+            raise ActionError(f"it is {row[0]}: nobody holds it")
+        meta, now = json.loads(row[1] or "{}"), time.time()
+        was = meta.get("claimed_by")
+        for k in ("claimed_by", "claimed_at", "lease_expires", "released"):
+            meta.pop(k, None)
+        conn.execute("UPDATE tasks SET status = 'todo', metadata_json = ?, updated_at = ? WHERE id = ?", (json.dumps(meta), now, task_id))
+        who.drop(conn, task_id, "held")
+        task_events.record(conn, "act.let-go", task_id, by, {"from": "in-progress", "to": "todo", "held_by": was, "text": reason[:200]}, at=now)
+        conn.commit()
+    finally:
+        conn.close()
+    task_notes.event(db_path, task_id, "**Let go.** " + (f"It was held by {was}. " if was else "Nobody held it. ") + "Free to take." + (f" {reason}" if reason else ""), by)
+    return {"action": "let-go", "status": "todo", "was_held_by": was}
+
+
 def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a person") -> dict[str, Any]:
     """Do what a person chose for a card. Returns {"action", "status"}; the timeline says who and why."""
     from . import task_notes
@@ -147,7 +190,9 @@ def act(db_path: str, task_id: str, action: str, text: str = "", by: str = "a pe
             raise ActionError("something else needs a sentence saying what")
         meta = {k: v for k, v in meta.items() if v is not None}
         conn.execute("UPDATE tasks SET status = ?, metadata_json = ?, updated_at = ? WHERE id = ?", (new_status, json.dumps(meta), now, task_id))
-        from . import task_events
+        from . import task_events, who
+        if not meta.get("claimed_by"):
+            who.drop(conn, task_id, "held")
         task_events.record(conn, f"act.{action}", task_id, by, {"from": status, "to": new_status, "text": text[:200]}, at=now)
         conn.commit()
     finally:

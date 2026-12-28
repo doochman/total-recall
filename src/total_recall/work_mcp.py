@@ -5,7 +5,8 @@
     POST /mcp/work on the Hive       the same tools over HTTP, for agents that cannot run a local command (no ``attach``)
 
 Environment: HIVE (default http://127.0.0.1:8000), HIVE_TOKEN (sent as a Bearer token when set), TR_AGENT (the agent name;
-every tool that writes also takes an ``agent`` argument).
+every tool that writes also takes an ``agent`` argument), TR_AI (the model, when the agent name does not say it), TR_PERSON (whose
+agent this is, for the shared token only: a personal token already proves it).
 
 There is deliberately no decide tool: agents never answer decisions (AGENTS.md). ``inbox`` shows what waits on a person.
 ``find`` reads the backlog and ``propose`` files what an agent found as a new card (or raises a decision as options for a person),
@@ -23,6 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.header import Header
 from typing import Any
 
 RULES = (
@@ -39,7 +41,7 @@ _REC = {"type": "string", "description": "The key of the option you recommend; s
 TIERS = ("local", "capable", "frontier")
 
 _STR = {"type": "string"}
-_AGENT = {"type": "string", "description": "Agent name for this call (default: the TR_AGENT env var, else 'agent')."}
+_AGENT = {"type": "string", "description": "Who is calling: your model name, e.g. claude-opus-5-6 (default: the TR_AGENT env var, else 'agent'). The card shows it as the AI; the person comes from the token."}
 _CARD = {"type": "string", "description": "Card id, or its first 6+ characters (the 8-character short form works)."}
 
 TOOLS: list[dict[str, Any]] = [
@@ -176,6 +178,8 @@ _REMOTE: contextvars.ContextVar[bool] = contextvars.ContextVar("work_mcp_remote"
 _WHO: contextvars.ContextVar[str] = contextvars.ContextVar("work_mcp_agent", default="")   # the agent of the call in hand
 # Over HTTP, the caller's X-TR-Agent header names the agent when a tool call does not: one header, every change signed.
 _CALLER: contextvars.ContextVar[str] = contextvars.ContextVar("work_mcp_caller", default="")
+_SAID: contextvars.ContextVar[dict | None] = contextvars.ContextVar("work_mcp_said", default=None)   # its X-TR-Person and X-TR-AI, over HTTP
+_CLIENT = [""]   # over stdio: the name the MCP client gave at initialize ("claude-code"), when nothing better says which AI this is
 
 
 class WorkError(Exception):
@@ -196,6 +200,20 @@ def _agent(args: dict) -> str:
     return str(args.get("agent") or _CALLER.get() or os.environ.get("TR_AGENT") or "agent")
 
 
+def _identity() -> dict[str, str]:
+    """The person and the AI this call says it is for. With a personal token the Hive takes the person from the token and ignores
+    the one named here; on the shared token it is kept as stated, not signed in."""
+    if _REMOTE.get():
+        return {k: v for k, v in (_SAID.get() or {}).items() if v}
+    ai = os.environ.get("TR_AI") or ("" if _who_ai(_WHO.get()) else _CLIENT[0])
+    return {k: v for k, v in (("X-TR-Person", os.environ.get("TR_PERSON", "").strip()), ("X-TR-AI", ai)) if v}
+
+
+def _who_ai(agent: str) -> str:
+    from .who import ai_name
+    return ai_name(agent)
+
+
 def http(method: str, path: str, body: dict | None = None, raw: bytes | None = None) -> Any:
     """One call to the Hive; JSON in (or the raw bytes of a file), JSON out."""
     headers = {} if raw is not None else {"Content-Type": "application/json"}
@@ -203,6 +221,7 @@ def http(method: str, path: str, body: dict | None = None, raw: bytes | None = N
         headers["Authorization"] = f"Bearer {_token()}"
     if _WHO.get():
         headers["X-TR-Agent"] = _WHO.get()   # so the ledger names the agent on every change, not "api"
+    headers.update({k: v if v.isascii() or _REMOTE.get() else Header(v, "utf-8").encode() for k, v in _identity().items()})
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(_hive() + path, data=data, method=method, headers=headers)
     try:
@@ -293,8 +312,19 @@ def _row(t: dict) -> dict:
     m = t.get("metadata") or {}
     return {"id": t["id"][:8], "status": t.get("status"), "priority": t.get("priority"), "title": t.get("title"),
             "epic": m.get("epic"), "badge": m.get("badge"), "kind": m.get("kind"),
-            "held_by": m.get("claimed_by") if t.get("status") == "in-progress" else None,
+            "made_by": ((t.get("who") or {}).get("made") or {}).get("text"), "held_by": held_by(t),
             "shelved": bool(m.get("shelf")) or None, "blocked": bool(t.get("open_blockers")) or None}
+
+
+def held_by(t: dict) -> str | None:
+    """Who holds a card in progress, in the Hive's words; also when nobody does or the lease ran out: then it is free to take."""
+    h = (t.get("who") or {}).get("held")
+    if h:
+        if h.get("state") != "held":
+            return h.get("text")
+        agent, person = str(h.get("agent") or ""), str(h.get("person") or "")
+        return agent if not person or person in agent else f"{agent} ({person})"       # the agent's own name, so it knows itself
+    return (t.get("metadata") or {}).get("claimed_by") if t.get("status") == "in-progress" else None
 
 
 def when(at: Any) -> str | None:
@@ -314,7 +344,8 @@ def brief(task: dict) -> dict:
     m = task.get("metadata") or {}
     out = {"id": task.get("id"), "short": str(task.get("id") or "")[:8], "title": task.get("title"), "status": task.get("status"),
            "priority": task.get("priority"), "project": m.get("project"), "epic": m.get("epic"), "badge": m.get("badge"),
-           "held_by": m.get("claimed_by"), "lease_until": when(m.get("lease_expires")),
+           "made_by": ((task.get("who") or {}).get("made") or {}).get("text"),
+           "held_by": held_by(task), "lease_until": when(m.get("lease_expires")),
            "open_blockers": [b[:8] for b in task.get("open_blockers") or []], "branch": task.get("branch")}
     return out
 
@@ -602,6 +633,8 @@ def handle(msg: dict) -> dict | None:
         return None
     if method == "initialize":
         asked = params.get("protocolVersion")
+        if not _REMOTE.get():
+            _CLIENT[0] = str((params.get("clientInfo") or {}).get("name") or "")[:60]
         return ok({"protocolVersion": asked if asked in SUPPORTED else PROTOCOL, "capabilities": {"tools": {"listChanged": False}},
                    "serverInfo": {"name": "total-recall-work", "version": "0.1.0"},
                    "instructions": RULES})
@@ -626,13 +659,15 @@ def handle(msg: dict) -> dict | None:
 MAX_BATCH = 50   # messages in one HTTP batch: each may call the Hive, so a batch is bounded
 
 
-def handle_remote(msg: Any, base: str, token: str, agent: str = "") -> Any:
+def handle_remote(msg: Any, base: str, token: str, agent: str = "", said: dict | None = None) -> Any:
     """One JSON-RPC message (or a batch) that arrived over HTTP: the tools call the Hive at base with the caller's token.
-    agent is the caller's X-TR-Agent header: the name a tool call signs with when it does not give one.
+    agent is the caller's X-TR-Agent header: the name a tool call signs with when it does not give one. said holds its X-TR-Person
+    and X-TR-AI headers, passed on as they came.
     Run it in a worker thread: the tools make blocking HTTP calls back to the Hive."""
     _CONN.set((base.rstrip("/"), token))
     _REMOTE.set(True)
     _CALLER.set(str(agent or "").strip()[:60])
+    _SAID.set({k: str(v).strip()[:80] for k, v in (said or {}).items() if v})
     if isinstance(msg, list):
         if not msg or len(msg) > MAX_BATCH:
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": f"a batch holds 1 to {MAX_BATCH} messages"}}

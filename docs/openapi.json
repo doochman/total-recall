@@ -613,6 +613,48 @@
     ]
    }
   },
+  "/api/attributions": {
+   "post": {
+    "description": "An admin says whose the cards of one import are: {source, until, person, reason, apply}. until (a date) is required, so a\nlater import is nobody's until someone says so. Undone like any batch: POST /api/bulk/{batch}/undo.",
+    "operationId": "api_attribute_api_attributions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Attribute",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
   "/api/boards": {
    "get": {
     "description": "The boards the caller sees (a person's token: their boards only), with card counts.",
@@ -1092,6 +1134,66 @@
     ]
    }
   },
+  "/api/bulk": {
+   "get": {
+    "description": "The batches applied so far, newest first, and which were undone.",
+    "operationId": "api_bulk_list_api_bulk_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Api Bulk List",
+    "tags": [
+     "Memory (older)"
+    ]
+   },
+   "post": {
+    "description": "Change many cards at once, for admins: {changes: [{id, status?, priority?, metadata?, reason?}], reason, apply}. Without\napply nothing is written: the answer lists what would change and what is left out, and why. See bulk.py.",
+    "operationId": "api_bulk_api_bulk_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Bulk",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
   "/api/bulk-store": {
    "post": {
     "description": "Store multiple memories in a single request.",
@@ -1131,6 +1233,47 @@
      }
     },
     "summary": "Api Bulk Store",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
+  "/api/bulk/{batch}/undo": {
+   "post": {
+    "description": "Put a batch's cards back as they were. A card changed since keeps its change and is listed in left_out.",
+    "operationId": "api_bulk_undo_api_bulk__batch__undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "batch",
+      "required": true,
+      "schema": {
+       "title": "Batch",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Bulk Undo",
     "tags": [
      "Memory (older)"
     ]
@@ -3079,7 +3222,7 @@
     ]
    },
    "patch": {
-    "description": "Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it\nis a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an\nedit made from a stale copy (409).",
+    "description": "Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it\nis a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an\nedit made from a stale copy (409). A card another agent holds on a live lease is refused (409) unless X-TR-Anyway gives the\nreason, which goes on the timeline; a caller that does not say who it is gets a warning instead.",
     "operationId": "api_task_update_api_tasks__task_id__patch",
     "parameters": [
      {
@@ -3731,6 +3874,57 @@
     ]
    }
   },
+  "/api/tasks/{task_id}/let-go": {
+   "post": {
+    "description": "End the hold on a card in progress, so anyone may take it: for its holder's person (with any of their agents) and for\nadmins. It goes back to the queue in its normal place; to give your own card back with a question, use /release.",
+    "operationId": "api_task_let_go_api_tasks__task_id__let_go_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reason",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Reason",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Let Go",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
   "/api/tasks/{task_id}/release": {
    "post": {
     "description": "Give a held card back. A reason that asks a person something (a question mark) brings options in the body, and\nbecomes a decision the card waits for: everything that reaches a person is a choice.",
@@ -4318,6 +4512,64 @@
     "summary": "Api Timer Report Post",
     "tags": [
      "Runs and timers"
+    ]
+   }
+  },
+  "/api/who": {
+   "get": {
+    "description": "How many cards each person and each AI made, what came through an import, and the holds: held now, lease ran out, no end\ntime, nobody. status is open (the default), all, or one status.",
+    "operationId": "api_who_api_who_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "default": "open",
+       "title": "Status",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Who",
+    "tags": [
+     "Memory (older)"
     ]
    }
   },

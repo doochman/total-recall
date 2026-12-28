@@ -49,6 +49,9 @@ src/total_recall/
   nightshift_state.py   reads the night shift's state folder for /nightshift and /api/nightshift
   people.py             who is calling the Explorer and what they may do: roles (CAPS), personal links (hash kept), the boards
                         each sees (sees), and _RULES, the capability every route needs (anything unlisted is admin-only)
+  who.py                who is behind a write: person and AI from the token and headers (never from the body), the side table card_who,
+                        who holds a card, and the refusal when another agent changes a held one
+  bulk.py               many cards in one go: dry run, reason on each timeline, undo; saying whose cards an import brought in
   signin.py, signin_web.py   sign-in with a verified email (Google, GitHub, an emailed link): sessions, moving link-only people, the
                         sign-in pages. Off until configured (docs/HOSTING.md)
   board_settings.py     the board's own settings (its epics), in table board_settings next to the cards

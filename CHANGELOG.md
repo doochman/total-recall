@@ -6,6 +6,20 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### Who made it, who holds it
+- **Every card says whose AI made it**, as two facts: the person and the AI ("Ada's AI (Opus 5.6)"). The person comes from the token,
+  never from what the caller claims; on the shared operator token a person can be named (`X-TR-Person`, `TR_PERSON`) and is
+  marked as stated, not signed in. Comments and events carry the same. Old cards show only what their record proves, else "not recorded".
+- **Every card says who holds it**, since when and until when, on the row, in the card and in `tr-board`. A lease that ran out reads as
+  free to take, and a card in progress with nobody on it says so. **Let go** frees it (the holder or an admin).
+- **An agent cannot change a card another agent holds** (409 with who and until when), unless it says why (`--anyway`, `X-TR-Anyway`); the
+  reason goes on the timeline. Comments and evidence stay open to everyone, and people on the board are never stopped.
+- **Filters under Who:** held now, holds to check, mine, by person, by AI, kept in the link. `tr-board list` has the same, and
+  `tr-board who` and `GET /api/who` count them.
+- **Bulk changes** with a dry run, a reason on each card's timeline and undo (`tr-board bulk`, `POST /api/bulk`), and **whose cards an import
+  brought in** (`tr-board attribute`, `POST /api/attributions`), said by an admin up to a date.
+- **`/whoami/name` refuses a name another person already has.**
+
 ### Many teams on one server
 - **Teams.** An admin makes a team (its boards, members and leads); a lead adds and removes members. Joining gives the team's
   boards, leaving takes away those no other team gives. `tr-board teams`, `/api/teams`.

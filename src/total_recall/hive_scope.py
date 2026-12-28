@@ -8,8 +8,9 @@ teammate's own Claude Code, through the work MCP or ``tr`` (``HIVE_TOKEN``), act
 * it sees only the person's boards: a card of another board answers 404, a list must name one of their boards (with exactly one,
   it is filled in), and a card it creates or moves must stay on them;
 * it never answers a decision: that is a person's, on the board (agents have no decide tool, and the API refuses it too);
-* what it does carries the person's name: ``agent`` on a claim, a heartbeat or a give-back, and the author of a comment, become
-  ``<agent> (<name>)``, so the ledger says whose agent did it.
+* what it does carries the person's name: ``agent`` on a claim, a heartbeat or a give-back, the author of a comment, and every
+  ``by`` and ``created_by``, become ``<agent> (<name>)``, so the ledger says whose agent did it. The person and the AI are also kept as two
+  facts of their own (who.py), from the token and never from what the caller claims.
 
 A shared token from the environment (``HIVE_SECRET`` and the others) is the operator's own: it keeps full access, as before.
 """
@@ -21,13 +22,13 @@ import sqlite3
 from typing import Any, Awaitable, Callable
 from urllib.parse import parse_qsl, urlencode
 
-from . import people
+from . import people, who
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|roles|boards(/[A-Za-z0-9._-]+(/access|/webhooks(/[a-f0-9]+(/test)?)?)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
+    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|who|roles|boards(/[A-Za-z0-9._-]+(/access|/webhooks(/[a-f0-9]+(/test)?)?)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
 # Board-wide views: they must name one of the person's boards.
-_NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|tasks/next)$")
+_NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|who|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
 _ATTACHMENT = re.compile(r"^/api/attachments/([^/]+)$")
 _LINKS = re.compile(r"^/api/projects/([^/]+)/links$")
@@ -132,6 +133,7 @@ class PersonScope:
         auth = headers.get("authorization", "")
         token = auth[7:].strip() if auth.startswith("Bearer ") else ""
         person = people.by_token(self.db_path, token) if token and token not in self.operator_tokens() else None
+        who.CURRENT.set(who.caller(self.db_path, headers, person))
         if not person:
             return await self.app(scope, receive, send)
         method, path = scope.get("method", "GET"), scope.get("path", "")
@@ -142,6 +144,10 @@ class PersonScope:
         query = dict(parse_qsl(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True))
         if "agent" in query or path == "/api/tasks/next":
             query["agent"] = _signed(query.get("agent", ""), person)
+        if "by" in query:
+            query["by"] = _signed(query["by"], person)
+        if "author" in query:
+            query["author"] = _signed(query["author"], person)
         scope = dict(scope, query_string=urlencode(query).encode("latin-1"))
         scope.setdefault("state", {})["tr_person"] = person
         if method in ("POST", "PATCH", "PUT") and (path == "/api/tasks" or _CARD.match(path)):
@@ -167,7 +173,11 @@ class PersonScope:
                     return await self._json(send, 400, "say which board: project=<one of yours>")
                 if path.endswith("/comments"):
                     doc["author"] = _signed(str(doc.get("author") or "agent"), person)
+                if "by" in doc:
+                    doc["by"] = _signed(str(doc["by"] or "agent"), person)
                 meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else None
+                if meta and meta.get("created_by"):
+                    meta["created_by"] = _signed(str(meta["created_by"]), person)
                 if method == "PATCH" and meta and meta.get("claimed_by"):
                     meta["claimed_by"] = _signed(str(meta["claimed_by"]), person)
                     m = _CARD.match(path)

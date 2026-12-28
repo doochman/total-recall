@@ -2117,7 +2117,9 @@ def main() -> None:
         if not args.work:
             parser.error("mcp needs --work (the only MCP over the Hive so far)")
         from . import squad as _squad
-        _squad.apply_env(args.squad)
+        joined = _squad.apply_env(args.squad)
+        if joined and (joined.get("person") or {}).get("name"):      # who joined on this machine: said on the shared token, proven by theirs
+            os.environ.setdefault("TR_PERSON", str(joined["person"]["name"]))
         from .work_mcp import main as _work_main
         _work_main(list_only=args.list_tools)
     elif args.cmd == "join":

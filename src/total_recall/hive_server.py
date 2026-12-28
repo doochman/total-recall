@@ -47,6 +47,7 @@ Quick start
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import os
@@ -161,7 +162,9 @@ class _WriteQueue:
         """Queue a synchronous store method and await its result."""
         loop  = asyncio.get_event_loop()
         fut   = loop.create_future()
-        await self._q.put((fut, fn, args, kwargs))
+        # The writer runs in one worker for everybody: it takes the caller's context along, which says who is writing (who.py).
+        ctx   = contextvars.copy_context()
+        await self._q.put((fut, lambda *a, **k: ctx.run(fn, *a, **k), args, kwargs))
         return await fut
 
     async def run_read(self, fn, *args, **kwargs):
@@ -455,6 +458,54 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             return f"{agent} ({person['name']})" if agent and agent != person["name"] else person["name"]
         return agent or "api"
 
+    from .people import _clean as _clean_text
+
+    def _caller() -> dict:
+        from . import who as _who
+        return _who.CURRENT.get() or {}
+
+    async def _faces(tasks: list) -> None:
+        """Put ``who`` on cards about to be sent: whose AI made each, and who holds it."""
+        from . import who as _who
+
+        def _go():
+            conn = sqlite3.connect(db_path, timeout=5)
+            try:
+                _who.attach(conn, tasks)
+            finally:
+                conn.close()
+        await wq.run_read(_go)
+
+    async def _hold_guard(task_id: str, request: Request) -> str | None:
+        """Refuse (409) an agent that would change a card somebody else holds; the warning to send back when it goes through."""
+        from . import task_notes
+        from . import who as _who
+        task = await wq.run_read(store.get_task, task_id)
+        if task is None:
+            return None
+        me = _caller()                               # read here: the database thread has no request of its own
+        anyway = _clean_text(request.headers.get("x-tr-anyway") or "", 200)
+
+        def _ask():
+            conn = sqlite3.connect(db_path, timeout=5)
+            try:
+                return _who.hold_problem(conn, task, me, anyway)
+            finally:
+                conn.close()
+        got = await wq.run_read(_ask)
+        if got and got[0] == "refuse":
+            raise HTTPException(status_code=409, detail=got[1])
+        if got and anyway:
+            task_notes.event(db_path, task_id, f"**Changed while held by {(task.get('metadata') or {}).get('claimed_by')}.** {anyway}", _who_wrote(request))
+        return got[1] if got else None
+
+    def _admin_only(request: Request) -> None:
+        """The operator's token, or a person who is an admin of every board."""
+        from . import people as _people
+        person = request.scope.get("state", {}).get("tr_person")
+        if person and not (person.get("role") == _people.ADMIN and person.get("projects") is None):
+            raise HTTPException(status_code=403, detail="Changing many cards at once is for the board's admins.")
+
     def require_read(request: Request)  -> str: return _check_auth(request, _TokenTier.READ)
     def require_write(request: Request) -> str: return _check_auth(request, _TokenTier.WRITE)
     def require_admin(request: Request) -> str: return _check_auth(request, _TokenTier.ADMIN)
@@ -669,6 +720,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         task = await wq.run_read(store.get_task, task_id)
+        await _faces([task])
         bus.publish("task_create", {"id": task_id})
         return task
 
@@ -689,6 +741,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         results = await wq.run_read(store.list_tasks, status, limit + 1, project, q, offset)
         truncated = len(results) > limit
         results = results[:limit]
+        await _faces(results)
         out = {"results": results, "count": len(results), "truncated": truncated}
         if truncated:
             out["next_offset"] = offset + limit
@@ -705,13 +758,15 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         task.update(await wq.run_read(store.task_links, task["id"]))
         task["blockers"] = await wq.run_read(_teams.blocker_faces, db_path, request.scope.get("state", {}).get("tr_person"),
                                              (task.get("metadata") or {}).get("blocked_by") or [])
+        await _faces([task])
         return task
 
     @app.patch("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
     async def api_task_update(task_id: str, body: TaskUpdateRequest, request: Request):
         """Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it
         is a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an
-        edit made from a stale copy (409)."""
+        edit made from a stale copy (409). A card another agent holds on a live lease is refused (409) unless X-TR-Anyway gives the
+        reason, which goes on the timeline; a caller that does not say who it is gets a warning instead."""
         if body.status in ("done", "rejected"):
             # A decision is a person's. The board answers it in its own session (the Explorer writes the database itself), a
             # bridge through /decide, and a person's "trash" or "done" through /act: never a status change through this route,
@@ -760,6 +815,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
                                                         ("status", body.status), ("priority", body.priority)) if v is not None},
                          "metadata": {**(before.get("metadata") or {}), **(body.metadata or {})}}
                 _strict_refusal(after)
+        warning = await _hold_guard(task_id, request)
         try:
             ok = await wq.submit(
                 store.update_task, task_id, body.status, body.branch, body.priority, body.description,
@@ -781,17 +837,19 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
             if body.status == "done":
                 from . import teams as _teams
                 await wq.submit(_teams.on_closed, db_path, task, _who_wrote(request))
+        await _faces([task])
         bus.publish("task_update", {"id": task_id, "status": body.status})
-        return task
+        return {**task, "warning": warning} if warning else task
 
     @app.post("/api/tasks/{task_id}/handoff", dependencies=[Depends(require_write)])
-    async def api_task_handoff(task_id: str, body: dict):
+    async def api_task_handoff(task_id: str, body: dict, request: Request):
         """The hand-in note for a closed card: {summary, files?, checks?, by?}. One memory (memory_type handoff, tags card/epic/project),
         and the same text on the timeline as a handover note (task_handoff.py)."""
         from . import task_handoff, task_notes
         task = await wq.run_read(store.get_task, task_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
+        await _hold_guard(task_id, request)
         blockers = [b for b in [await wq.run_read(store.get_task, str(i)) for i in (task.get("metadata") or {}).get("blocked_by") or []] if b]
         by = str(body.get("by") or "agent")[:80]
         try:
@@ -814,8 +872,9 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return {"memory": mem_id, "tags": tags}
 
     @app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_write)])
-    async def api_task_delete(task_id: str):
+    async def api_task_delete(task_id: str, request: Request):
         """Delete a card and its attachments. Prefer trash through /act: it can be undone."""
+        await _hold_guard(task_id, request)
         ok = await wq.submit(store.delete_task, task_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Task not found")
@@ -961,6 +1020,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         if task:
             from . import task_clock, task_notes
             task_notes.event(db_path, task["id"], f"Claimed by **{agent or 'an agent'}**.", agent or "hive")
+            await _faces([task])
             bus.publish("task_claim", {"id": task["id"], "agent": agent})
             return {"task": task, **task_clock.now()}
         return {"task": task}
@@ -1313,6 +1373,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         task_notes.event(db_path, task["id"], f"Claimed by **{who}**.", who)
         bus.publish("task_claim", {"id": task["id"], "agent": who})
         task.update(await wq.run_read(store.task_links, task["id"]))
+        await _faces([task])
         return {"task": task, **task_clock.now()}
 
     @app.post("/api/tasks/{task_id}/heartbeat", dependencies=[Depends(require_write)])
@@ -1321,6 +1382,79 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         if not await wq.submit(store.heartbeat_task, task_id, agent, lease_seconds):
             raise HTTPException(status_code=409, detail="This task is not held by that agent")
         return await wq.run_read(store.get_task, task_id)
+
+    @app.post("/api/tasks/{task_id}/let-go", dependencies=[Depends(require_write)])
+    async def api_task_let_go(task_id: str, request: Request, reason: str = ""):
+        """End the hold on a card in progress, so anyone may take it: for its holder's person (with any of their agents) and for
+        admins. It goes back to the queue in its normal place; to give your own card back with a question, use /release."""
+        from . import people as _people
+        from . import task_actions
+        person = request.scope.get("state", {}).get("tr_person")
+        admin = person is None or person.get("role") == _people.ADMIN
+        try:
+            problem = await wq.run_read(task_actions.may_let_go, db_path, task_id, _caller(), admin)
+            if problem:
+                raise HTTPException(status_code=403, detail=problem)
+            r = await wq.submit(task_actions.let_go, db_path, task_id, _who_wrote(request), " ".join(reason.split())[:500])
+        except task_actions.ActionError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "no such task" else 409, detail=str(exc))
+        bus.publish("task_update", {"id": task_id, "status": "todo"})
+        return r
+
+    # ── Whose cards, and many cards at once (who.py, bulk.py).
+
+    @app.get("/api/who", dependencies=[Depends(require_read)])
+    async def api_who(project: str | None = None, status: str = "open"):
+        """How many cards each person and each AI made, what came through an import, and the holds: held now, lease ran out, no end
+        time, nobody. status is open (the default), all, or one status."""
+        from . import task_schema
+        from . import who as _who
+        if status not in ("open", "all", *task_schema.STATUSES):
+            raise HTTPException(status_code=422, detail=f"status must be all, open or one of {', '.join(task_schema.STATUSES)}")
+        cards = await wq.run_read(store.list_tasks, None if status == "all" else status, 100_000, project)
+        await _faces(cards)
+        return {"project": project, "status": status, **_who.summary(cards)}
+
+    async def _bulk(fn: Any, *args: Any) -> dict:
+        from . import bulk as _b
+        try:
+            out = await wq.submit(fn, db_path, *args)
+        except _b.BulkError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        if out.get("applied"):
+            bus.publish("task_update", {"bulk": out["batch"]})
+        return out
+
+    @app.post("/api/bulk", dependencies=[Depends(require_write)])
+    async def api_bulk(body: dict, request: Request):
+        """Change many cards at once, for admins: {changes: [{id, status?, priority?, metadata?, reason?}], reason, apply}. Without
+        apply nothing is written: the answer lists what would change and what is left out, and why. See bulk.py."""
+        from . import bulk as _b
+        _admin_only(request)
+        return await _bulk(_b.changes, body.get("changes"), body.get("reason"), _who_wrote(request), body.get("apply") is True)
+
+    @app.get("/api/bulk", dependencies=[Depends(require_write)])
+    async def api_bulk_list(request: Request):
+        """The batches applied so far, newest first, and which were undone."""
+        from . import bulk as _b
+        _admin_only(request)
+        return {"batches": await wq.submit(_b.batches, db_path)}
+
+    @app.post("/api/bulk/{batch}/undo", dependencies=[Depends(require_write)])
+    async def api_bulk_undo(batch: str, request: Request):
+        """Put a batch's cards back as they were. A card changed since keeps its change and is listed in left_out."""
+        from . import bulk as _b
+        _admin_only(request)
+        return await _bulk(_b.undo, batch, _who_wrote(request))
+
+    @app.post("/api/attributions", dependencies=[Depends(require_write)])
+    async def api_attribute(body: dict, request: Request):
+        """An admin says whose the cards of one import are: {source, until, person, reason, apply}. until (a date) is required, so a
+        later import is nobody's until someone says so. Undone like any batch: POST /api/bulk/{batch}/undo."""
+        from . import bulk as _b
+        _admin_only(request)
+        return await _bulk(_b.attribute, body.get("source"), body.get("until"), body.get("person"), body.get("reason"), _who_wrote(request),
+                           body.get("apply") is True)
 
     async def _ask_body(request: Request) -> AskRequest | None:
         """The optional choice a give-back brings, read by hand: some proxies in front of the Hive send an empty body as "{}"."""
@@ -1845,7 +1979,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         token = header[len("Bearer "):] if header.startswith("Bearer ") else ""
         from . import people as _people
         agent = _people._clean(request.headers.get("x-tr-agent") or "", 60)   # who is calling: signs every change a tool makes
-        out = await asyncio.to_thread(work_mcp.handle_remote, msg, _self_url(request), token, agent)
+        said = {k: request.headers.get(k) or "" for k in ("X-TR-Person", "X-TR-AI")}   # counts only on the shared token (who.py)
+        out = await asyncio.to_thread(work_mcp.handle_remote, msg, _self_url(request), token, agent, said)
         if out is None:   # only notifications: nothing to answer
             return Response(status_code=202)
         return JSONResponse(out)

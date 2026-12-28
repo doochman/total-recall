@@ -185,6 +185,10 @@
   .card__title { font-size: 1.02rem; font-weight: 700; line-height: 1.3; margin: 0 0 .5rem; }
   .card__meta { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 650; background: var(--sunken); color: var(--ink-2); white-space: nowrap; }
+  .chip--who { background: none; border: 1px solid var(--line); } .chip--who.is-stated { border-style: dashed; } .chip--held { background: var(--accent-soft); color: var(--accent); } .chip--stale { background: var(--warn-soft); color: var(--warn); } .card__meta :is(.chip--held, .chip--stale) { white-space: normal; border-radius: 10px; }
+  .whobar { display: grid; gap: .5rem; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 1.1rem; font-size: .93rem; }
+  .whobar p { margin: 0; overflow-wrap: anywhere; } .whobar small { color: var(--ink-3); font-size: .85rem; } .whobar__hold { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; } .whobar__hold p { flex: 1 1 14rem; }
+  .pick--who .pick__pop { min-width: 340px; } .pick__pop h3 { margin: .6rem .7rem .2rem; font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
   .chip--epic { background: none; border: 1.5px solid var(--c); color: var(--c); }
   .chip--decide { background: var(--warn-soft); color: var(--warn); }
   .chip--blocked { background: var(--bad-soft); color: var(--bad); }
@@ -401,6 +405,7 @@
     .card__rec { display: block; margin: -.1rem 0 .45rem; color: var(--ink-2); font-size: .88rem; }
     .card__rec b { color: var(--good); font-weight: 700; }
     .card__meta { gap: .3rem; } .card__meta .chip, .card__meta .badge { font-size: .76rem; padding-block: .08rem; }
+    .whobar .btn { min-height: 44px; } .pick--who .pick__pop { min-width: 0; }
     .card__meta :is(.chip--minor, .chip--epic, .chip--vision, .tier) { display: none; }  /* the card opens to all of it */
     .mtimers { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0 .2rem .5rem; } .mtimers button { border: 0; background: none; padding: 0; min-height: 44px; color: var(--accent); font-weight: 650; font-size: .85rem; }
 
@@ -426,7 +431,7 @@
     #new { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
     .epic { min-height: 44px; min-width: 0; } .epic .bar { flex: none; width: 56px; } .epic .muted { flex: none; } .epic span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #q { order: 1; } .m-l-add { order: 2; } #qa-form { order: 3; } #new { order: 4; flex-basis: 100%; }
-    .m-l-project { order: 5; } #bpick { order: 6; } .m-l-sprint { order: 7; } #scope { order: 8; } .m-l-model { order: 9; } #tiers { order: 10; } .m-l-epics { order: 11; } #epick { order: 12; } .m-l-blinks { order: 13; } #blinks { order: 14; flex: 1 1 100%; } .m-l-me { order: 15; } .m-label.is-empty { display: none; }
+    .m-l-project { order: 5; } #bpick { order: 6; } .m-l-sprint { order: 7; } #scope { order: 8; } .m-l-model { order: 9; } #tiers { order: 10; } .m-l-epics { order: 11; } #epick { order: 12; } .m-l-who, #wpick { order: 12; } .m-l-blinks { order: 13; } #blinks { order: 14; flex: 1 1 100%; } .m-l-me { order: 15; } .m-label.is-empty { display: none; }
 
 
     /* a card, opened: the whole screen, a bar that stays, one button that answers */
@@ -597,6 +602,11 @@
       <button type="button" class="pick__btn" id="epbtn" aria-haspopup="true" aria-expanded="false" aria-controls="epics"><small>Epic</small><b id="ep-name">All epics</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
       <div class="pick__pop epics" id="epics" role="group" aria-label="Epics"></div>
     </div>
+    <span class="m-label m-l-who">Who</span>
+    <div class="pick pick--who" id="wpick">
+      <button type="button" class="pick__btn" id="wbtn" aria-haspopup="true" aria-expanded="false" aria-controls="whos"><small>Who</small><b id="w-name">Anyone</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <div class="pick__pop" id="whos" role="group" aria-label="Whose cards, which AI, and who holds them"></div>
+    </div>
     <button type="button" class="linkish" id="clear-filters" hidden>Clear filters</button>
   </div>
 </header>
@@ -672,7 +682,45 @@ const COLS = [
 // A link may name its board (/board?project=tower-products): it opens on that board and remembers it.
 const URL_BOARD = (/^[A-Za-z0-9._-]{1,80}$/.exec(new URLSearchParams(location.search).get('project') || '') || [])[0] || '';
 if (URL_BOARD) localStorage.setItem('tr-project', URL_BOARD);
-const S = { mode: localStorage.getItem('tr-mode') || 'inbox', forMe: localStorage.getItem('tr-forme') === '1', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false };
+const S = { mode: localStorage.getItem('tr-mode') || 'inbox', forMe: localStorage.getItem('tr-forme') === '1', inbox: null, groom: [], prs: [], ins: null, night: null, ladder: null, lenses: {}, sel: 0, arm: '', view: '', tier: '', timers: [], tasks: [], scope: localStorage.getItem('tr-scope') || 'S1', project: URL_BOARD || localStorage.getItem('tr-project') || 'all', boards: null, canCreate: false, canShare: false, showArchived: false, epic: '', q: '', open: null, doneAll: false, editing: false, person: '', ai: '', hold: '' };
+// The filters are part of the address, so a view can be sent: ?project=web-app&person=Ada&hold=stale. A link that names a filter opens
+// the board (not the inbox) on every sprint, unless it says which with show=.
+const URL_KEYS = { person: 'person', ai: 'ai', hold: 'hold', epic: 'epic', tier: 'model' };
+{ const p = new URLSearchParams(location.search); for (const [k, n] of Object.entries(URL_KEYS)) S[k] = (p.get(n) || '').slice(0, 80);
+  if (!['', 'held', 'stale', 'mine'].includes(S.hold)) S.hold = '';
+  if (Object.keys(URL_KEYS).some((k) => S[k])) { S.mode = 'board'; S.view = 'backlog'; S.scope = ['S1', 'S2', 'later', 'shelf'].includes(p.get('show')) ? p.get('show') : 'all'; } }
+function syncUrl() {
+  const p = new URLSearchParams(location.search); const on = Object.keys(URL_KEYS).some((k) => S[k]);
+  for (const [k, n] of Object.entries(URL_KEYS)) { if (S[k]) p.set(n, S[k]); else p.delete(n); }
+  if (on && S.scope !== 'all') p.set('show', S.scope); else p.delete('show');
+  if (S.project === 'all') p.delete('project'); else if (on || p.has('project')) p.set('project', S.project);
+  const q = p.toString(); const want = q ? '?' + q : '';
+  if (want !== location.search) history.replaceState(null, '', location.pathname + want + location.hash);
+}
+/* Whose AI made a card and who holds it: the server's words (t.who, see who.py), never read from what a card says about itself. */
+const made = (t) => (t.who && t.who.made) || {}; const held = (t) => (t.who && t.who.held) || null;
+const isStale = (t) => !!held(t) && held(t).state !== 'held';
+const isMine = (t) => !!(made(t).mine || (held(t) || {}).mine);
+const personKey = (t) => made(t).person || (made(t).import ? `import:${made(t).import}` : 'not recorded');
+const isWho = (t) => (!S.person || personKey(t) === S.person || (held(t) || {}).person === S.person) && (!S.ai || made(t).ai === S.ai || (held(t) || {}).ai === S.ai)
+  && (!S.hold || (S.hold === 'mine' ? isMine(t) : S.hold === 'stale' ? isStale(t) : (held(t) || {}).state === 'held'));
+const personLabel = (k) => (k.startsWith('import:') ? `Import: ${k.slice(7, 8).toUpperCase()}${k.slice(8)}, no person said` : k === 'not recorded' ? 'Person not recorded' : k);
+const HOLDS = { held: 'Held now', stale: 'Holds to check', mine: 'Mine' };
+const said = (f) => (['stated', 'admin'].includes(f.basis) ? 'stated, not signed in' : f.basis === 'old-record' ? 'from the old record' : f.basis === 'desk' ? "at the host's computer" : '');
+function at(ts) { const d = new Date(ts * 1000); const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return Math.abs(Date.now() - d) < 43200000 ? hm : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${hm}`; }
+function holdLine(h) { return h.state === 'held' ? `${h.text} until ${at(h.until)}` : h.state === 'ran-out' ? `${h.text} at ${at(h.until)}` : h.text; }
+function whoChips(t) {
+  const m = made(t), h = held(t); if (!m.text) return '';
+  return (h ? `<span class="chip chip--${h.state === 'held' ? 'held' : 'stale'}" title="${esc(h.how || '')}">${esc(holdLine(h))}</span>` : '')
+    + `<span class="chip chip--who${['stated', 'admin'].includes(m.basis) ? ' is-stated' : ''}" title="${esc('Made by: ' + m.text + (m.how ? ' · ' + m.how : ''))}">${esc(m.text === 'not recorded' ? 'Maker not recorded' : m.text)}</span>`;
+}
+function whoBar(t) {
+  const m = made(t), h = held(t); if (!m.text) return '';
+  const go = h && can('edit') && (h.mine || h.state === 'nobody' || (S.me && S.me.role === 'admin'));
+  return `<div class="whobar" aria-label="Who">${h ? `<div class="whobar__hold"><p><b>${esc(holdLine(h))}</b>${h.since ? ` <small>since ${esc(at(h.since))}</small>` : ''}${said(h) ? ` <small>· ${esc(said(h))}</small>` : ''}</p>${go ? `<button type="button" class="btn" data-letgo="${esc(t.id)}">Let go</button>` : ''}</div>` : ''}
+    <p>Made by <b>${esc(m.text)}</b>${said(m) ? ` <small>· ${esc(said(m))}</small>` : ''} <small>· ${esc(new Date(t.created_at * 1000).toLocaleDateString())}</small>${m.basis === 'admin' ? `<br><small>${esc(m.how)}</small>` : ''}</p></div>`;
+}
+const byLine = (c) => { const w = c.who || {}; return w.text ? `<span title="${esc(w.how || '')}">${esc(w.text)}</span>${said(w) === 'stated, not signed in' ? ' <small>(stated)</small>' : ''}${w.signed ? ` <small>signed as “${esc(w.signed)}”</small>` : ''}` : esc(c.author); };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meta = (t) => t.metadata || {};
@@ -805,7 +853,24 @@ function epicPicker() {
   $('ep-name').textContent = S.epic ? `${S.epic} · ${EPICS[S.epic] || ''}` : 'All epics';
   $('epick').hidden = !rows && !S.epic;
   document.querySelector('.m-l-epics').classList.toggle('is-empty', $('epick').hidden);
-  $('clear-filters').hidden = !(S.epic || S.tier || S.q.trim());
+  $('clear-filters').hidden = !(S.epic || S.tier || S.q.trim() || S.person || S.ai || S.hold);
+}
+/* The Who filter: held now, holds to check, mine; then the people and the AIs, most cards first. */
+function whoPicker() {
+  const all = S.tasks.filter((t) => t.status !== 'rejected' && t.status !== 'done' && (S.project === 'all' || meta(t).project === S.project));
+  const scoped = all.filter((t) => S.scope === 'all' || (S.scope === 'shelf' ? meta(t).shelf === 'later' : sprintOf(t) === S.scope));
+  const tally = (keys) => { const n = new Map(); scoped.forEach((t) => new Set(keys(t)).forEach((k) => k && n.set(k, (n.get(k) || 0) + 1))); return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
+  const row = (kind, key, label, n) => `<button type="button" class="opt-row" data-who="${kind}" data-key="${esc(key)}" aria-pressed="${S[kind] === key}" aria-checked="${S[kind] === key}"><span class="grow">${esc(label)}</span><span class="num">${n}</span></button>`;
+  const holds = { held: all.filter((t) => (held(t) || {}).state === 'held').length, stale: all.filter(isStale).length, mine: scoped.filter(isMine).length };
+  const people = tally((t) => [personKey(t), (held(t) || {}).person]); const ais = tally((t) => [made(t).ai, (held(t) || {}).ai]);
+  if (S.person && !people.some(([k]) => k === S.person)) people.unshift([S.person, 0]);
+  if (S.ai && !ais.some(([k]) => k === S.ai)) ais.unshift([S.ai, 0]);
+  $('whos').innerHTML = Object.entries(HOLDS).map(([k, l]) => row('hold', k, k === 'stale' ? `${l}: lease ran out, or nobody` : l, holds[k])).join('')
+    + `<h3>Person</h3>${people.map(([k, n]) => row('person', k, personLabel(k), n)).join('')}`
+    + (ais.length ? `<h3>AI</h3>${ais.map(([k, n]) => row('ai', k, k, n)).join('')}` : '') + '<div class="pop-foot muted">Open cards. Pick again to clear.</div>';
+  $('w-name').textContent = [HOLDS[S.hold], S.person && personLabel(S.person), S.ai].filter(Boolean).join(' · ') || 'Anyone';
+  $('wpick').hidden = !S.tasks.some((t) => t.who);        // an older server says nothing about who
+  document.querySelector('.m-l-who').classList.toggle('is-empty', $('wpick').hidden);
 }
 function closePicks(except) { document.querySelectorAll('.pick.is-open').forEach((p) => { if (p !== except) { p.classList.remove('is-open'); p.querySelector('.pick__btn').setAttribute('aria-expanded', 'false'); } }); }
 document.addEventListener('click', (e) => {
@@ -820,22 +885,28 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-hello]')) { localStorage.setItem('tr-hello-' + (S.me && S.me.login), '1'); $('hello').hidden = true; return; }
   const ba = e.target.closest('[data-barchive]'); if (ba) return archiveBoard(S.project, ba.dataset.barchive === '1');
   if (e.target.closest('#bfirst')) return newCard();
+  const wh = e.target.closest('[data-who]'); if (wh) { const k = wh.dataset.who; S[k] = S[k] === wh.dataset.key ? '' : wh.dataset.key; if (S[k]) { S.mode = 'board'; localStorage.setItem('tr-mode', 'board'); if (isPhone()) S.view = 'backlog'; } closePicks(); menu(false); return render(); }
+  const lg = e.target.closest('[data-letgo]'); if (lg) return letGo(lg.dataset.letgo);
   const st = e.target.closest('[data-settings]'); if (st) { closePicks(); return openSettings(st.dataset.settings); }
-  if (e.target.closest('#clear-filters')) { S.epic = ''; S.tier = ''; S.q = ''; $('q').value = ''; return render(); }
+  if (e.target.closest('#clear-filters')) { S.epic = ''; S.tier = ''; S.person = ''; S.ai = ''; S.hold = ''; S.q = ''; $('q').value = ''; return render(); }
   if (!e.target.closest('.pick__pop')) closePicks();
 }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.pick.is-open')) { closePicks(); e.stopPropagation(); } }, true);
+
+async function letGo(id) {
+  try { await api('POST', `/tasks/${id}/let-go`, {}); toast('Let go: it is free to take'); await load(); if (S.open === id) openDrawer(id); } catch (err) { toast(err.message, true); }
+}
 
 /* ── What is shown ── */
 function visible() {
   const q = S.q.trim().toLowerCase();
   return S.tasks.filter((t) => {
     const m = meta(t);
-    if (t.status === 'rejected') return false;
-    if (m.kind === 'prompt' && !q && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400)) return true;  // your prompts and their answers, for a day
+    if (t.status === 'rejected' || !isWho(t)) return false;
+    if (m.kind === 'prompt' && !q && !(S.person || S.ai || S.hold) && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400)) return true;  // your prompts and their answers, for a day
     if (S.project !== 'all' && m.project !== S.project) return false;
-    if (S.scope === 'shelf') { if (m.shelf !== 'later') return false; } else if (m.shelf === 'later' && !(isDecide(t) && !m.decision)) return false;
-    if (S.scope !== 'all' && S.scope !== 'shelf' && sprintOf(t) !== S.scope) return false;
+    if (S.hold === 'held' || S.hold === 'stale') { /* a hold is shown whatever sprint is being looked at */ } else if (S.scope === 'shelf') { if (m.shelf !== 'later') return false; } else if (m.shelf === 'later' && !(isDecide(t) && !m.decision)) return false;
+    if (S.hold !== 'held' && S.hold !== 'stale' && S.scope !== 'all' && S.scope !== 'shelf' && sprintOf(t) !== S.scope) return false;
     if (S.epic && m.epic !== S.epic) return false;
     if (S.tier && (m.model_tier || 'frontier') !== S.tier) return false;
     if (q && !(t.title + ' ' + (t.description || '') + ' ' + (m.project || '')).toLowerCase().includes(q)) return false;
@@ -864,7 +935,8 @@ function cardHtml(t, m) {
     blockers.length ? `<span class="chip chip--blocked" title="${esc(blockers.map((b) => b.title).join('\n'))}">Blocked by ${blockers.length}</span>` : '',
     t.attachments ? `<span class="chip chip--att chip--minor">${t.attachments} attached</span>` : '',
     t.comments ? `<span class="chip chip--minor">${t.comments} on the timeline</span>` : '',
-    mt.claimed_by && t.status === 'in-progress' ? `<span class="chip chip--att" title="Lease until ${esc(new Date((mt.lease_expires || 0) * 1000).toLocaleTimeString())}">Held by ${esc(mt.claimed_by)}</span>` : '',
+    whoChips(t),
+    !t.who && mt.claimed_by && t.status === 'in-progress' ? `<span class="chip chip--att" title="Lease until ${esc(new Date((mt.lease_expires || 0) * 1000).toLocaleTimeString())}">Held by ${esc(mt.claimed_by)}</span>` : '',
     mt.released && t.status === 'todo' ? `<span class="chip chip--decide" title="${esc(mt.released.reason || '')}">Given back by ${esc(mt.released.by || 'an agent')}</span>` : '',
     (mt.vision || []).length ? '<span class="chip chip--vision">Vision</span>' : '',
     asList(mt.lenses).length ? `<span class="chip chip--lens" title="Second opinions asked for">Lens: ${esc(asList(mt.lenses).map((k) => LENS_NAME[k] || k).join(', '))}</span>` : '',
@@ -889,8 +961,8 @@ function renderPhone(rows, m) {
   const prio = (a, b) => (a.priority ?? 999) - (b.priority ?? 999); const late = (a, b) => b.updated_at - a.updated_at;
   const you = live.filter((t) => colOf(t) === 'decide' && hit(t)).sort(prio);
   const mine = (t) => S.project === 'all' || meta(t).project === S.project; const current = (t) => sprintOf(t) !== 'later';
-  const held = (t) => meta(t).claimed_by && (meta(t).lease_expires || 0) * 1000 > Date.now();
-  const doing = live.filter((t) => t.status === 'in-progress' && mine(t) && meta(t).kind !== 'map' && (current(t) || held(t) || meta(t).kind === 'prompt') && hit(t)).sort(late);
+  const heldNow = (t) => meta(t).claimed_by && (meta(t).lease_expires || 0) * 1000 > Date.now();
+  const doing = live.filter((t) => t.status === 'in-progress' && mine(t) && meta(t).kind !== 'map' && (current(t) || heldNow(t) || meta(t).kind === 'prompt') && hit(t)).sort(late);
   const prompts = live.filter((t) => meta(t).kind === 'prompt' && t.status !== 'in-progress' && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400) && hit(t)).sort(late);
   const todo = rows.filter((t) => colOf(t) === 'todo' && meta(t).kind !== 'prompt').sort(prio);
   const next = live.filter((t) => colOf(t) === 'todo' && current(t) && mine(t) && !meta(t).kind && !openBlockers(t, m).length && hit(t)).sort((a, b) => sprintOf(a).localeCompare(sprintOf(b)) || prio(a, b)).slice(0, 5);
@@ -907,6 +979,7 @@ function renderPhone(rows, m) {
     + sec('Next up', next, 'Nothing is workable: every card left waits on a decision or another card.', '<button type="button" class="mlink" data-view="backlog">The whole backlog →</button>')
     + sec('Done lately', lately, 'Nothing closed yet.')
     + (S.project !== 'all' && (BLINKS[S.project] || []).length ? `<section class="msec"><h2>This board's links</h2><p class="blinks mlinks">${BLINKS[S.project].map(linkChip).join('')}</p></section>` : '');
+  else if (S.person || S.ai || S.hold) html = COLS.map((c) => { const list = rows.filter((t) => colOf(t) === c.key).sort(c.key === 'done' ? late : prio); return list.length ? sec(c.title, c.key === 'done' && !S.doneAll ? list.slice(0, 6) : list, '') : ''; }).join('') || '<p class="empty">No card matches. Clear the filter in the menu.</p>';
   else html = '<div class="seg mscope" id="m-scope" role="group" aria-label="Which cards"></div>' + sec('To do', todo, 'Nothing to do here.')
     + `<section class="msec"><h2>Done <span>${done.length}</span></h2>${S.doneAll ? cards(done, 'Nothing closed yet.') : done.length ? `<button type="button" class="more" id="done-all">Show the ${done.length} done</button>` : '<p class="empty">Nothing closed yet.</p>'}</section>`;
   if (S.view !== 'you' && emptyBoard()) html = emptyHtml();
@@ -914,7 +987,7 @@ function renderPhone(rows, m) {
   if ($('m-scope')) seg($('m-scope'), [...SPRINTS, ['all', 'Everything']], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
   const count = { you: S.inbox ? inboxItems().length : you.length, now: doing.length, backlog: todo.length };
   $('mtabs').innerHTML = (can('prompt') ? VIEWS : [...VIEWS.slice(0, 3), SETTINGS_TAB]).map(([k, label, icon]) => `<button type="button" data-view="${k}" aria-current="${S.view === k}">${icon}${esc(label)}${count[k] ? `<i class="${k === 'you' ? 'hot' : ''}">${count[k]}</i>` : ''}</button>`).join('');
-  const using = [S.project !== 'all' ? boardTitle(S.project) : '', S.epic ? 'Epic ' + S.epic : '', S.tier ? TIERS[S.tier][0] : '', q ? `"${S.q.trim()}"` : ''].filter(Boolean);
+  const using = [S.project !== 'all' ? boardTitle(S.project) : '', S.epic ? 'Epic ' + S.epic : '', S.tier ? (TIERS[S.tier] || [S.tier])[0] : '', HOLDS[S.hold], S.person && personLabel(S.person), S.ai, q ? `"${S.q.trim()}"` : ''].filter(Boolean);
   $('m-ctx').textContent = using.length ? using.join(' · ') : '';
 }
 /* ── A board of its own: the header (title, description, archive) and the first look at a board with no cards ── */
@@ -1435,7 +1508,7 @@ function render() {
   $('timers').innerHTML = S.timers.map((t) => `<button type="button" class="timer" data-report="${esc(t.name)}" title="What this loop has done so far${t.owner ? ' · ' + esc(t.owner) : ''}">${esc(t.name)}: ${Math.ceil(t.remaining_minutes)} min left · report</button>`).join(' ');
   const m = byId(); const rows = visible();
   if (isPhone()) renderPhone(rows, m);
-  epicPicker();
+  epicPicker(); whoPicker(); syncUrl();
   document.body.classList.toggle('is-inbox', S.mode === 'inbox' && !isPhone());
   if (isPhone()) return;
   if (S.mode === 'inbox') { $('board').className = 'inbox'; $('board').innerHTML = inboxHtml(); return; }
@@ -1564,6 +1637,7 @@ async function openDrawer(id) {
     </div>
     <div class="drawer__body" id="d-body">
       ${mt.shelf === 'later' ? `<div class="shelfbar"><span>On the later shelf since ${esc(new Date((mt.shelved_at || t.updated_at) * 1000).toLocaleDateString())}. It stays out of the board and the inbox until it comes back.</span><button type="button" class="btn" data-unshelve="${esc(t.id)}">Bring it back</button></div>` : ''}
+      ${whoBar(t)}
       ${requestHtml(t)}
       ${decisionHtml(t)}
       ${mt.model_why ? `<p class="muted" style="margin:0 0 1rem">${tierHtml(t)} <span>${esc(mt.model_why)}</span></p>` : ''}
@@ -1725,10 +1799,10 @@ async function loadNotes(id) {
   const { results } = await api('GET', `/tasks/${id}/comments`);
   if (S.open !== id) return;
   const ops = results.filter((c) => c.kind === 'opinion'); const want = asList(meta(S.tasks.find((x) => x.id === id) || {}).lenses);
-  if ($('d-ops')) $('d-ops').innerHTML = ops.map((c) => { const lens = (/^\s*lens\s*:\s*([a-z-]+)/i.exec(c.body) || [])[1] || 'general'; return `<div class="op"><p class="muted"><b style="color:var(--ink)">${esc(LENS_NAME[lens.toLowerCase()] || lens)}</b> · ${esc(c.author)} · ${new Date(c.at * 1000).toLocaleString()}</p><div class="md">${md(c.body.replace(/^\s*lens\s*:[^\n]*\n*/i, ''))}</div></div>`; }).join('')
+  if ($('d-ops')) $('d-ops').innerHTML = ops.map((c) => { const lens = (/^\s*lens\s*:\s*([a-z-]+)/i.exec(c.body) || [])[1] || 'general'; return `<div class="op"><p class="muted"><b style="color:var(--ink)">${esc(LENS_NAME[lens.toLowerCase()] || lens)}</b> · ${byLine(c)} · ${new Date(c.at * 1000).toLocaleString()}</p><div class="md">${md(c.body.replace(/^\s*lens\s*:[^\n]*\n*/i, ''))}</div></div>`; }).join('')
     + (want.filter((k) => !ops.some((c) => new RegExp('^\\s*lens\\s*:\\s*' + k, 'i').test(c.body))).map((k) => `<p class="muted" style="margin:.2rem 0">Waiting for a ${esc(LENS_NAME[k] || k)} opinion.</p>`).join(''));
-  box.innerHTML = results.filter((c) => c.kind !== 'opinion').map((c) => c.kind === 'event' ? `<p class="ev">${new Date(c.at * 1000).toLocaleString()} · ${md(c.body).replace(/^<p>|<\/p>$/g, '')} <span>(${esc(c.author)})</span></p>` : `<div style="border-left:3px solid var(--line);padding:.1rem 0 .1rem .8rem;margin-bottom:.8rem">
-    <p class="muted" style="margin:0;font-size:.85rem"><b style="color:var(--ink)">${esc(c.author)}</b> · ${esc(c.kind)} · ${new Date(c.at * 1000).toLocaleString()}</p><div class="md">${md(c.body)}</div></div>`).join('') || '<p class="muted" style="margin:0 0 .6rem">Nothing yet. Evidence, questions and decisions go here, so the description stays the specification.</p>';
+  box.innerHTML = results.filter((c) => c.kind !== 'opinion').map((c) => c.kind === 'event' ? `<p class="ev">${new Date(c.at * 1000).toLocaleString()} · ${md(c.body).replace(/^<p>|<\/p>$/g, '')} <span>(${byLine(c)})</span></p>` : `<div style="border-left:3px solid var(--line);padding:.1rem 0 .1rem .8rem;margin-bottom:.8rem">
+    <p class="muted" style="margin:0;font-size:.85rem"><b style="color:var(--ink)">${byLine(c)}</b> · ${esc(c.kind)} · ${new Date(c.at * 1000).toLocaleString()}</p><div class="md">${md(c.body)}</div></div>`).join('') || '<p class="muted" style="margin:0 0 .6rem">Nothing yet. Evidence, questions and decisions go here, so the description stays the specification.</p>';
 }
 async function upload(files) {
   const id = S.open; if (!id) return;

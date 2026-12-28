@@ -161,9 +161,9 @@ def _gh_env(project):
     return {}, "unavailable"
 
 
-def _run_env(agent, gh):
+def _run_env(agent, gh, model=""):
     """The run's environment: this service's, the agent's name, and for a board with a gh_user only that account's token."""
-    env = {**os.environ, "TR_AGENT": agent}
+    env = {**os.environ, "TR_AGENT": agent, **({"TR_AI": f"claude-{model}"} if model else {})}   # the cards say which model it was
     if gh[1] is not None:
         env.pop("GH_TOKEN", None)
         env.pop("GITHUB_TOKEN", None)
@@ -260,7 +260,7 @@ def prompt_recipe(entry, auto, gh=None):
 # ── The Hive ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def hive(method, path, body=None, timeout=10):
     # A Hive in server mode (a squad server, or a desk hosted for a team) answers only with a token: the operator's HIVE_TOKEN.
-    headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + os.environ["HIVE_TOKEN"]} if os.environ.get("HIVE_TOKEN") else {})}
+    headers = {"Content-Type": "application/json", "X-TR-Agent": "loopd", **({"Authorization": "Bearer " + os.environ["HIVE_TOKEN"]} if os.environ.get("HIVE_TOKEN") else {})}
     req = urllib.request.Request(HIVE + path, method=method, data=json.dumps(body).encode() if body is not None else None, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
@@ -568,7 +568,7 @@ def start_run(project, tier, minutes, budget, source, away=False):
             raise ValueError(f"the Hive did not start the timer: {exc}")
         log = open(d / "log.jsonl", "ab")
         log_start = log.tell()          # two runs in one second share a folder: read only this run's lines
-        env = _run_env(run["agent"], gh)
+        env = _run_env(run["agent"], gh, MODEL[tier])
         proc = subprocess.Popen(cmd, cwd=WORKDIR, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=env)
         run["pid"] = proc.pid
         jwrite(d / "meta.json", {k: v for k, v in run.items() if k != "proc"})
@@ -810,7 +810,7 @@ def start_prompt(entry):
             run["gh"] = gh[1]
         log = open(d / "log.jsonl", "ab")
         log_start = log.tell()          # two runs in one second share a folder: read only this run's lines
-        proc = subprocess.Popen(cmd, cwd=entry["repo"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=_run_env(run["agent"], gh))
+        proc = subprocess.Popen(cmd, cwd=entry["repo"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=_run_env(run["agent"], gh, MODEL[entry["tier"]]))
         run["pid"] = proc.pid
         jwrite(d / "meta.json", run)
         RUN["cur"] = {**run, "proc": proc, "dir": d, "read_at": log_start}

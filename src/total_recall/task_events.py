@@ -16,6 +16,8 @@ import sqlite3
 import time
 from typing import Any
 
+from . import who
+
 _KIND = re.compile(r"^[a-z][a-z0-9_.-]{1,60}$")
 
 
@@ -24,6 +26,7 @@ def ensure(conn: sqlite3.Connection) -> None:
                  "card TEXT, kind TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}')")
     conn.execute("CREATE INDEX IF NOT EXISTS events_card ON events(card, id)")
     conn.execute("CREATE INDEX IF NOT EXISTS events_kind ON events(kind, id)")
+    who.add_column(conn, "events")
 
 
 def record(conn: sqlite3.Connection, kind: str, card: str | None = None, actor: str = "hive", data: dict[str, Any] | None = None,
@@ -32,8 +35,9 @@ def record(conn: sqlite3.Connection, kind: str, card: str | None = None, actor: 
     if not _KIND.match(kind or ""):
         raise ValueError("an event kind is lower case letters, digits, '.', '_' or '-', 2 to 61 characters")
     ensure(conn)
-    conn.execute("INSERT INTO events(at, actor, card, kind, data) VALUES (?,?,?,?,?)",
-                 (time.time() if at is None else at, str(actor or "hive")[:80], card, kind, json.dumps(data or {}, sort_keys=True)[:4000]))
+    conn.execute("INSERT INTO events(at, actor, card, kind, data, who) VALUES (?,?,?,?,?,?)",
+                 (time.time() if at is None else at, str(actor or "hive")[:80], card, kind, json.dumps(data or {}, sort_keys=True)[:4000],
+                  who.stamp()))
 
 
 def changes(before: dict[str, Any], after: dict[str, Any], status_from: str | None, status_to: str | None,
@@ -69,11 +73,13 @@ def list_(db_path: str, card: str | None = None, kind: str | None = None, since_
         if kind:
             where.append("(kind = ? OR kind LIKE ?)")
             args += [kind, kind + ".%"]
-        rows = conn.execute(f"SELECT id, at, actor, card, kind, data FROM events WHERE {' AND '.join(where)} ORDER BY id LIMIT ?",
+        rows = conn.execute(f"SELECT id, at, actor, card, kind, data, who FROM events WHERE {' AND '.join(where)} ORDER BY id LIMIT ?",
                             (*args, max(1, min(limit, 10_000)))).fetchall()
+        names = who.Names(conn)
     finally:
         conn.close()
-    return [{"id": r[0], "at": r[1], "actor": r[2], "card": r[3], "kind": r[4], "data": json.loads(r[5] or "{}")} for r in rows]
+    return [{"id": r[0], "at": r[1], "actor": r[2], "card": r[3], "kind": r[4], "data": json.loads(r[5] or "{}"),
+             "who": who.line(r[6], r[2], names)} for r in rows]
 
 
 def post(db_path: str, kind: str, card: str | None, actor: str, data: dict[str, Any] | None) -> dict[str, Any]:

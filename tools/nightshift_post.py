@@ -32,7 +32,7 @@ def hive_http(base: str, timeout: float = 15):
 
     def call(method, path, body=None):
         req = urllib.request.Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json",
+                                     headers={"Content-Type": "application/json", "X-TR-Agent": "night-shift",
                                               **({"Authorization": "Bearer " + os.environ["HIVE_TOKEN"]} if os.environ.get("HIVE_TOKEN") else {})})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()

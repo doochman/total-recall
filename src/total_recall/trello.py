@@ -90,7 +90,7 @@ def trello_http(method: str, path: str, params: dict | None = None) -> Any:
 
 def hive_http(method: str, path: str, params: dict | None = None) -> Any:
     base = os.environ.get("HIVE", "http://127.0.0.1:8000").rstrip("/")
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    headers = {"Accept": "application/json", "Content-Type": "application/json", "X-TR-Agent": "trello"}
     if os.environ.get("HIVE_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['HIVE_TOKEN']}"
     data = json.dumps(params).encode() if params is not None and method != "GET" else None
