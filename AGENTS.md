@@ -46,12 +46,16 @@ src/total_recall/
   task_context.py       the context pack an agent reads before it starts a card (GET /api/tasks/{id}/context)
   task_prs.py           pull requests on cards and the merge queue; tools/pr_sync.py keeps them current from GitHub
   task_insights.py      decision wait, lead and cycle time, per agent (GET /api/insights)
+  leaders.py            the weekly leaderboard: four measures in distinct cards, imports and bulk edits apart (GET /api/leaderboard,
+                        /leaderboard, tr leaders). RULES are the words the page shows: change the counting and the sentence together
   nightshift_state.py   reads the night shift's state folder for /nightshift and /api/nightshift
   people.py             who is calling the Explorer and what they may do: roles (CAPS), personal links (hash kept), the boards
                         each sees (sees), and _RULES, the capability every route needs (anything unlisted is admin-only)
   who.py                who is behind a write: person and AI from the token and headers (never from the body), the side table card_who,
                         who holds a card, and the refusal when another agent changes a held one
   bulk.py               many cards in one go: dry run, reason on each timeline, undo; saying whose cards an import brought in
+  news.py               what changed on a board since a caller looked, from the ledger (table news_seen: where each caller stopped reading)
+  task_join.py          joining a card into another that is the same work: what moves, what is refused, the undo (table task_joins)
   signin.py, signin_web.py   sign-in with a verified email (Google, GitHub, an emailed link): sessions, moving link-only people, the
                         sign-in pages. Off until configured (docs/HOSTING.md)
   board_settings.py     the board's own settings (its epics), in table board_settings next to the cards
@@ -65,8 +69,8 @@ tools/
   memory_explorer.py    the Explorer (Starlette): serves board.html and vision.html (read on every request) and the routes the board
                         uses: /tasks, /inbox, /groom, /shelf, /people, /settings, /prompts, /ai/test, /loop, /backups.
                         BoardAccess works out who is calling, refuses what their role may not do and writes from other sites
-  board.html            the board: Inbox (home) and Board views, the board switcher, the filter row, the drawer, Settings
-                        (You, Team & access, AI model, Epics, Loop, Backups, Links), phone layout. One file, no build step
+  board.html            the board: Inbox (home), Board and Leaderboard views, the board switcher, the filter row, the drawer, Settings
+                        (You, Team & access, AI model, Epics, Leaderboard, Loop, Backups, Links), phone layout. One file, no build step
   vision.html           the vision and architecture page
   loopd.py, loopd_page.html   the loop service and the phone page (unattended runs, prompts, limits)
   backlog_runner.py     small local models on `local` cards, done only when the card's accept_cmd passes

@@ -21,18 +21,30 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr set <id> key=value ...               edit: title, priority, status, description, or any metadata key (value "null" removes)
     tr block <id> <blocker-id...>           this card waits for those cards (it is not offered by next until they close)
     tr unblock <id> <blocker-id>            it no longer waits for that card
+                                            a blocker may also be a pull request (its link, or owner/repo#12): the card waits until
+                                            it is merged or closed, and pr_sync takes the wait away with a note
     tr new <project> <title> [key=value ...] create a card (metadata keys: sprint, epic, badge, stage, size, kind)
     tr list ... [--person Ada] [--ai opus] [--held] [--stale] [--mine]
                                             by whose AI made or holds it; --stale: the lease ran out, has no end, or nobody holds it
     tr who [project] [--all]                counts: whose cards, which AI, held now, holds that ran out or that nobody has
+    tr leaders [project] [--week 2026-W53] [--by finished|created|decided|helped] [--markdown]
+                                            the week: who finished, filed, decided and helped, with imports and bulk edits apart
     tr let-go <id> [reason]                 end the hold on a card (its holder's person, or an admin): back to the queue, free to take
     tr bulk <file.json|file.jsonl> --reason "..." [--apply] [--close]
-                                            many cards at once (admins), a dry run unless --apply: {id, status?, priority?, metadata?, reason}
+                                            many cards at once (admins), a dry run unless --apply: {id, title?, status?, priority?, epic?,
+                                            blocked_by? (the whole list), above? / below? (text around the description), metadata?, reason}
                                             or triage verdicts {id, verdict, why, ...}, kept on the card as metadata.verdict (--close also
                                             closes the ones judged done, duplicate, merge or obsolete)
     tr bulk list | tr bulk undo <batch>     what was changed in bulk, and putting it back
     tr attribute <source> --until 2026-12-24 --person Ada --reason "..." [--apply]
                                             say whose the cards of one import are (admins), up to a date; undone with tr bulk undo
+    tr join <id>... --into <id> [--reason "..."] [--dry-run]
+                                            the same work twice: put the text, open blockers, pull requests and files of the first into the
+                                            card that stays, and close the first; tr join --undo <id> takes it back
+    tr news [project] [--since 2h|3d|<time>|last] [--peek]
+                                            what changed since you looked (last, the default, remembers per agent): decisions answered, pull
+                                            requests merged or closed, cards closed, your cards that others changed. Read it before you
+                                            ask a person anything. --peek does not mark it as read; next and context show the same list
     tr decisions [project]                  what waits for a person, and what was decided
     tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
     tr groom [project]                      the grooming queue: cards to refine, re-rank, give a second opinion or let go
@@ -356,7 +368,7 @@ def opts(args):
     while i < len(args):
         if args[i].startswith('--'):
             key = args[i][2:]
-            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived', 'held', 'stale', 'mine', 'all'):
+            if i + 1 < len(args) and not args[i + 1].startswith('--') and key not in ('open', 'workable', 'apply', 'headless', 'dry-run', 'no-open', 'check', 'markdown', 'close', 'archived', 'held', 'stale', 'mine', 'all', 'peek'):
                 flags[key] = args[i + 1]; i += 2
             else:
                 flags[key] = True; i += 1
@@ -412,6 +424,9 @@ def verdict_change(v, close):
 def print_batch(r, did, would):
     for c in r['left_out']:
         print(f"  left out {str(c.get('id'))[:8]} {str(c.get('title', ''))[:60]}: {c['left_out']}")
+    for c in r['cards']:
+        if c.get('kept'):
+            print(f"  put back in part {c['id'][:8]} {c['title'][:60]}: left as it is, changed since: {', '.join(c['kept'])}")
     print(f"{did if r['applied'] else would} {r['count']} card(s), {len(r['left_out'])} left out"
           + (f"; batch {r['batch']} (undo: tr-board bulk undo {r['batch']})" if r['applied'] and did != 'put back' else ''))
     if not r['applied']:
@@ -440,6 +455,24 @@ def pairs(items):
     return body
 
 
+def pr_waits(t):
+    """The pull requests a card waits for, as owner/repo#12."""
+    return [f"{p['repo']}#{p['number']}" for p in (t.get('metadata') or {}).get('waits_for_pr') or [] if isinstance(p, dict) and p.get('repo')]
+
+
+def news_first(project):
+    """What changed on the board since this agent looked, before the card: '' when nothing did, or the Hive is older."""
+    try:
+        n = json.load(urllib.request.urlopen(urllib.request.Request(H + '/api/news?' + urllib.parse.urlencode({'project': project}), headers={
+            **({'Authorization': 'Bearer ' + TOKEN} if TOKEN else {}), **identity()}), timeout=20))
+    except (OSError, ValueError):
+        return ''
+    if not n['count']:
+        return ''
+    rows = n['lines'][:12]
+    return '\n'.join([f"News on {project} {n['when']} (all of it, and mark it read: tr-board news {project})", *(f'  {x}' for x in rows)]) + '\n'
+
+
 def show(tid):
     t = call('GET', f'/api/tasks/{tid}')
     m = t.get('metadata') or {}
@@ -454,6 +487,8 @@ def show(tid):
     for label, ids in (('waits for', t.get('open_blockers') or []), ('unblocks', t.get('blocks') or [])):
         for i in ids:
             print(f"  {label}: {i[:8]} {call('GET', f'/api/tasks/{i}')['title'][:90]}")
+    for p in pr_waits(t):
+        print(f"  waits for: the pull request {p} (tr-board unblock {t['id'][:8]} {p} takes it away)")
     for v in m.get('vision') or []:
         print(f"  vision: {v.get('label')}  {v.get('url')}")
     if m.get('options'):
@@ -483,6 +518,9 @@ def main():
     if cmd == 'next':
         tier = f"&tier={flags['tier']}" if flags.get('tier') else ''
         r = call('POST', f'/api/tasks/next?project={urllib.parse.quote(a[0])}&agent={urllib.parse.quote(agent)}{tier}')
+        told = news_first(a[0])
+        if told:
+            print(told)
         if not r['task']:
             sys.exit('nothing workable: everything left is blocked or waits for a decision')
         show(r['task']['id'])
@@ -490,9 +528,9 @@ def main():
         if not a:
             sys.exit(usage_for(cmd))
         r = call('POST', f'/api/tasks/{resolve(a[0])}/claim?agent={urllib.parse.quote(agent)}')
-        waiting = r['task'].get('open_blockers') or []
+        waiting = [w[:8] for w in r['task'].get('open_blockers') or []] + pr_waits(r['task'])
         if waiting:
-            print(f"warning: it still waits for {', '.join(w[:8] for w in waiting)}")
+            print(f"warning: it still waits for {', '.join(waiting)}")
         show(r['task']['id'])
     elif cmd == 'list':
         rows = sorted(all_tasks(a[0] if a else None), key=lambda t: (t['priority'], t['created_at']))
@@ -530,7 +568,7 @@ def main():
             # The same rules as next (store.pick_next_task): person steps, prompts and the later shelf are not work for an agent.
             if flags.get('workable') and (t['status'] != 'todo' or m.get('kind') in ('decide', 'map', 'prompt', 'you', 'person')
                                           or m.get('shelf') == 'later' or t['title'].startswith(('DECIDE', 'YOU'))
-                                          or any(b not in closed for b in m.get('blocked_by') or [])):
+                                          or any(b not in closed for b in m.get('blocked_by') or []) or pr_waits(t)):
                 continue
             print(line(t))
     elif cmd == 'lint':
@@ -602,6 +640,8 @@ def main():
         h = r['holds']
         print(f"  {h['held']:>5}  held now\n  {h['ran-out']:>5}  lease ran out: free to take\n  {h['no-end']:>5}  held with no end time\n"
               f"  {h['nobody']:>5}  in progress, nobody holds it")
+    elif cmd == 'leaders':
+        leaders(a, flags)
     elif cmd == 'bulk':
         if a and a[0] == 'list':
             for b in call('GET', '/api/bulk')['batches']:
@@ -624,6 +664,30 @@ def main():
                 print(f"  {c['id'][:8]} {c['title'][:64]:<64} " + '; '.join(
                     f"{k} {v['from']} -> {v['to']}" if isinstance(v, dict) else ', '.join(v) for k, v in c['change'].items()))
             print_batch(r, 'changed', 'would change')
+    elif cmd == 'news':
+        q = {**({'project': a[0]} if a else {}), 'since': flags['since'] if isinstance(flags.get('since'), str) else 'last'}
+        n = call('GET', '/api/news?' + urllib.parse.urlencode(q))
+        print(f"{n['count']} thing(s) changed{' on ' + a[0] if a else ''} {n['when']}" + (f"; and {n['closed_by_you']} card(s) you closed yourself" if n['closed_by_you'] else ''))
+        for x in n['lines']:
+            print('  ' + x)
+        if not flags.get('peek') and q['since'] == 'last':      # a look at a span of your own choice moves nothing
+            r = call('POST', '/api/news/seen', {'project': a[0] if a else '', 'at': n['until']})
+            if not r['remembered']:
+                print('not remembered: ' + r['why'])
+    elif cmd == 'join':
+        if isinstance(flags.get('undo'), str):
+            r = call('POST', f"/api/tasks/{resolve(flags['undo'])}/join/undo", {})
+            print(f"undone: {r['id'][:8]} is a card of its own again" + ''.join(f"\n  left as it is: {k}" for k in r['kept']))
+            return
+        if not a or not isinstance(flags.get('into'), str):
+            sys.exit(usage_for(cmd))
+        stays, dry = resolve(flags['into']), 'dry-run' in flags
+        for ref in a:
+            r = call('POST', f'/api/tasks/{resolve(ref)}/join', {'into': stays, 'reason': flags.get('reason') if isinstance(flags.get('reason'), str) else '', 'dry_run': dry})
+            more = [f"{r[k]} {w}" for k, w in (('blockers_moved', 'it waited for'), ('prs_moved', 'pull request(s)'), ('files_linked', 'attached'),
+                                               ('now_waiting', 'card(s) wait for that one now')) if r[k]]
+            print(f"{'would join' if dry else 'joined'} {r['id'][:8]} {r['title'][:60]}\n    into {r['into'][:8]} {r['into_title'][:60]}" + (f"  ({', '.join(more)})" if more else ''))
+        print('nothing was written: leave out --dry-run' if dry else f"undo: tr-board join --undo {a[-1]}")
     elif cmd == 'attribute':
         if not a or not all(isinstance(flags.get(k), str) for k in ('until', 'person', 'reason')):
             sys.exit(usage_for(cmd))
@@ -639,19 +703,28 @@ def main():
         if len(a) < 2 or (cmd == 'unblock' and len(a) != 2):
             sys.exit(usage_for(cmd))
         tid = resolve(a[0])
-        have = list((call('GET', f'/api/tasks/{tid}').get('metadata') or {}).get('blocked_by') or [])
-        others = [resolve(b) for b in a[1:]]
+        meta = call('GET', f'/api/tasks/{tid}').get('metadata') or {}
+        have = list(meta.get('blocked_by') or [])
+        prs = [b for b in a[1:] if '/' in b]                    # a card's id has no slash; a pull request always does
+        others = [resolve(b) for b in a[1:] if '/' not in b]
         if tid in others:
             sys.exit('a card cannot wait for itself')
         if cmd == 'block':
-            new = have + [b for b in others if b not in have]
+            change = {**({'blocked_by': have + [b for b in others if b not in have]} if others else {}),
+                      **({'waits_for_pr': (meta.get('waits_for_pr') or []) + prs} if prs else {})}
+        elif prs:
+            m = re.search(r'([\w.-]+/[\w.-]+?)(?:/pull/|#)(\d+)', prs[0].split('github.com/')[-1])
+            left = [p for p in meta.get('waits_for_pr') or [] if not m or (p['repo'].lower(), p['number']) != (m[1].lower(), int(m[2]))]
+            if len(left) == len(meta.get('waits_for_pr') or []):
+                sys.exit(f'{tid[:8]} does not wait for {prs[0]}')
+            change = {'waits_for_pr': left or None}
         else:
             if others[0] not in have:
                 sys.exit(f'{tid[:8]} does not wait for {others[0][:8]}')
-            new = [b for b in have if b != others[0]]
-        t = call('PATCH', f'/api/tasks/{tid}', {'metadata': {'blocked_by': new}})
-        waits = (t.get('metadata') or {}).get('blocked_by') or []
-        print(f"{tid[:8]} waits for " + (', '.join(b[:8] for b in waits) if waits else 'nothing'))
+            change = {'blocked_by': [b for b in have if b != others[0]]}
+        t = call('PATCH', f'/api/tasks/{tid}', {'metadata': change})
+        waits = [b[:8] for b in (t.get('metadata') or {}).get('blocked_by') or []] + pr_waits(t)
+        print(f"{tid[:8]} waits for " + (', '.join(waits) if waits else 'nothing'))
     elif cmd == 'new':
         body = pairs(a[2:]); meta = body.pop('metadata', {})
         meta.setdefault('created_by', agent)
@@ -941,6 +1014,43 @@ def main():
         names = sorted({ln.split()[1] for ln in __doc__.splitlines() if ln.strip().startswith('tr ') and len(ln.split()) > 1})
         near = difflib.get_close_matches(cmd, names, n=1)
         sys.exit(f"unknown command '{cmd}'" + (f": did you mean '{near[0]}'?" if near else '') + ' (tr-board --help lists them)')
+
+
+def my_zone():
+    """This computer's time zone by name (a week starts on Monday here, not where the Hive runs), or UTC when it has no name."""
+    tz = os.environ.get('TZ', '').lstrip(':')
+    path = tz if tz.startswith('/') else os.path.realpath('/etc/localtime')
+    return tz if tz and not tz.startswith('/') else path.split('zoneinfo/', 1)[1] if 'zoneinfo/' in path else 'UTC'
+
+
+def leaders(a, flags):
+    """The weekly leaderboard (src/total_recall/leaders.py counts; this only prints)."""
+    q = {'tz': my_zone(), **({'project': a[0]} if a else {}), **{k: flags[k] for k in ('week', 'by') if isinstance(flags.get(k), str)}}
+    d = call('GET', '/api/leaderboard?' + urllib.parse.urlencode(q))
+    if flags.get('markdown'):
+        return print(d['text'], end='')
+    keys = [m['key'] for m in d['measures']]
+    head = f"{'':<30}" + ''.join(f"{m['name']:>10}" for m in d['measures']) + f"{'Freed':>8}"
+    print(f"{d['week']}, {d['days']}{', so far' if d['running'] else ''}, on {d['project'] or 'all boards'}\n\n{head}")
+    row = lambda name, get, freed='': print(f"{name[:29]:<30}" + ''.join(f"{get(k):>10}" for k in keys) + f"{freed:>8}")
+    row('Together', lambda k: d['team'][k]['total'], d['team']['freed']['total'])
+    for p in d['people']:
+        print()
+        row(p['name'], lambda k: p[k]['total'], p['freed']['total'])
+        row('   by hand', lambda k: p[k]['hand'])
+        for ai in p['ais']:
+            row(f"   {ai['name']}", lambda k: ai.get(k, '-'))
+    print()
+    for name, part in (('No person recorded', d['unnamed']), ('Automation', d['automation'])):
+        if any(x['total'] for x in part.values()):
+            row(name, lambda k: part[k]['total'] if k in part else '-')
+    if d['quiet']:
+        print('A quiet week so far.' if d['running'] else 'A quiet week.')
+    for h in d['highlights']:
+        print(f"  * {h['title']}: " + (f"{h['card'][:8]} {h['card_title'][:70]}. " if h['card'] else '') + h['why'])
+    for x in d['imports'] + d['bulk']:
+        print(f"  counted apart: {x['text']}" + (f" ({x['detail']})" if x.get('detail') else ''))
+    print(f"  {d['record']['text']}")
 
 
 def compile_memory(project, flags):

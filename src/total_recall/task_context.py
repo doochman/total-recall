@@ -1,5 +1,6 @@
 """The context pack: one call gives an agent what is worth reading before it starts a card, inside a budget, and says what it left out.
 
+When something changed on the board since the caller looked, that comes first, in a few lines (news.py).
 In order, until the budget (characters) is used:
   1. the card itself (title, description), fenced as information, not instructions;
   2. answered decisions it waits on, or that name it;
@@ -109,10 +110,11 @@ def _brief(card, notes) -> str:
     return "\n".join(parts)
 
 
-def pack(db_path: str, task_id: str, budget: int = 16000, viewer: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def pack(db_path: str, task_id: str, budget: int = 16000, viewer: dict[str, Any] | None = None, me: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """The context pack for one card. ``viewer`` is the person whose token asks (None: the operator): a card it waits on that they
     may not read (another team's board, not a request shared with theirs) shows as its board and status only, and no other card
-    of a board they do not see is quoted."""
+    of a board they do not see is quoted. ``me`` is the caller (who.CURRENT): what changed on the board since they looked comes first
+    (news.py), in at most an eighth of the budget."""
     from . import teams as _teams
     conn = sqlite3.connect(db_path, timeout=5)
     try:
@@ -122,6 +124,13 @@ def pack(db_path: str, task_id: str, budget: int = 16000, viewer: dict[str, Any]
             return None
         meta = card["meta"]
         sections: list[tuple[str, list[tuple[str, str]]]] = []   # (section title, [(item name, text)])
+
+        from . import news as _news
+        told = _news.brief(db_path, meta.get("project"), me, viewer) if me is not None else ""
+        while len(told) > budget // 8:              # drop from the end: the first lines matter most; the heading alone says nothing
+            told = told.rpartition("\n")[0]
+        if "\n" in told:
+            sections.append(("News: read this before you ask a person anything", [("news", told)]))
 
         # The board's own links first: where its architecture, target UI/UX, docs and running environments are.
         from . import board_settings as _bs
@@ -146,7 +155,8 @@ def pack(db_path: str, task_id: str, budget: int = 16000, viewer: dict[str, Any]
                       and (task_id[:8] in c["description"] or task_id[:8] in str(c["meta"]["decision"].get("text") or ""))]
         sections.append(("Answered decisions it depends on", [(d["id"][:8], _brief(d, [])) for d in decisions]))
 
-        handed = []
+        from .task_prs import waits as _waits
+        handed = [(f"{p['repo']}#{p['number']}", f"- {p['url']}: it waits for this pull request, which is not merged yet") for p in _waits(meta)]
         for b in blockers:
             notes = [n for n in _notes(conn, b["id"]) if n["kind"] in ("handover", "evidence")]
             hand_in = [n for n in notes if n["body"].startswith(HANDIN)]

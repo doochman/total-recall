@@ -1154,7 +1154,7 @@
     ]
    },
    "post": {
-    "description": "Change many cards at once, for admins: {changes: [{id, status?, priority?, metadata?, reason?}], reason, apply}. Without\napply nothing is written: the answer lists what would change and what is left out, and why. See bulk.py.",
+    "description": "Change many cards at once, for admins: {changes: [{id, title?, status?, priority?, epic?, blocked_by?, metadata?, above?,\nbelow?, reason?}], reason, apply}. above and below put a block of text before or after the description; blocked_by is the whole\nlist from now on. Without apply nothing is written: the answer lists what would change and what is left out, and why. See\nbulk.py.",
     "operationId": "api_bulk_api_bulk_post",
     "requestBody": {
      "content": {
@@ -1240,7 +1240,7 @@
   },
   "/api/bulk/{batch}/undo": {
    "post": {
-    "description": "Put a batch's cards back as they were. A card changed since keeps its change and is listed in left_out.",
+    "description": "Put a batch's cards back as they were. What somebody changed since stays: such a card is listed in left_out, or, put back in\npart, says so in kept.",
     "operationId": "api_bulk_undo_api_bulk__batch__undo_post",
     "parameters": [
      {
@@ -1770,6 +1770,102 @@
     ]
    }
   },
+  "/api/leaderboard": {
+   "get": {
+    "description": "Who moved the work in one week (2026-W53, Monday to Sunday in tz; this week by default), and how: finished, created,\ndecided and helped, each in distinct cards, with imports and bulk edits apart. A person's token counts only the boards they\nmay open. by ranks by one of the four; text is the week in Markdown, to paste in a chat.",
+    "operationId": "api_leaderboard_api_leaderboard_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     },
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tz",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tz"
+      }
+     },
+     {
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "By"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Leaderboard",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
   "/api/links": {
    "get": {
     "description": "Every board's links that this token may see.",
@@ -1792,7 +1888,7 @@
   },
   "/api/lint": {
    "get": {
-    "description": "What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, and more.",
+    "description": "What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, a circle of\nblockers, work in now that waits for work in later, an Accept line many cards share, a hold nobody has, and more.",
     "operationId": "api_lint_api_lint_get",
     "parameters": [
      {
@@ -2025,6 +2121,106 @@
     "summary": "Api Promote",
     "tags": [
      "Memory (older)"
+    ]
+   }
+  },
+  "/api/news": {
+   "get": {
+    "description": "What changed since you looked: decisions answered, pull requests merged or closed, cards done or rejected, and what others\nchanged on the cards you hold. since is a span (2h, 3d), a time, or last: where POST /api/news/seen left you (the last 24\nhours the first time). Reading does not mark it as read. lines is the same in short text. Read it before you ask a person\nanything.",
+    "operationId": "api_news_api_news_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": "last",
+       "title": "Since",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api News",
+    "tags": [
+     "Following changes"
+    ]
+   }
+  },
+  "/api/news/seen": {
+   "post": {
+    "description": "You have read the news of a board: {project?, at?}, at being the until of the answer you read. since=last starts there.",
+    "operationId": "api_news_seen_api_news_seen_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api News Seen",
+    "tags": [
+     "Following changes"
     ]
    }
   },
@@ -3871,6 +4067,100 @@
     "summary": "Api Task Heartbeat",
     "tags": [
      "Working a card"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/join": {
+   "post": {
+    "description": "Join this card into another that is the same work: {into, reason?, dry_run?}. Its title and text go under the text of the\ncard that stays; its open blockers, pull requests and files move over; cards that waited for it wait for the other; it closes\nas joined. Refused (409) when the card that stays is closed, when it would make a circle, or when somebody else holds either.\ndry_run says what would happen. Undo: POST /api/tasks/{id}/join/undo.",
+    "operationId": "api_task_join_api_tasks__task_id__join_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Join",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/join/undo": {
+   "post": {
+    "description": "Take a join back: this card opens again and what it brought leaves the other. kept names what somebody changed since.",
+    "operationId": "api_task_join_undo_api_tasks__task_id__join_undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Join Undo",
+    "tags": [
+     "Cards"
     ]
    }
   },

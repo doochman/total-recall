@@ -12,6 +12,26 @@ permissions:
   contents: read
 
 jobs:
+  # The board in a real browser (tests/e2e skip themselves where no browser is installed, so the job above never runs them).
+  board:
+    name: "Board in a browser"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install, with a browser
+        run: |
+          pip install -e ".[dev,hive]" playwright
+          playwright install --with-deps chromium
+      - name: Browser tests (a skipped test fails here)
+        shell: bash   # with pipefail, so a failing test is not hidden by tee
+        run: |
+          pytest tests/e2e -q -rs | tee /tmp/e2e.txt
+          ! grep -qE "[0-9]+ skipped" /tmp/e2e.txt
+
   test:
     name: "Test — Python ${{ matrix.python-version }}"
     runs-on: ubuntu-latest

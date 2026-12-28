@@ -43,7 +43,7 @@ TITLES = {src: title for _, pages in PAGES for src, _, title in pages if src}
 # The reference's groups, in reading order: the first rule a path matches wins.
 GROUPS = [
     ("Cards", "File, read, change and comment on cards.",
-     r"^/api/tasks$|^/api/tasks/\{task_id\}$|/comments$|/attachments$|^/api/attachments/|^/api/tasks/(draft|reorder)$"),
+     r"^/api/tasks$|^/api/tasks/\{task_id\}$|/comments$|/attachments$|^/api/attachments/|^/api/tasks/(draft|reorder)$|/join(/undo)?$"),
     ("Working a card", "What an agent does: take a card on a lease, read its context, keep it, give it back, hand it in.",
      r"/(next|claim|heartbeat|release|handoff|context)$|^/api/tasks/next$"),
     ("People's choices", "Decisions and a person's choices on a card: what waits on people, and the answers.",
@@ -55,7 +55,7 @@ GROUPS = [
     ("Agents over MCP", "The work tools for agent hosts, over Streamable HTTP.", r"^/mcp/"),
     ("Boards and people", "Boards, their links, who may open them, and roles.", r"^/api/(boards|projects|links|roles|people)"),
     ("Following changes", "The ledger, the live stream, and views of a whole board.",
-     r"^/api/(events|stream|export|insights|pilot|prs|ladder|lint|schema)"),
+     r"^/api/(news|events|stream|export|insights|leaderboard|pilot|prs|ladder|lint|schema)"),
     ("Runs and timers", "Timed runs and what runners tried.", r"^/api/(clock|timers|attempts)"),
     ("Server", "Health and the server's own state.", r"^/health|^/api/(server|nightshift)"),
     ("Memory (older)", "The memory library Total Recall started as. Not needed for the backlog.", r"."),

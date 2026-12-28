@@ -19,7 +19,7 @@ import sqlite3
 import time
 from typing import Any
 
-from . import task_notes
+from . import task_notes, task_prs
 
 OPEN = ("todo", "in-progress", "needs-review")
 LENSES = {
@@ -270,7 +270,7 @@ def inbox(db_path: str, project: str | None = None, now: float | None = None) ->
         held = m.get("claimed_by") and float(m.get("lease_expires") or 0) > 0
         # A card that waits on another open card is not a person's yet: what it waits on is (a decision opened by its
         # question, an upstream card). Showing both put the same question in front of the person twice.
-        waiting = any(isinstance(b, str) and b in open_ids for b in _as_list(m.get("blocked_by")))
+        waiting = any(isinstance(b, str) and b in open_ids for b in _as_list(m.get("blocked_by"))) or bool(task_prs.waits(m))
         kind, why = None, ""
         if _is_decide(c):
             kind = "decide"
@@ -462,7 +462,7 @@ def groom_queue(db_path: str, project: str | None = None, now: float | None = No
             why.append("a fork in the road with no lens asked for: consider fork and ux")
             score += 1
         bl = [b for b in _as_list(m.get("blocked_by")) if isinstance(b, str)]
-        if bl and all(status.get(b) in ("done", "rejected") for b in bl) and c["status"] == "todo":
+        if bl and all(status.get(b) in ("done", "rejected") for b in bl) and c["status"] == "todo" and not task_prs.waits(m):
             why.append("every card it waited on is closed: it can move up")
             score += 2
         idle = (now - float(c["updated_at"] or now)) / 86400

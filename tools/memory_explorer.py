@@ -658,13 +658,14 @@ class _PersonModel:
 async def route_settings(request: Request) -> JSONResponse:
     """GET /settings — the board's settings everyone reads (its epics). PUT /settings/epics {epics: {code: name}} — the host changes them."""
     from total_recall import board_settings as _bs
+    from total_recall import leaders as _leaders
     if request.method == "GET":
         person = _person(request)
         links = {p: v for p, v in _bs.all_board_links(_db_path_global).items() if _people.sees(person, p)}
         from total_recall import served as _served
         # served: the host's local port -> served port, so every viewer's board rewrites the host's localhost links the same way
         return JSONResponse({"epics": _bs.get(_db_path_global, "epics", {}), "links": links, "link_kinds": _bs.LINK_KINDS,
-                             "served": _served.ports()})
+                             "served": _served.ports(), "leaderboard": _leaders.is_on(_db_path_global)})
     try:
         data = await request.json()
         epics = _bs.clean_epics((data or {}).get("epics"))
@@ -672,6 +673,34 @@ async def route_settings(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=422)
     _bs.put(_db_path_global, "epics", epics, _actor(request, None))
     return JSONResponse({"epics": epics})
+
+
+# ── The weekly leaderboard (total_recall.leaders) ──
+async def route_leaderboard(request: Request) -> JSONResponse:
+    """GET /leaderboard[?week=2026-W53&project=&tz=Europe/Dublin&by=finished] — one week on the boards this person sees."""
+    from starlette.concurrency import run_in_threadpool
+
+    from total_recall import leaders as _leaders
+    q = request.query_params
+    try:
+        return JSONResponse(await run_in_threadpool(_leaders.leaderboard, _db_path_global, q.get("week"), q.get("project") or None,
+                                                    _person(request), q.get("tz"), q.get("by")))
+    except _leaders.LeadersError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=_leaders.status_of(exc))
+
+
+async def route_leaderboard_setting(request: Request) -> JSONResponse:
+    """PUT /settings/leaderboard {on: true|false} — an admin shows or hides the leaderboard for the whole installation."""
+    from total_recall import board_settings as _bs
+    from total_recall import leaders as _leaders
+    try:
+        on = (await request.json())["on"]
+        if not isinstance(on, bool):
+            raise ValueError
+    except (ValueError, TypeError, KeyError):
+        return JSONResponse({"error": "Send {\"on\": true} or {\"on\": false}."}, status_code=422)
+    _bs.put(_db_path_global, _leaders.SETTING, {"on": on}, _actor(request, None))
+    return JSONResponse({"leaderboard": on})
 
 
 async def route_board_links(request: Request) -> JSONResponse:
@@ -1421,6 +1450,28 @@ async def route_task_let_go(request: Request) -> JSONResponse:
         return JSONResponse(_ta.let_go(_db_path_global, task_id, _editor(request), reason))
     except _ta.ActionError as exc:
         return JSONResponse({"error": str(exc)}, status_code=404 if str(exc) == "no such task" else 409)
+
+
+# ── Working on hundreds of cards: joining two that are the same work (task_join.py) ──────────────────────────────────────
+async def route_task_join(request: Request) -> JSONResponse:
+    """POST /tasks/{id}/join {into, reason?, dry_run?}: join this card into another of the same board; /join/undo takes it back."""
+    from total_recall import task_join as _tj
+    from total_recall import who as _who
+    said = {"by": _editor(request), "me": _who.CURRENT.get(), "viewer": _person(request)}
+    task_id = request.path_params["task_id"]
+    try:
+        if request.url.path.endswith("/undo"):
+            return JSONResponse(_tj.undo(_db_path_global, task_id, **said))
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return JSONResponse({"error": "send JSON: {into: the card that stays}"}, status_code=422)
+        return JSONResponse(_tj.join(_db_path_global, task_id, str(data.get("into") or ""), reason=str(data.get("reason") or ""),
+                                     dry_run=data.get("dry_run") is True, **said))
+    except _tj.JoinError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=exc.code)
 
 
 async def route_task_decide(request: Request) -> JSONResponse:
@@ -2475,6 +2526,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/ai/test",         route_ai_test, methods=["POST"]),
             Route("/settings",        route_settings),
             Route("/settings/epics",  route_settings, methods=["PUT"]),
+            Route("/settings/leaderboard", route_leaderboard_setting, methods=["PUT"]),
+            Route("/leaderboard",     route_leaderboard),
             Route("/settings/links/{project}", route_board_links, methods=["PUT"]),
             Route("/boards",          route_boards, methods=["GET", "POST"]),
             Route("/boards/{name}",   route_board_change, methods=["PATCH"]),
@@ -2505,6 +2558,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/tasks/{task_id}/attachments", route_task_attach, methods=["GET", "POST"]),
             Route("/attachments/{att_id}", route_attachment, methods=["GET", "DELETE"]),
             Route("/tasks/{task_id}/let-go", route_task_let_go, methods=["POST"]),
+            Route("/tasks/{task_id}/join", route_task_join, methods=["POST"]),
+            Route("/tasks/{task_id}/join/undo", route_task_join, methods=["POST"]),
             Route("/tasks/{task_id}/comments", route_task_comments, methods=["GET", "POST"]),
             Route("/tasks/{task_id}/decide", route_task_decide, methods=["POST"]),
             Route("/tasks/{task_id}/act", route_task_act, methods=["POST"]),

@@ -171,3 +171,65 @@ def test_a_card_that_names_its_person_is_never_taken_over(hive):
     hive.post("/api/tasks", json={"title": "Ada ran it", "metadata": {"created_by": "trello-sync"}}, headers=hive.ada)
     r = attribute(hive, until=DAY, apply=True).json()
     assert r["count"] == 0 and "already names Ada" in r["left_out"][0]["left_out"]
+
+
+# ── title, epic, what it waits for, and text around the description ─────────────────────────────────────────────────────
+def test_title_epic_blockers_and_text_change_together_and_go_back(hive):
+    first, a = card(hive, "First this"), card(hive, "Old title", epic="A", badge="bug")
+    hive.patch(f"/api/tasks/{a}", json={"description": "**Accept.** It opens."}, headers=OP)
+    was = plain(get(hive, a))
+    change = {"id": a, "title": "New title", "epic": "B", "blocked_by": [first[:8]], "horizon": "Now", "value": "4", "waits_for_pr": "acme/web#7",
+              "above": "Why this matters.", "below": "See also the header."}
+    dry = bulk(hive, [change]).json()["cards"][0]["change"]
+    assert dry["title"] == {"from": "Old title", "to": "New title"} and set(dry["metadata"]) == {"epic", "blocked_by", "horizon", "value", "waits_for_pr"}
+    assert "above the description" in dry["above"][0] and plain(get(hive, a)) == was
+    r = bulk(hive, [change], apply=True).json()
+    t = get(hive, a)
+    assert t["title"] == "New title" and t["description"] == "Why this matters.\n\n**Accept.** It opens.\n\nSee also the header."
+    assert t["metadata"]["blocked_by"] == [first] and (t["metadata"]["epic"], t["metadata"]["value"], t["metadata"]["horizon"]) == ("B", 4, "now")
+    assert "nothing would change" in bulk(hive, [change]).json()["left_out"][0]["left_out"]                     # sent twice, added once
+    assert hive.post(f"/api/bulk/{r['batch']}/undo", headers=OP).json()["count"] == 1 and plain(get(hive, a)) == was
+
+
+def test_undo_goes_field_by_field_and_says_what_it_left(hive):
+    a, b = card(hive, "One", epic="A"), card(hive, "Two")
+    batch = bulk(hive, [{"id": a, "title": "One, renamed", "epic": "B", "below": "A block."}, {"id": b, "below": "A block."}], apply=True).json()["batch"]
+    hive.patch(f"/api/tasks/{a}", json={"title": "Sam's title", "description": "Sam's line.\n\nA block. And more."}, headers=OP)
+    hive.patch(f"/api/tasks/{b}", json={"description": "Rewritten."}, headers=OP)
+    u = hive.post(f"/api/bulk/{batch}/undo", headers=OP).json()
+    assert u["count"] == 1 and u["cards"][0]["kept"] == ["title"] and "the text put below" in u["left_out"][0]["left_out"]
+    t = get(hive, a)
+    assert (t["title"], t["metadata"]["epic"], t["description"]) == ("Sam's title", "A", "Sam's line.\n\n And more.")
+    assert "undone in part" in hive.get(f"/api/tasks/{a}/comments", headers=OP).json()["results"][-1]["body"]
+
+
+def test_no_card_ends_up_waiting_for_itself(hive):
+    a, b, c = card(hive, "A"), card(hive, "B"), card(hive, "C")
+    hive.patch(f"/api/tasks/{b}", json={"metadata": {"blocked_by": [a]}}, headers=OP)
+    r = bulk(hive, [{"id": c, "blocked_by": [b]}, {"id": a, "blocked_by": [c]}, {"id": c, "blocked_by": ["ffffffff"]}, {"id": b, "blocked_by": 4}]).json()
+    assert r["count"] == 1 and "it would wait for itself" in r["left_out"][0]["left_out"]
+    assert "waits for no" not in str(r) and any("no card ffffffff" in x["left_out"] for x in r["left_out"]) and any("list of card ids" in x["left_out"] for x in r["left_out"])
+    # judged on the backlog after the whole batch: turning an order round is no circle, whichever card comes first
+    batch = bulk(hive, [{"id": a, "blocked_by": [b]}, {"id": b, "blocked_by": []}], apply=True).json()
+    assert batch["count"] == 2
+    assert hive.post(f"/api/bulk/{batch['batch']}/undo", headers=OP).json()["left_out"] == []
+    assert get(hive, b)["metadata"]["blocked_by"] == [a] and "blocked_by" not in get(hive, a)["metadata"]
+
+
+def test_undo_does_not_close_a_circle_that_came_since(hive):
+    a, b = card(hive, "A"), card(hive, "B")
+    hive.patch(f"/api/tasks/{b}", json={"metadata": {"blocked_by": [a]}}, headers=OP)
+    batch = bulk(hive, [{"id": b, "blocked_by": None, "priority": 3}], apply=True).json()["batch"]
+    hive.patch(f"/api/tasks/{a}", json={"metadata": {"blocked_by": [b]}}, headers=OP)
+    u = hive.post(f"/api/bulk/{batch}/undo", headers=OP).json()
+    assert "wait for itself" in u["cards"][0]["kept"][0] and "blocked_by" not in get(hive, b)["metadata"] and get(hive, b)["priority"] == 50
+
+
+def test_bulk_text_and_titles_keep_the_rules_of_a_card(hive):
+    a = card(hive, "A")
+    key = "ghp_" + "a1B2" * 9
+    bulk(hive, [{"id": a, "below": f"Use {key}"}], apply=True)
+    assert key not in get(hive, a)["description"]
+    r = bulk(hive, [{"id": a, "title": "DECIDE: which"}, {"id": a, "title": "  "}, {"id": a, "above": 3}, {"id": a, "waits_for_pr": "that one"}]).json()
+    why = " | ".join(x["left_out"] for x in r["left_out"])
+    assert r["count"] == 0 and all(w in why for w in ("make a decision", "line of text", "above and below are text", "owner/repo#12"))

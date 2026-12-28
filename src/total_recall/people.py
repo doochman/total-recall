@@ -513,6 +513,7 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(vision|proposals/[^/]+|nightshift)$"), "edit"),       # the plan and the night shift: people who run the board
     ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|sw\.js|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|pilot|ladder|export"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
+    ("GET", re.compile(r"^/leaderboard$"), "read"),                                 # the week, on the boards the person sees (leaders.py)
     ("POST", re.compile(r"^/presence$"), "read"),
     ("PUT", re.compile(r"^/whoami/name$"), "read"),                                    # your own name: anyone the board knows
     ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),
@@ -527,6 +528,7 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("POST", re.compile(r"^/tasks/[^/]+/(comments|attachments)$"), "comment"),
     ("POST", re.compile(r"^/tasks/[^/]+/decide$"), "suggest"),
     ("POST", re.compile(r"^/tasks/[^/]+/(act|let-go)$"), "edit"),                 # a person's choice on a card: back, later, done, trash
+    ("POST", re.compile(r"^/tasks/[^/]+/join(/undo)?$"), "edit"),                 # join a card into another of the same board (task_join.py)
     ("POST", re.compile(r"^/(tasks|tasks/draft|tasks/reorder|shelf|tasks/[^/]+/(groom|unshelve|ask))$"), "edit"),
     ("PATCH", re.compile(r"^/tasks/[^/]+$"), "edit"),
     ("DELETE", re.compile(r"^/attachments/[^/]+$"), "edit"),

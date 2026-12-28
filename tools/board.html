@@ -36,7 +36,9 @@
   /* ── Header ── */
   .top { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); padding: .8rem 1.4rem .7rem; }
   .top__row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
-  @media (min-width: 1200px) { .top__row { flex-wrap: nowrap; } .top__row > .search { min-width: 140px; } .top__row > .qa { flex: 1 1 240px; min-width: 160px; } }
+  /* never nowrap: how much fits on one row depends on the reader's font, so the row wraps by itself when it must */
+  @media (min-width: 1200px) { .top__row > .search { flex: 0 1 130px; min-width: 130px; } .top__row > .qa { flex: 1 1 110px; min-width: 110px; } }
+  @media (min-width: 701px) and (max-width: 1460px) { .me .me__txt { display: none; } }
   @media (max-width: 1500px) { .brand small { display: none; } }
   .brand, .top__row .btn, .me__txt { white-space: nowrap; }
   .brand { font-weight: 800; font-size: 1.35rem; letter-spacing: -.01em; margin-right: .4rem; }
@@ -384,7 +386,7 @@
     .mbar__menu svg { width: 22px; height: 22px; }
 
     /* the tabs */
-    .mtabs { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+    .mtabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
     .mtabs button { position: relative; border: 0; background: none; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink-3); font-size: .7rem; font-weight: 700; }
     .mtabs svg { width: 22px; height: 22px; }
     .mtabs button[aria-current="true"] { color: var(--accent); }
@@ -556,6 +558,26 @@
   .ix-more > summary::-webkit-details-marker { display: none; }
   .ix-more > summary h2 { margin: 1.3rem .2rem .6rem; } .ix-more > summary h2::after { content: ' ▸'; color: var(--ink-3); } .ix-more[open] > summary h2::after { content: ' ▾'; }
   .ix-more > summary small { color: var(--ink-3); }
+  /* ── Working on hundreds of cards ── */
+  .board--road { display: block; } 
+  .is-road #scope, .is-road .m-l-sprint, .is-road .m-l-sprint + .flabel { display: none !important; }
+  .fields .field:has(> .wide) { grid-column: 1 / -1; }
+  .road { margin-top: .4rem; } .rbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 0 0 1rem; } .rbar small, .road .mscope small { font-weight: 650; color: var(--ink-3); } .rbar .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .rcols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; align-items: start; } .rnone { margin-top: 1rem; }
+  @media (max-width: 1150px) { .rcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 701px) { .rnone .col { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 .8rem; align-items: start; } .rnone .col__head, .rnone .col__hint, .rnone .more, .rnone .rgroup { grid-column: 1 / -1; } }
+  .rcard .card__meta { margin-top: .45rem; } .rcard__why { display: block; margin-top: .3rem; font-size: .9rem; color: var(--ink-2); overflow-wrap: anywhere; }
+  .rcard__st { display: flex; align-items: baseline; gap: .45rem; margin-top: .45rem; font-size: .84rem; font-weight: 650; color: var(--ink-2); overflow-wrap: anywhere; } .rcard__st i { flex: none; width: .55rem; height: .55rem; border-radius: 50%; border: 2px solid var(--ink-3); }
+  .rcard--ready .rcard__st i { background: var(--ep-7); border-color: var(--ep-7); } .rcard--doing .rcard__st i { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
+  .rcard--person .rcard__st i { border-radius: 2px; transform: rotate(45deg); background: var(--ep-2); border-color: var(--ep-2); } .rcard--person .rcard__st { color: var(--ink); }
+  .rval { letter-spacing: .08em; } .rval em { font-style: normal; opacity: .25; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rgroup { display: flex; gap: .45rem; align-items: baseline; margin: .7rem .3rem .4rem; padding-left: .5rem; border-left: 4px solid var(--c); font-size: .88rem; font-weight: 650; color: var(--ink-2); } .rgroup b { color: var(--ink); } .rgroup span { margin-left: auto; color: var(--ink-3); }
+  .jq { width: 100%; padding: .55rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); min-height: 44px; }
+  .jlist { list-style: none; margin: .6rem 0 0; padding: 0; } .jrow { display: grid; gap: .1rem; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: .6rem .4rem; min-height: 44px; }
+  .jrow:hover, .jrow:focus-visible { background: var(--sunken); } .jrow b { font-weight: 650; } .jrow small, .jpair small { color: var(--ink-3); font-size: .82rem; }
+  .jpair { display: grid; grid-template-columns: max-content 1fr; gap: .4rem .8rem; align-items: baseline; background: var(--sunken); border-radius: 12px; padding: .7rem .9rem; margin: .6rem 0; } .jpair b { overflow-wrap: anywhere; }
+  .jsay { margin: .4rem 0 0; padding-left: 1.1rem; display: grid; gap: .25rem; color: var(--ink-2); }
+  /* ── (end of: working on hundreds of cards) ── */
   .linkish { all: unset; cursor: pointer; text-decoration: underline; color: var(--ink-2); }
   .chip--lens { background: var(--accent-soft); color: var(--ink); }
   .chip--shelf { background: var(--warn-soft); color: var(--warn); }
@@ -565,6 +587,59 @@
   /* In the inbox the sprint, model and epic filters do nothing: hide them (project and search still narrow the inbox). */
 
   @media (max-width: 700px) { .inbox { padding: .8rem .8rem 6rem; gap: .8rem; } .ix { padding: .9rem; gap: .2rem .7rem; } .ix .k { min-width: 0; grid-row: auto; grid-column: 1 / -1; justify-self: start; } .ix .acts, .ix .t, .ix .m, .ix .w { grid-column: 1 / -1; } .ix .acts .btn { flex: 1 1 100%; } .keys { display: none; } }
+  /* ── Leaderboard (the week: total_recall.leaders) ── */
+  .is-week .filters { display: none !important; }
+  .board.week { display: block; max-width: 1120px; margin: 0 auto; padding: 1.4rem 1.4rem 4rem; }
+  .wk h1 { margin: 0; font-size: 1.7rem; letter-spacing: -.02em; line-height: 1.2; } .wk h2 { margin: 2rem 0 .2rem; font-size: 1.15rem; }
+  .wk p { margin: 0; } .wk .sub { color: var(--ink-2); max-width: 46rem; }
+  .wk__head { display: flex; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; } .wk__head > div:first-child { flex: 1 1 20rem; }
+  .wk__nav { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; } .wk__nav .btn { min-height: 40px; }
+  .wk__nav .step { min-width: 40px; padding-inline: 0; font-size: 1.2rem; line-height: 1; } .wk .btn:disabled { opacity: .4; cursor: default; }
+  .wk__last { margin-top: 1rem !important; padding: .7rem 1rem; border-radius: 12px; background: var(--accent-soft); }
+  .wk__team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-top: 1.2rem; }
+  .wk__tile { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: .9rem 1.1rem 1rem; }
+  .wk__tile h3 { margin: 0; font-size: .95rem; font-weight: 700; color: var(--ink-2); } .wk__tile p { color: var(--ink-3); font-size: .88rem; }
+  .wk__tile .big { font-size: 2.6rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+  .wk__n { border: 0; background: none; padding: .1rem .3rem; margin: 0 -.3rem; border-radius: 8px; font-variant-numeric: tabular-nums; font-weight: inherit; color: inherit; text-decoration: underline dotted 1.5px; text-decoration-color: var(--ink-3); text-underline-offset: .22em; }
+  .wk__n:hover { background: var(--accent-soft); color: var(--accent); }
+  .wk .up { color: var(--good); font-weight: 650; } .wk th .up { display: block; font-size: .82rem; margin-top: .25rem; }
+  .wk__good { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .8rem; margin-top: .7rem; }
+  .wk__good article { border-radius: 16px; padding: .9rem 1.1rem; background: var(--good-soft); overflow-wrap: anywhere; }
+  .wk__good h3 { margin: 0 0 .25rem; font-size: .92rem; color: var(--good); } .wk__good .linkish { display: block; font-weight: 700; color: var(--ink); text-decoration: none; margin-bottom: .2rem; }
+  .wk__good .linkish:hover { text-decoration: underline; } .wk__good p { color: var(--ink-2); font-size: .92rem; }
+  .wk__by { display: flex; gap: .5rem 1rem; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-top: 2rem; } .wk__by h2 { margin: 0; }
+  .wk table { width: 100%; border-collapse: collapse; margin-top: .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; border-spacing: 0; overflow: hidden; }
+  .wk thead th { font-size: .84rem; font-weight: 700; color: var(--ink-3); padding: .7rem .8rem .5rem; text-align: right; } .wk thead th:first-child { text-align: left; }
+  .wk td { text-align: right; padding: .55rem .8rem; vertical-align: top; font-variant-numeric: tabular-nums; } .wk tbody th { text-align: left; font-weight: 400; padding: .55rem .8rem; }
+  .wk .is-by { color: var(--ink); } .wk td.is-by .wk__n { font-weight: 800; font-size: 1.25rem; } .wk td small { display: block; color: var(--ink-3); font-size: .8rem; }
+  .wk tr.p > * { border-top: 1px solid var(--line); padding-top: .8rem; } .wk tr.ai > * { padding-block: .1rem .45rem; color: var(--ink-2); font-size: .9rem; } .wk tr.ai td.is-by { font-weight: 700; }
+  .wk thead th:not(:first-child) { width: 14%; } .wk td small .wk__n { font-size: inherit; }
+  .wk tr.ai th { padding-left: 5.3rem; } .wk tr.rest > * { border-top: 1px solid var(--line); color: var(--ink-2); background: var(--sunken); }
+  .wk__p { display: flex; align-items: center; gap: .7rem; } .wk__p b { font-size: 1.05rem; } .wk__p .place { width: 1.3rem; text-align: right; color: var(--ink-3); font-weight: 700; flex: none; }
+  .wk__p > span:last-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .wk__track { display: block; max-width: 260px; } .wk__bar { display: flex; gap: 2px; height: 6px; margin-top: .35rem; } .wk__bar i { border-radius: 3px; background: var(--accent); min-width: 4px; } .wk__bar i.ai { background: var(--ep-1); }
+  .wk__key { font-size: .85rem; color: var(--ink-3); margin-top: .5rem !important; } .wk__key i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; background: var(--accent); margin: 0 .2rem 0 .7rem; } .wk__key i.ai { background: var(--ep-1); } .wk__key i:first-child { margin-left: 0; }
+  .wk__apart { margin: .6rem 0 0; padding: 0; list-style: none; } .wk__apart li { padding: .4rem 0; border-top: 1px solid var(--line); } .wk__apart small { display: block; color: var(--ink-3); }
+  .wk__apart .linkish:hover { color: var(--accent); } .wk details > summary { cursor: pointer; padding: .5rem 0; color: var(--ink-2); font-weight: 650; }
+  .wk dl { margin: .4rem 0 0; } .wk dt { font-weight: 700; margin-top: .6rem; } .wk dd { margin: 0; color: var(--ink-2); max-width: 46rem; }
+  .wk__quiet { margin-top: 1.2rem; padding: 2rem 1.4rem; border: 1px dashed var(--line); border-radius: 18px; background: var(--surface); text-align: center; } .wk__quiet h2 { margin: 0 0 .3rem; }
+  .wk__cards { list-style: none; margin: .8rem 0 0; padding: 0; } .wk__cards li { border-top: 1px solid var(--line); } .modal.sheet:has(.wk__cards) { max-height: 76vh; overflow-y: auto; }
+  .wk__cards button { display: block; width: 100%; min-height: 44px; text-align: left; border: 0; background: none; padding: .55rem .2rem; border-radius: 8px; font-weight: 650; overflow-wrap: anywhere; } .wk__cards button:hover { background: var(--sunken); }
+  .wk__cards small { display: block; color: var(--ink-3); font-weight: 500; }
+  @media (max-width: 700px) {
+    .board.week { padding: .8rem .8rem calc(84px + env(safe-area-inset-bottom)); } .wk h1 { font-size: 1.4rem; }
+    .wk__nav { width: 100%; } .wk__nav .btn { min-height: 44px; } .wk__nav .step { min-width: 44px; } .wk__nav [data-wkcopy] { flex: 1 1 100%; } .wk__nav [data-wkf="later"] + .btn:not([data-wkcopy]) { margin-left: auto; }
+    .wk__team { grid-template-columns: 1fr 1fr; gap: .6rem; } .wk__tile { padding: .7rem .8rem .8rem; } .wk__tile .big { font-size: 2.1rem; } .wk__n { min-height: 44px; min-width: 44px; text-align: left; } .wk__tile .wk__n { margin-block: -.3rem; }
+    .wk__by .seg { width: 100%; }
+    .wk thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .wk table, .wk tbody { display: block; } .wk tbody tr { display: grid; grid-template-columns: repeat(4, 1fr); } .wk tbody th { grid-column: 1 / -1; padding: .8rem .8rem .2rem; }
+    .wk td { text-align: left; padding: .2rem .4rem .6rem .8rem; } .wk td .muted { line-height: 44px; } .wk td small { margin-top: -.3rem; } .wk td small:has(.wk__n) { margin-top: 0; } .wk td::before { content: attr(data-l); display: block; font-size: .76rem; color: var(--ink-3); font-weight: 600; }
+    .wk tr.p > * { padding-top: .2rem; border-top: 0; } .wk tr.p > th { padding-top: .8rem; border-top: 1px solid var(--line); } .wk tr.rest > td { border-top: 0; }
+    .wk tr.ai th { padding: 0 .8rem 0 2.8rem; } .wk tr.ai td { display: none; } .wk tr.ai th small { display: inline; color: var(--ink-3); } .wk tr.ai:last-child th, .wk tr.ai:has(+ .p) th, .wk tr.ai:has(+ .rest) th { padding-bottom: .8rem; }
+    .wk td.is-by .wk__n { font-size: 1.1rem; } .wk details > summary { min-height: 44px; } .wk__good .linkish, .wk__last .linkish { min-height: 44px; display: flex; align-items: center; } .wk__last .linkish { display: inline-flex; } .wk__apart .linkish { min-height: 44px; display: inline-flex; align-items: center; }
+  }
+  @media (min-width: 701px) { .wk tr.ai th small { display: none; } }
+  /* ── end of Leaderboard ── */
 </style>
 </head>
 <body>
@@ -690,9 +765,10 @@ const URL_KEYS = { person: 'person', ai: 'ai', hold: 'hold', epic: 'epic', tier:
   if (!['', 'held', 'stale', 'mine'].includes(S.hold)) S.hold = '';
   if (Object.keys(URL_KEYS).some((k) => S[k])) { S.mode = 'board'; S.view = 'backlog'; S.scope = ['S1', 'S2', 'later', 'shelf'].includes(p.get('show')) ? p.get('show') : 'all'; } }
 function syncUrl() {
-  const p = new URLSearchParams(location.search); const on = Object.keys(URL_KEYS).some((k) => S[k]);
+  const p = new URLSearchParams(location.search); const on = Object.keys(URL_KEYS).some((k) => S[k]) || onRoad();
+  if (onRoad()) p.set('view', 'roadmap'); else p.delete('view');
   for (const [k, n] of Object.entries(URL_KEYS)) { if (S[k]) p.set(n, S[k]); else p.delete(n); }
-  if (on && S.scope !== 'all') p.set('show', S.scope); else p.delete('show');
+  if (on && S.scope !== 'all' && !onRoad()) p.set('show', S.scope); else p.delete('show');
   if (S.project === 'all') p.delete('project'); else if (on || p.has('project')) p.set('project', S.project);
   const q = p.toString(); const want = q ? '?' + q : '';
   if (want !== location.search) history.replaceState(null, '', location.pathname + want + location.hash);
@@ -842,15 +918,15 @@ function boardPicker(boards) {
 }
 /* The epic filter: each epic of the board's settings that has cards here, with its progress. */
 function epicPicker() {
-  const scoped = S.tasks.filter((t) => t.status !== 'rejected' && (S.project === 'all' || meta(t).project === S.project) && (S.scope === 'all' || sprintOf(t) === S.scope));
-  const rows = Object.entries(EPICS).map(([k, name]) => {
-    const mine = scoped.filter((t) => meta(t).epic === k); if (!mine.length) return '';
+  const scoped = S.tasks.filter((t) => t.status !== 'rejected' && (S.project === 'all' || meta(t).project === S.project) && (onRoad() || S.scope === 'all' || sprintOf(t) === S.scope));
+  const rows = epicCodes(scoped).map((k) => { const name = epicName(k);
+    const mine = scoped.filter((t) => String(meta(t).epic || '') === k); if (!mine.length) return '';
     const done = mine.filter((t) => t.status === 'done').length;
     return `<button type="button" class="epic" data-epic="${esc(k)}" aria-pressed="${S.epic === k}" style="--c: ${epVar(k)}"><b>${esc(k)}</b><span>${esc(name)}</span><span class="bar"><i style="width:${Math.round((100 * done) / mine.length)}%"></i></span><span class="muted">${done} of ${mine.length}</span></button>`;
   }).join('');
   $('epics').innerHTML = `<button type="button" class="opt-row" data-epic="" aria-checked="${!S.epic}"><span class="grow">All epics</span></button>${rows}`
     + (can('people') ? '<div class="pop-foot"><button type="button" class="linkish" data-settings="epics">Edit the epics…</button></div>' : '');
-  $('ep-name').textContent = S.epic ? `${S.epic} · ${EPICS[S.epic] || ''}` : 'All epics';
+  $('ep-name').textContent = S.epic ? [S.epic, epicName(S.epic)].filter(Boolean).join(' · ') : 'All epics';
   $('epick').hidden = !rows && !S.epic;
   document.querySelector('.m-l-epics').classList.toggle('is-empty', $('epick').hidden);
   $('clear-filters').hidden = !(S.epic || S.tier || S.q.trim() || S.person || S.ai || S.hold);
@@ -921,11 +997,11 @@ const colOf = (t) => (t.status === 'done' ? 'done' : t.status === 'needs-review'
 // On a phone a waiting decision says what is recommended before you open it.
 function recLine(t) { const mt = meta(t); const o = isDecide(t) && t.status !== 'done' && !mt.decision ? (mt.options || []).find((x) => x.key === mt.recommended) : null; return o ? `<span class="card__rec"><b>Recommended:</b> ${esc(o.label)}</span>` : ''; }
 function cardHtml(t, m) {
-  const mt = meta(t); const blockers = t.status === 'done' ? [] : openBlockers(t, m);
+  const mt = meta(t); const blockers = t.status === 'done' ? [] : openBlockers(t, m); const forPr = t.status === 'done' ? [] : prWaits(t);
   const chips = [
     badgeHtml(mt.badge),
     t.status !== 'done' && !isDecide(t) && mt.kind !== 'map' && mt.kind !== 'prompt' ? tierHtml(t) : '',
-    mt.epic ? `<span class="chip chip--epic" title="${esc(EPICS[mt.epic] || '')}">Epic ${esc(mt.epic)}</span>` : '',
+    mt.epic ? `<span class="chip chip--epic" title="${esc(epicName(mt.epic))}">Epic ${esc(mt.epic)}</span>` : '',
     S.project === 'all' && mt.project ? `<span class="chip">${esc(mt.project)}</span>` : '',
     mt.stage ? `<span class="chip chip--minor">${esc(mt.stage)}</span>` : '', mt.size ? `<span class="chip chip--minor">${esc(mt.size)}</span>` : '',
     mt.kind === 'prompt' ? `<span class="chip chip--prompt" title="A prompt sent to the Claude on this computer; the answer is on its timeline">Prompt${mt.prompt_state ? ' · ' + esc(mt.prompt_state) : ''}</span>` : '',
@@ -933,6 +1009,7 @@ function cardHtml(t, m) {
     isDecide(t) && t.status !== 'done' ? `<span class="chip chip--decide">${(mt.options || []).length ? `${mt.options.length} options` : 'Decision'}</span>` : '',
     mt.decision ? `<span class="chip" title="${esc(mt.decision.text || '')}">Decided: ${esc(mt.decision.label)}</span>` : '',
     blockers.length ? `<span class="chip chip--blocked" title="${esc(blockers.map((b) => b.title).join('\n'))}">Blocked by ${blockers.length}</span>` : '',
+    ...forPr.slice(0, 2).map(waitChip),
     t.attachments ? `<span class="chip chip--att chip--minor">${t.attachments} attached</span>` : '',
     t.comments ? `<span class="chip chip--minor">${t.comments} on the timeline</span>` : '',
     whoChips(t),
@@ -943,14 +1020,14 @@ function cardHtml(t, m) {
     ...asList(mt.prs).filter((p) => p && p.number).slice(0, 2).map(prChip),
     mt.shelf === 'later' ? '<span class="chip chip--shelf" title="Untouched for a month: out of the board and the inbox until it is brought back">On the shelf</span>' : '',
   ].join('');
-  return `<button type="button" class="card${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}">
+  return `<button type="button" class="card${blockers.length || forPr.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}">
     <p class="card__title">${esc(t.title)}</p>${recLine(t)}<div class="card__meta">${chips}</div></button>`;
 }
 
 const safeCard = (t, m) => { try { return cardHtml(t, m); } catch (e) { return `<button type="button" class="card card--broken" data-id="${esc(t.id)}"><p class="card__title">${esc(t.title)}</p><div class="card__meta"><span class="chip chip--blocked">This card could not be drawn: ${esc(e.message)}</span></div></button>`; } };
 const MI = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const VIEWS = [['you', 'Inbox', MI('<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>')], ['now', 'Now', MI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')],
-  ['backlog', 'Backlog', MI('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>')], ['prompt', 'Prompt', MI('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>')]];
+  ['roadmap', 'Roadmap', MI('<path d="M5 4v16M5 5h11l-2 3 2 3H5"/>')], ['backlog', 'Backlog', MI('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>')], ['prompt', 'Prompt', MI('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>')]];
 const SETTINGS_TAB = ['settings', 'Settings', MI('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>')];
 /* The phone: three lists and a prompt, in the order a person away from the desk uses them.
    For you = every decision that waits, whatever sprint or project is being looked at (a filter must not hide a question).
@@ -965,7 +1042,7 @@ function renderPhone(rows, m) {
   const doing = live.filter((t) => t.status === 'in-progress' && mine(t) && meta(t).kind !== 'map' && (current(t) || heldNow(t) || meta(t).kind === 'prompt') && hit(t)).sort(late);
   const prompts = live.filter((t) => meta(t).kind === 'prompt' && t.status !== 'in-progress' && (t.status !== 'done' || Date.now() / 1000 - t.updated_at < 86400) && hit(t)).sort(late);
   const todo = rows.filter((t) => colOf(t) === 'todo' && meta(t).kind !== 'prompt').sort(prio);
-  const next = live.filter((t) => colOf(t) === 'todo' && current(t) && mine(t) && !meta(t).kind && !openBlockers(t, m).length && hit(t)).sort((a, b) => sprintOf(a).localeCompare(sprintOf(b)) || prio(a, b)).slice(0, 5);
+  const next = live.filter((t) => colOf(t) === 'todo' && current(t) && mine(t) && !meta(t).kind && !openBlockers(t, m).length && !prWaits(t).length && hit(t)).sort((a, b) => sprintOf(a).localeCompare(sprintOf(b)) || prio(a, b)).slice(0, 5);
   const lately = live.filter((t) => t.status === 'done' && mine(t) && meta(t).kind !== 'prompt' && hit(t)).sort(late).slice(0, 5);
   const done = rows.filter((t) => t.status === 'done' && meta(t).kind !== 'prompt').sort(late);
   if (!S.view) S.view = (S.inbox ? inboxItems().length : you.length) ? 'you' : 'now';
@@ -979,14 +1056,15 @@ function renderPhone(rows, m) {
     + sec('Next up', next, 'Nothing is workable: every card left waits on a decision or another card.', '<button type="button" class="mlink" data-view="backlog">The whole backlog →</button>')
     + sec('Done lately', lately, 'Nothing closed yet.')
     + (S.project !== 'all' && (BLINKS[S.project] || []).length ? `<section class="msec"><h2>This board's links</h2><p class="blinks mlinks">${BLINKS[S.project].map(linkChip).join('')}</p></section>` : '');
+  else if (S.view === 'roadmap') html = roadHtml(m);
   else if (S.person || S.ai || S.hold) html = COLS.map((c) => { const list = rows.filter((t) => colOf(t) === c.key).sort(c.key === 'done' ? late : prio); return list.length ? sec(c.title, c.key === 'done' && !S.doneAll ? list.slice(0, 6) : list, '') : ''; }).join('') || '<p class="empty">No card matches. Clear the filter in the menu.</p>';
   else html = '<div class="seg mscope" id="m-scope" role="group" aria-label="Which cards"></div>' + sec('To do', todo, 'Nothing to do here.')
     + `<section class="msec"><h2>Done <span>${done.length}</span></h2>${S.doneAll ? cards(done, 'Nothing closed yet.') : done.length ? `<button type="button" class="more" id="done-all">Show the ${done.length} done</button>` : '<p class="empty">Nothing closed yet.</p>'}</section>`;
   if (S.view !== 'you' && emptyBoard()) html = emptyHtml();
-  $('board').innerHTML = (S.view !== 'you' ? boardHead() : '') + html;
+  if (S.view !== 'week') { $('board').classList.remove('week'); $('board').innerHTML = (S.view !== 'you' ? boardHead() : '') + html; }   // the leaderboard draws itself
   if ($('m-scope')) seg($('m-scope'), [...SPRINTS, ['all', 'Everything']], S.scope, (v) => { S.scope = v; localStorage.setItem('tr-scope', v); render(); });
   const count = { you: S.inbox ? inboxItems().length : you.length, now: doing.length, backlog: todo.length };
-  $('mtabs').innerHTML = (can('prompt') ? VIEWS : [...VIEWS.slice(0, 3), SETTINGS_TAB]).map(([k, label, icon]) => `<button type="button" data-view="${k}" aria-current="${S.view === k}">${icon}${esc(label)}${count[k] ? `<i class="${k === 'you' ? 'hot' : ''}">${count[k]}</i>` : ''}</button>`).join('');
+  $('mtabs').innerHTML = (can('prompt') ? VIEWS : [...VIEWS.slice(0, 4), SETTINGS_TAB]).map(([k, label, icon]) => `<button type="button" data-view="${k}" aria-current="${S.view === k}">${icon}${esc(label)}${count[k] ? `<i class="${k === 'you' ? 'hot' : ''}">${count[k]}</i>` : ''}</button>`).join('');
   const using = [S.project !== 'all' ? boardTitle(S.project) : '', S.epic ? 'Epic ' + S.epic : '', S.tier ? (TIERS[S.tier] || [S.tier])[0] : '', HOLDS[S.hold], S.person && personLabel(S.person), S.ai, q ? `"${S.q.trim()}"` : ''].filter(Boolean);
   $('m-ctx').textContent = using.length ? using.join(' · ') : '';
 }
@@ -1289,7 +1367,7 @@ const inboxItems = () => inboxAll().filter((i) => !S.forMe || i.for_me);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 function modeSeg() {
   const n = inboxItems().length;
-  $('mode').innerHTML = [['inbox', 'Inbox'], ['board', 'Board']].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${S.mode === v}">${l}${v === 'inbox' && n ? `<i>${n}</i>` : ''}</button>`).join('');
+  $('mode').innerHTML = [['inbox', 'Inbox'], ['board', 'Board'], ['roadmap', 'Roadmap'], ...(WK.on ? [['week', 'Leaderboard']] : [])].map(([v, l]) => `<button type="button" data-mode="${v}" aria-pressed="${isPhone() ? (S.view === 'you' ? 'inbox' : ['week', 'roadmap'].includes(S.view) ? S.view : 'board') === v : S.mode === v}">${l}${v === 'inbox' && n ? `<i>${n}</i>` : ''}</button>`).join('');
 }
 /* The tab tells you, even when you are elsewhere: a count on the favicon, and (if you allow it) one desktop notification per new
    decision. Items already waiting when the board loaded never notify. Off with localStorage tr-notify = off. */
@@ -1326,7 +1404,7 @@ function askNotify() {
 // The board as an installable app (manifest + a service worker that never caches cards).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('/sw.js').catch(() => {});
 setInterval(() => { if (S.mode === 'inbox' && document.visibilityState === 'visible') fetch('/presence', { method: 'POST', headers: { 'X-Editor': 'board' } }).catch(() => {}); }, 60000);
-function setMode(v) { S.mode = v; localStorage.setItem('tr-mode', v); S.sel = 0; render(); window.scrollTo(0, 0); }
+function setMode(v) { S.mode = v; if (v !== 'week') localStorage.setItem('tr-mode', v); if (isPhone()) { S.view = { inbox: 'you', board: 'backlog', roadmap: 'roadmap', week: 'week' }[v] || S.view; menu(false); } S.sel = 0; render(); window.scrollTo(0, 0); }
 /* An inbox row. Less is more: a decision is its question and its options as a plain list (the recommended one chosen), one
    Decide button; work to review is one line and one button; anything else can be answered or handed back in place. */
 /* Trash, on every card: one press, then Undo for a few seconds; a trashed card is restored from its drawer. */
@@ -1477,7 +1555,7 @@ function inboxHtml() {
     ${other.length ? `<details class="ix-group ix-more"${S.moreOpen ? ' open' : ''}><summary><h2>Also waiting on ${can('decide') ? 'you' : 'the host'} <span>${other.length}</span></h2><small>questions, cards given back, steps only you can do</small></summary>${rows(other)}</details>` : ''}
     <p class="keys"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> opens · <kbd>b</kbd> the board · <kbd>?</kbd> all keys${'Notification' in window && Notification.permission === 'default' && localStorage.getItem('tr-notify') !== 'off' ? ' · <button type="button" class="linkish" data-asknotify>tell me about new decisions</button>' : ''}</p></div>${inboxSide()}`;
 }
-const KEYS = [['i / b', 'the inbox / the board'], ['p', 'switch board'], [',', 'settings'], ['j / k', 'next / previous item or card'], ['Enter', 'open it'], ['Esc', 'close the card'],
+const KEYS = [['i / b / r', 'the inbox / the board / the roadmap'], ['l', 'the leaderboard'], ['p', 'switch board'], [',', 'settings'], ['j / k', 'next / previous item or card'], ['Enter', 'open it'], ['Esc', 'close the card'],
   ['d', 'in a card: go to its decision'], ['s', 'in a card: save'], ['/', 'search'], ['?', 'this list']];
 function keysHelp() {
   if (document.getElementById('keys-help')) return document.getElementById('keys-help').remove();
@@ -1509,11 +1587,13 @@ function render() {
   const m = byId(); const rows = visible();
   if (isPhone()) renderPhone(rows, m);
   epicPicker(); whoPicker(); syncUrl();
-  document.body.classList.toggle('is-inbox', S.mode === 'inbox' && !isPhone());
+  document.body.classList.toggle('is-inbox', S.mode === 'inbox' && !isPhone()); document.body.classList.toggle('is-road', onRoad());
+  document.body.classList.toggle('is-week', weekShown() && !isPhone()); weekUrl(); if (weekShown()) return renderWeek();
   if (isPhone()) return;
   if (S.mode === 'inbox') { $('board').className = 'inbox'; $('board').innerHTML = inboxHtml(); return; }
-  $('board').className = 'board';
+  $('board').className = S.mode === 'roadmap' ? 'board board--road' : 'board';
   if (emptyBoard()) { $('board').innerHTML = boardHead() + emptyHtml(); return; }
+  if (S.mode === 'roadmap') { $('board').innerHTML = boardHead() + roadHtml(m); return; }
   $('board').innerHTML = boardHead() + COLS.map((c) => {
     let list = rows.filter((t) => colOf(t) === c.key);
     if (c.key === 'done') list.sort((a, b) => b.updated_at - a.updated_at);
@@ -1526,9 +1606,278 @@ function render() {
   }).join('');
 }
 
+/* ── Leaderboard: who moved the work this week, and how (GET /leaderboard, total_recall.leaders). The server counts, orders and
+   writes the text; this only draws it. Every number opens the cards behind it. ── */
+const WK = { on: false, week: '', by: localStorage.getItem('tr-week-by') || 'finished', data: null, key: '', at: 0, html: '', busy: '' };
+const weekShown = () => (isPhone() ? S.view === 'week' : S.mode === 'week');
+{ const p = new URLSearchParams(location.search); if (p.get('view') === 'leaderboard') { S.mode = S.view = 'week'; WK.week = p.get('week') || ''; } }
+function weekUrl() {
+  const p = new URLSearchParams(location.search); const on = weekShown();
+  if (on) p.set('view', 'leaderboard'); else if (!onRoad()) p.delete('view');
+  if (on && WK.week) p.set('week', WK.week); else p.delete('week');
+  const q = p.toString(); const want = q ? '?' + q : '';
+  if (want !== location.search) history.replaceState(null, '', location.pathname + want + location.hash);
+}
+async function loadWeek(key) {
+  if (WK.busy === key) return; WK.busy = key;
+  const ask = (tz) => api('GET', '/leaderboard?' + new URLSearchParams({ by: WK.by, ...(WK.week ? { week: WK.week } : {}), ...(S.project !== 'all' ? { project: S.project } : {}), ...(tz ? { tz } : {}) }));
+  let got, err = '';
+  try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; got = await ask(tz).catch((e) => { if (/time zone/.test(e.message)) return ask(''); throw e; }); }
+  catch (e) { err = e.message || 'no answer'; }
+  if (WK.busy === key) WK.busy = '';
+  if (key !== weekKey()) return;                                   // another week was asked for meanwhile
+  if (err && WK.data && WK.key === key) { WK.at = Date.now(); return toast(`Not refreshed: ${err}`, true); }
+  WK.data = got || { error: err }; WK.key = key; WK.at = Date.now();
+  if (weekShown()) renderWeek();
+}
+const weekKey = () => [WK.week, WK.by, S.project].join('|');
+function renderWeek() {
+  const key = weekKey(); const fresh = WK.key === key;
+  if (!fresh || Date.now() - WK.at > 60000) loadWeek(key);
+  let html;
+  try { html = !WK.data ? '<p class="empty" role="status">Counting the week…</p>' : WK.data.error ? weekError(WK.data.error) : weekHtml(WK.data); }
+  catch (e) { html = weekError(e.message); }
+  const b = $('board'); if (WK.html === html && b.classList.contains('week')) return;   // nothing new: an open list, the focus and the place stay
+  const f = b.contains(document.activeElement) ? document.activeElement.dataset.wkf : ''; const more = [...b.querySelectorAll('details')].map((x) => x.open);
+  b.className = 'board week'; b.innerHTML = html; WK.html = html;
+  b.querySelectorAll('details').forEach((x, i) => { x.open = !!more[i]; });
+  const back = f && b.querySelector(`[data-wkf="${f}"]`); if (back) back.focus();
+}
+const weekError = (m) => `<div class="wk"><div class="wk__quiet" role="alert"><h2>The week could not be shown</h2><p class="sub" style="margin-inline:auto">${esc(m)}</p><p style="margin-top:1rem"><button type="button" class="btn" data-wkgo="">Show this week</button></p></div></div>`;
+const wkN = (ids, total, label, say = (n) => n) => (total ? `<button type="button" class="wk__n" data-wkcards="${esc(ids.join(' '))}" data-wklabel="${esc(label)}" data-wktotal="${total}" aria-label="${esc(`${total.toLocaleString()}: ${label}. Show the cards`)}">${say(total.toLocaleString())}</button>` : '<span class="muted" aria-label="none">–</span>');
+function weekHtml(d) {
+  const M = d.measures; const by = d.by; const name = (k) => (M.find((m) => m.key === k) || {}).name || k; const t = d.team;
+  const where = d.project ? boardTitle(d.project) : S.me && S.me.projects ? 'your boards' : 'all boards';
+  const split = (x) => (x.hand && x.ai ? `${x.hand} by hand · ${x.ai} by AI` : x.ai ? 'by AI' : x.total ? 'by hand' : '');
+  const tile = (m) => `<section class="wk__tile" aria-label="${esc(m.name)}, together"><h3>${esc(m.name)}</h3><div class="big">${t[m.key].total ? wkN(t[m.key].cards, t[m.key].total, `${m.name}, everyone together`) : '0'}</div>
+    <p class="${t[m.key].total > t[m.key].before ? 'up' : ''}">${esc(t[m.key].change)}</p>${m.key === 'decided' && t.freed.total ? `<p>${wkN(t.freed.cards, t.freed.total, 'Cards an answer freed', (n) => `${n} ${t.freed.total === 1 ? 'card' : 'cards'} freed to start`)}</p>` : ''}</section>`;
+  const most = Math.max(1, ...d.people.map((p) => p[by].total));
+  const up = (x) => (x.total > x.before && x.before ? `<small class="up">${x.total - x.before} more than ${d.running ? 'this time last week' : 'the week before'}</small>` : '');   // only ever a rise: a holiday is nobody's business
+  const cell = (p, m) => { const x = p[m.key];
+    return `<td data-l="${esc(m.name)}" class="${m.key === by ? 'is-by' : ''}">${wkN(x.cards, x.total, `${m.name}, ${p.name}`)}<small>${esc(m.key === 'decided' ? '' : split(x))}</small>${m.key === 'decided' && p.freed.total ? `<small>${wkN(p.freed.cards, p.freed.total, `Cards ${p.name}'s answers freed`, (n) => `freed ${n}`)}</small>` : ''}</td>`; };
+  const bar = (x) => (x.total ? `<span class="wk__track" aria-hidden="true"><span class="wk__bar" style="width:${Math.max(4, Math.round(100 * x.total / most))}%">${x.hand ? `<i style="flex:${x.hand}"></i>` : ''}${x.ai ? `<i class="ai" style="flex:${x.ai}"></i>` : ''}</span></span>` : '');
+  const ai = (a) => { const has = M.filter((m) => a[m.key]).map((m) => `${m.name.toLowerCase()} ${a[m.key].toLocaleString()}`).join(', ');
+    return `<tr class="ai"><th scope="row">${a.name === 'AI not named' ? '' : 'with '}${esc(a.name)} <small>${esc(has)}</small></th>${M.map((m) => `<td class="${m.key === by ? 'is-by' : ''}">${a[m.key] ? a[m.key].toLocaleString() : '<span class="muted">–</span>'}</td>`).join('')}</tr>`; };
+  const person = (p) => `<tr class="p"><th scope="row"><span class="wk__p"><span class="place" aria-label="${p.place ? `Place ${p.place}` : ''}">${p.place || ''}</span>${avatar(p.name)}<span><b>${esc(p.name)}</b>${p.you ? ' <span class="muted">you</span>' : ''}${bar(p[by])}${up(p[by])}</span></span></th>${M.map((m) => cell(p, m)).join('')}</tr>${p.ais.slice(0, 4).map(ai).join('')}`;
+  const rest = (label, why, x) => (Object.values(x).some((v) => v.total) ? `<tr class="rest"><th scope="row"><b>${label}</b> <small class="muted">${why}</small></th>${M.map((m) => `<td data-l="${esc(m.name)}">${x[m.key] ? wkN(x[m.key].cards, x[m.key].total, `${m.name}, ${label.toLowerCase()}`) : '<span class="muted">–</span>'}</td>`).join('')}</tr>` : '');
+  const last = d.last_week; const lastSays = last ? M.filter((m) => last[m.key]).map((m) => `<b>${last[m.key].toLocaleString()}</b> ${esc(m.name.toLowerCase())}`) : [];
+  const lastLine = lastSays.length ? `<p class="wk__last">Last week came to ${and(lastSays)}. <button type="button" class="linkish" data-wkgo="${esc(last.week)}">See last week</button></p>` : '';
+  const line = (x) => `<li><button type="button" class="linkish" data-wkcards="${esc(x.cards.join(' '))}" data-wklabel="${esc(x.text)}" data-wktotal="${x.total}">${esc(x.text)}</button>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</li>`;
+  const apart = [...d.imports, ...d.bulk];
+  return `<div class="wk"><header class="wk__head"><div><h1>${d.running ? 'This week, together' : 'The week, together'}</h1><p class="sub">${esc(d.days)}${d.running ? ', so far' : ''} · ${esc(where)}</p></div>
+      <div class="wk__nav"><button type="button" class="btn step" data-wkgo="${esc(d.earlier || '')}" data-wkf="earlier" aria-label="The week before"${d.earlier ? '' : ' disabled'}>‹</button><span class="muted">${esc(d.week.replace(/^\d+-W0?/, 'Week '))}</span><button type="button" class="btn step" data-wkgo="${esc(d.later || '')}" data-wkf="later" aria-label="The week after"${d.later ? '' : ' disabled'}>›</button>
+      ${d.running ? '' : '<button type="button" class="btn" data-wkgo="">This week</button>'}<button type="button" class="btn" data-wkcopy data-wkf="copy">Copy this week as text</button></div></header>
+    ${lastLine}
+    ${d.quiet ? `<div class="wk__quiet"><h2>A quiet week${d.running ? ' so far' : ''}</h2><p class="sub" style="margin-inline:auto">${d.running ? 'The first card finished, filed or answered shows up here.' : 'Nothing was finished, filed or answered. Weeks like that are fine.'}</p></div>` : `<div class="wk__team">${M.map(tile).join('')}</div>`}
+    ${d.highlights.length ? `<h2>Worth a mention</h2><div class="wk__good">${d.highlights.map((h) => `<article><h3>${esc(h.title)}</h3>${h.card ? `<button type="button" class="linkish" data-open="${esc(h.card)}">${esc(h.card_title)}</button>` : ''}<p>${esc(h.why)}</p></article>`).join('')}</div>` : ''}
+    ${d.quiet ? '' : `<div class="wk__by"><h2>Who moved it</h2><div class="seg" role="group" aria-label="Order people by">${M.map((m) => `<button type="button" data-wkby="${m.key}" data-wkf="by-${m.key}" aria-pressed="${m.key === by}">${esc(m.name)}</button>`).join('')}</div></div>
+    <p class="sub">${esc(M.find((m) => m.key === by).rule)}</p>
+    <table><thead><tr><th scope="col">Person, and the AIs that worked for them</th>${M.map((m) => `<th scope="col" class="${m.key === by ? 'is-by' : ''}"${m.key === by ? ' aria-sort="descending"' : ''}>${esc(m.name)}</th>`).join('')}</tr></thead>
+      <tbody>${d.people.map(person).join('')}${rest('No person recorded', 'the record names nobody', d.unnamed)}${rest('Automation', 'scripts and services', d.automation)}</tbody></table>
+    <p class="wk__key"><i></i> by hand <i class="ai"></i> by their AI${d.answered_by_ai.total ? ` · ${plural(d.answered_by_ai.total, 'decision')} answered through an AI or a tool, counted for nobody` : ''}</p>`}
+    ${apart.length ? `<h2>Counted apart</h2><p class="sub">${esc(d.bulk_rule)}</p><ul class="wk__apart">${apart.slice(0, 3).map(line).join('')}</ul>${apart.length > 3 ? `<details><summary>${apart.length - 3} more</summary><ul class="wk__apart" style="margin:0">${apart.slice(3).map(line).join('')}</ul></details>` : ''}` : ''}
+    <details style="margin-top:1.6rem"><summary>How this is counted</summary><dl>${M.map((m) => `<dt>${esc(m.name)}</dt><dd>${esc(m.rule)}</dd>`).join('')}<dt>Freed</dt><dd>${esc(d.freed_rule)}</dd><dt>The record</dt><dd>${esc(d.record.text)}</dd></dl></details>
+    ${d.record.partly_old ? `<p class="sub" style="font-size:.9rem;margin-top:.4rem">${esc(d.record.text)}</p>` : ''}</div>`;
+}
+function weekCards(el, all) {
+  const ids = el.dataset.wkcards.split(' ').filter(Boolean); const m = byId(); const total = Number(el.dataset.wktotal); const some = ids.map((id) => m.get(id)).filter(Boolean);
+  const rule = ((WK.data && WK.data.measures) || []).find((x) => el.dataset.wklabel.startsWith(x.name + ','));
+  const SAY = { todo: 'To do', 'in-progress': 'In progress', 'needs-review': 'In review', done: 'Done', rejected: 'Rejected' };
+  const show = all ? some : some.slice(0, 60); const sh = all || sheet(el.dataset.wklabel);
+  sh.set(`<h2 tabindex="-1">${esc(el.dataset.wklabel)}</h2><p class="lead">${plural(total, 'card')}${show.length < total ? `, the first ${show.length} here` : ''}.${rule ? ` ${esc(rule.rule)}` : /^Cards /.test(el.dataset.wklabel) && WK.data ? ` ${esc(WK.data.freed_rule)}` : ''}</p>
+    <ul class="wk__cards">${show.map((t) => `<li><button type="button" data-wkopen="${esc(t.id)}">${esc(t.title || 'Untitled card')}<small>${esc(boardTitle(meta(t).project || 'no board'))} · ${esc(SAY[t.status] || t.status)}</small></button></li>`).join('')}</ul>
+    ${show.length < some.length ? '<div class="foot"><button type="button" class="btn" data-wkall>Show all of them</button></div>' : ''}`);
+  if (!all) sh.el.addEventListener('click', (e) => { const o = e.target.closest('[data-wkopen]'); if (o) { sh.close(); openDrawer(o.dataset.wkopen); } else if (e.target.closest('[data-wkall]')) weekCards(el, sh); });
+}
+document.addEventListener('click', async (e) => {
+  const on = (k) => e.target.closest(`[data-${k}]`); let el;
+  if ((el = on('wkcards'))) return weekCards(el);
+  if ((el = on('wkgo'))) { WK.week = el.dataset.wkgo; if (WK.data && WK.data.error) WK.data = null; return render(); }
+  if ((el = on('wkby'))) { WK.by = el.dataset.wkby; localStorage.setItem('tr-week-by', WK.by); return render(); }
+  if (on('wkcopy') && WK.data && WK.data.text) { await copyText(WK.data.text); return toast('Copied. Paste it in your team chat.'); }
+  if ((el = on('wkset'))) { try { const r = await api('PUT', '/settings/leaderboard', { on: el.dataset.wkset === '1' }); WK.on = r.leaderboard; if (!WK.on && weekShown()) { S.mode = 'inbox'; S.view = ''; } render(); renderSection(); toast(WK.on ? 'The leaderboard is on' : 'The leaderboard is off for everyone'); } catch (err) { toast(err.message, true); } }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'l' && WK.on && !S.open && $('settings').hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.modal') && !e.target.closest('input, textarea, select')) setMode('week'); });
+const weekSetHtml = () => `<section class="set__sec"><h3>Leaderboard</h3><p>A page for the whole team: what was finished, filed, decided and helped each week, and by whom. Everyone sees it for the boards they may open.</p>
+  <p>It is <b>${WK.on ? 'on' : 'off'}</b> for everyone on this installation.${WK.on ? '' : ' Nothing is lost while it is off: the weeks are counted from the record when somebody opens the page.'}</p>
+  <div class="set__btns"><button type="button" class="btn${WK.on ? '' : ' btn--primary'}" data-wkset="${WK.on ? 0 : 1}">Switch it ${WK.on ? 'off' : 'on'} for everyone</button></div></section>`;
+/* ── end of Leaderboard ── */
+/* ── Working on hundreds of cards ── */
+/* The Roadmap: open cards by horizon (now, next, later, park) from the cards' own fields: horizon, value (1 to 5), value_line, audience and
+   epic. It shows every sprint; board, epic, who, model and search count as on the board. Each row says what it needs to move. */
+const HORIZONS = [['now', 'Now', 'What we are doing.'], ['next', 'Next', 'What comes after that.'], ['later', 'Later', 'Worth doing, not yet.'], ['park', 'Parked', 'Not planned. Kept so it is not asked again.']];
+const horizonOf = (t) => (HORIZONS.some(([k]) => k === meta(t).horizon) ? meta(t).horizon : 'none');
+const valueOf = (t) => { const v = Number(meta(t).value); return Number.isInteger(v) && v >= 1 && v <= 5 ? v : 0; };
+const ROAD_STATES = [['ready', 'Ready'], ['doing', 'In progress'], ['waits', 'Waits for something'], ['person', 'Needs a person']];
+const ROAD_PAGE = 30;
+const onRoad = () => (isPhone() ? S.view === 'roadmap' : S.mode === 'roadmap');
+const road = { state: '', hz: 'now', group: localStorage.getItem('tr-road-group') === '1', none: false, more: {} };
+if (new URLSearchParams(location.search).get('view') === 'roadmap') { S.mode = 'roadmap'; S.view = 'roadmap'; }
+/* What stands between a card and being worked: [state, sentence]. The same rules as `next` (store.pick_next_task), told apart. */
+function roadState(t, m) {
+  const mt = meta(t); const short = (s) => (s.length > 70 ? s.slice(0, 69).trimEnd() + '…' : s);
+  if (isDecide(t)) return ['person', 'A decision to take'];
+  if (t.status === 'needs-review') return ['person', 'Finished: to review'];
+  if (t.status === 'in-progress') return ['doing', held(t) ? holdLine(held(t)) : 'In progress'];
+  if (isPersonStep(t)) return ['person', 'Only a person can do it'];
+  if (mt.request && mt.request.state === 'waiting') return ['person', 'A request to accept'];
+  const open = openBlockers(t, m); const prs = prWaits(t); const hidden = (mt.blocked_by || []).filter((b) => !m.has(b)).length;
+  const n = open.length + prs.length + hidden; const more = n > 1 ? `, and ${n - 1} more` : '';
+  const asks = open.find(isDecide);
+  if (asks) return ['person', `Waits for a decision: ${short(asks.title.replace(/^DECIDE:?\s*/i, ''))}${more}`];
+  if (open.length) return ['waits', `Waits for ${short(open[0].title)}${more}`];
+  if (prs.length) return ['waits', `Waits until ${prs[0].repo}#${prs[0].number} is merged${more}`];
+  if (hidden) return ['waits', `Waits for a card you cannot open${more}`];
+  if (!/(^\s*#+\s*|\*\*\s*)accept\b/im.test(t.description || '')) return ['waits', 'Has no Accept line yet'];
+  return ['ready', mt.released && mt.released.reason !== 'the lease ran out' ? 'Ready; an agent gave it back once' : 'Ready'];
+}
+/* An epic's name: Settings, else the title of the epic's map card, else nothing (the code alone). Read once per load of the cards. */
+let epicTitles = { from: null, map: new Map() };
+function epicName(k) {
+  if (EPICS[k]) return EPICS[k];
+  if (epicTitles.from !== S.tasks) epicTitles = { from: S.tasks, map: new Map(S.tasks.filter((t) => meta(t).kind === 'map' && meta(t).epic && t.status !== 'rejected').map((t) => [String(meta(t).epic), t.title.replace(/^(?:epic|map)\s*[:·-]\s*/i, '').replace(new RegExp(`^(?:epic\\s+)?${String(meta(t).epic).replace(/[^A-Za-z0-9]/g, '\\$&')}\\s*[:·-]\\s*`, 'i'), '')])) };
+  return epicTitles.map.get(String(k)) || '';
+}
+/* Every epic there is: those of Settings in their order, then those only the cards know, most cards first. */
+function epicCodes(cards) {
+  const n = new Map(); cards.forEach((t) => { const k = meta(t).epic; if (k) n.set(String(k), (n.get(String(k)) || 0) + 1); });
+  return [...Object.keys(EPICS), ...[...n].filter(([k]) => !(k in EPICS)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k)];
+}
+const epicOptions = () => epicCodes(S.tasks).map((k) => [k, epicName(k) ? `${k} · ${epicName(k)}` : k]);
+const onThisBoard = (t) => S.project === 'all' || meta(t).project === S.project;
+function roadRows() {
+  const q = S.q.trim().toLowerCase();
+  return S.tasks.filter((t) => { const mt = meta(t);
+    return onThisBoard(t) && t.status !== 'done' && t.status !== 'rejected' && !['map', 'prompt'].includes(mt.kind) && !(mt.shelf === 'later' && horizonOf(t) === 'none') && !(isDecide(t) && mt.decision)
+      && isWho(t) && (!S.epic || mt.epic === S.epic) && (!S.tier || (mt.model_tier || 'frontier') === S.tier)
+      && (!q || `${t.title} ${t.description || ''} ${mt.project || ''} ${mt.value_line || ''} ${mt.audience || ''}`.toLowerCase().includes(q)); });
+}
+function roadCard(t, st) {
+  const mt = meta(t); const v = valueOf(t);
+  return `<button type="button" class="card rcard rcard--${st[0]}" data-id="${esc(t.id)}" style="--c: ${epVar(mt.epic)}"><p class="card__title">${esc(t.title)}</p>
+    ${mt.value_line ? `<span class="rcard__why">${esc(mt.value_line)}</span>` : ''}
+    <span class="rcard__st"><i aria-hidden="true"></i>${esc(st[1])}</span>
+    <div class="card__meta">${v ? `<span class="chip rval" title="Value ${v} of 5"><span class="sr">Value ${v} of 5</span><span aria-hidden="true">${'●'.repeat(v)}<em>${'●'.repeat(5 - v)}</em></span></span>` : ''}${mt.epic && !road.group ? `<span class="chip chip--epic" title="${esc(epicName(mt.epic))}">Epic ${esc(mt.epic)}</span>` : ''}${mt.audience ? `<span class="chip">For ${esc(asList(mt.audience).join(', '))}</span>` : ''}${S.project === 'all' && mt.project ? `<span class="chip">${esc(mt.project)}</span>` : ''}${mt.size ? `<span class="chip chip--minor">${esc(mt.size)}</span>` : ''}</div></button>`;
+}
+function roadList(key, list, st) {
+  const max = ROAD_PAGE + (road.more[key] || 0); let html = '';
+  if (road.group) {
+    const by = new Map(); list.forEach((t) => { const k = String(meta(t).epic || ''); if (!by.has(k)) by.set(k, []); by.get(k).push(t); });       // in the order of each epic's first card
+    let left = max;
+    for (const [k, cards] of by) { if (left <= 0) break; html += `<h3 class="rgroup" style="--c: ${epVar(k)}"><b>${esc(k || 'No epic')}</b> ${esc(k ? epicName(k) : '')} <span>${cards.length}</span></h3>` + cards.slice(0, left).map((t) => roadCard(t, st.get(t.id))).join(''); left -= cards.length; }
+  } else html = list.slice(0, max).map((t) => roadCard(t, st.get(t.id))).join('');
+  return html + (list.length > max ? `<button type="button" class="more" data-rmore="${key}">Show ${Math.min(list.length - max, ROAD_PAGE * 2)} more of ${list.length}</button>` : '');
+}
+/* A board whose cards have no horizon: what the four fields are and how to fill them, for a person and for an agent. */
+function roadEmpty(open) {
+  const p = S.project === 'all' ? '<board>' : S.project;
+  return `<section class="bempty" aria-label="No roadmap yet"><h2>No card has a place on the roadmap yet</h2>
+    <p>Give a card a <b>horizon</b> (now, next, later or park) and it shows here. A <b>value</b> from 1 to 5 and one sentence on <b>who gains</b> say why it is there. Open any card: the fields are under Status, priority and tags.</p>
+    <div class="acts">${open ? `<button type="button" class="btn btn--primary" data-rnone>Choose from the ${plural(open, 'open card')}</button>` : ''}<button type="button" class="btn" ${isPhone() ? 'data-view="backlog"' : 'data-mode="board"'}>Back to the board</button></div>
+    <p class="agent">One card: <code>tr-board set &lt;id&gt; horizon=now value=4</code> Many at once: <code>tr-board bulk plan.json --reason "roadmap ${esc(p)}"</code></p></section>`;
+}
+function roadHtml(m) {
+  const phone = isPhone(); const rows = roadRows(); const st = new Map(rows.map((t) => [t.id, roadState(t, m)]));
+  const placed = S.tasks.some((t) => onThisBoard(t) && horizonOf(t) !== 'none' && t.status !== 'rejected');
+  const free = rows.filter((t) => horizonOf(t) === 'none');
+  if (!placed && !road.none) return roadEmpty(free.length);
+  const hzs = phone ? [...HORIZONS, ...(free.length || road.hz === 'none' ? [['none', 'No place', 'Open cards without a horizon. Open one to give it a place.']] : [])] : HORIZONS;
+  const onPhone = hzs.some(([k]) => k === road.hz) ? road.hz : 'now';
+  const count = Object.fromEntries(ROAD_STATES.map(([k]) => [k, 0]));
+  const inView = (t) => (phone ? horizonOf(t) === onPhone : horizonOf(t) !== 'none' || road.none); rows.forEach((t) => { if (inView(t)) count[st.get(t.id)[0]] += 1; });
+  const wanted = rows.filter((t) => !road.state || st.get(t.id)[0] === road.state)
+    .sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999) || valueOf(b) - valueOf(a) || a.created_at - b.created_at);
+  const list = (k) => wanted.filter((t) => horizonOf(t) === k);
+  const none = road.state || S.q || S.epic || S.tier || S.person || S.ai || S.hold ? 'No card here matches the filters.' : 'Nothing here yet.';
+  const column = ([k, title, hint]) => { const l = list(k); return `<section class="col" aria-label="${esc(title)}"><div class="col__head"><h2>${esc(title)}</h2><span>${l.length}</span></div><p class="col__hint">${esc(hint)}</p>${roadList(k, l, st) || `<p class="empty">${none}</p>`}</section>`; };
+  const bar = `<div class="rbar"><div class="seg" role="group" aria-label="What a card needs">${[['', 'All'], ...ROAD_STATES].map(([k, l]) => `<button type="button" data-rstate="${k}" aria-pressed="${road.state === k}">${phone ? l.replace('Waits for something', 'Waits').replace('Needs a person', 'A person') : l}${k ? ` <small>${count[k]}</small>` : ''}</button>`).join('')}</div>
+    <button type="button" class="btn" data-rgroup aria-pressed="${road.group}">Group by epic</button>${!phone && free.length ? `<button type="button" class="linkish" data-rnone aria-pressed="${road.none}">${road.none ? 'Hide' : 'Show'} the ${free.length} without a place</button>` : ''}</div>`;
+  const pick = phone ? `<div class="seg mscope" role="group" aria-label="Horizon">${hzs.map(([k, l]) => `<button type="button" data-rhz="${k}" aria-pressed="${onPhone === k}">${l} <small>${rows.filter((t) => horizonOf(t) === k).length}</small></button>`).join('')}</div>` : '';
+  const cols = phone ? column(hzs.find(([k]) => k === onPhone)) : `<div class="rcols">${HORIZONS.map(column).join('')}</div>${road.none ? `<div class="rnone">${column(['none', 'Without a place', 'Open cards with no horizon. Open one to give it a place.'])}</div>` : ''}`;
+  return `<div class="road">${pick}${bar}${cols}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-rstate], [data-rgroup], [data-rnone], [data-rmore], [data-rhz]'); if (!el) return; const d = el.dataset;
+  if ('rstate' in d) road.state = d.rstate; else if ('rgroup' in d) { road.group = !road.group; localStorage.setItem('tr-road-group', road.group ? '1' : ''); }
+  else if ('rnone' in d) { road.none = !road.none; road.hz = road.none ? 'none' : 'now'; } else if ('rmore' in d) road.more[d.rmore] = (road.more[d.rmore] || 0) + ROAD_PAGE * 2; else { road.hz = d.rhz; window.scrollTo(0, 0); }
+  render();
+  const again = [...document.querySelectorAll('.road button')].find((b) => Object.keys(d).some((k) => b.dataset[k] === d[k])); if (again && !('rmore' in d)) again.focus({ preventScroll: true });      // the page is drawn anew: keep the keyboard's place
+});
+// A card that waits for a pull request, its own or another's: pr_sync takes the wait away, with a note, when it is merged or closed.
+const prWaits = (t) => asList(meta(t).waits_for_pr).filter((p) => p && /^[\w.-]+\/[\w.-]+$/.test(p.repo || '') && Number(p.number) > 0);
+const prUrl = (p) => `https://github.com/${p.repo}/pull/${Number(p.number)}`;
+const waitChip = (p) => `<span class="chip chip--blocked" title="${esc(`Waits until ${p.repo}#${p.number} is merged`)}">Waits for PR #${esc(p.number)}</span>`;
+const waitRows = (t) => (prWaits(t).length ? `<p class="muted" style="margin:.7rem 0 .2rem">Waits until this is merged</p><ul class="links">${prWaits(t).map((p, i) => `<li><span class="dot dot--open"></span><a class="t" href="${esc(prUrl(p))}" target="_blank" rel="noreferrer noopener">${esc(p.repo)}#${esc(p.number)}</a>${can('edit') ? `<button type="button" class="x" data-unwait="${i}" aria-label="Do not wait for ${esc(p.repo)}#${esc(p.number)}">×</button>` : ''}</li>`).join('')}</ul>` : '');
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('#d-prwait, [data-unwait]'); if (!el) return; const t = S.tasks.find((x) => x.id === S.open); if (!t) return;
+  let next = prWaits(t);
+  if (el.id === 'd-prwait') { const v = $('d-pr').value.trim(); if (!v) { $('d-pr').focus(); return toast('Paste the pull request this card waits for, then press Wait for it', true); } next = [...next, v]; }
+  else next = next.filter((_, i) => i !== Number(el.dataset.unwait));
+  try { await patchMeta(t.id, { waits_for_pr: next.length ? next : null }); toast(el.id === 'd-prwait' ? 'It waits for that pull request' : 'It no longer waits for it'); openDrawer(t.id); } catch (err) { toast(err.message, true); }
+});
+/* Join a card into another that is the same work (POST /tasks/{id}/join, task_join.py): choose the card that stays, see what will
+   happen (the server's dry run), say yes. Undo is on the toast and on the joined card. */
+const joinable = (t) => can('edit') && t.status !== 'done' && t.status !== 'rejected' && !isDecide(t) && !['map', 'prompt'].includes(meta(t).kind) && !meta(t).request;
+function joinedBar(t) {
+  const into = t.status === 'rejected' && meta(t).joined_into; if (!into) return '';
+  const x = S.tasks.find((c) => c.id === into);
+  return `<div class="shelfbar"><span>Joined into ${x ? `<a href="#" data-goto="${esc(x.id)}">${esc(x.title)}</a>` : 'another card'}: its text is there now, and this timeline stays here.</span>${can('edit') ? `<button type="button" class="btn" data-unjoin="${esc(t.id)}">Undo the join</button>` : ''}</div>`;
+}
+async function unjoin(id) {
+  try { const r = await api('POST', `/tasks/${id}/join/undo`, {}); toast(r.kept.length ? `Undone. Left as it is: ${r.kept.join('; ')}` : 'Undone: it is a card of its own again'); await load(); openDrawer(id); }
+  catch (e) { toast(e.message, true); }
+}
+function joinSheet(id, chosen) {
+  const t = S.tasks.find((x) => x.id === id); if (!t) return;
+  const pool = S.tasks.filter((x) => x.id !== id && joinable(x) && meta(x).project === meta(t).project);
+  const sh = sheet('Join into another card'); let alike = [];
+  const row = (x) => `<li><button type="button" class="jrow" data-jinto="${esc(x.id)}"><b>${esc(x.title)}</b><small>${esc(x.id.slice(0, 8))}${meta(x).epic ? ` · ${esc(meta(x).epic)}` : ''} · ${esc(x.status)}</small></button></li>`;
+  const list = () => {
+    const q = sh.box.querySelector('#j-q').value.trim().toLowerCase(); const words = q.split(/\s+/).filter(Boolean);
+    const hits = q ? pool.filter((x) => x.id.startsWith(q) || words.every((w) => x.title.toLowerCase().includes(w))) : alike;
+    sh.box.querySelector('#j-list').innerHTML = (!q && alike.length ? '<h3>Cards that read like this one</h3>' : '') + (hits.length ? `<ul class="jlist">${hits.slice(0, 12).map(row).join('')}</ul>${hits.length > 12 ? `<p class="muted">${hits.length - 12} more: type another word.</p>` : ''}`
+      : `<p class="muted">${q ? 'No open card on this board matches.' : 'Type a word from the title of the card that stays, or its id.'}</p>`);
+  };
+  const choose = () => {
+    sh.set(`<h2>Join into another card</h2><p class="lead">“${esc(t.title)}” is the same work as another card. Which one stays?</p>
+      <input type="search" id="j-q" class="jq" placeholder="Search by title or id" aria-label="Search the card that stays"><div id="j-list"></div>`, '#j-q');
+    sh.box.querySelector('#j-q').oninput = list; list();
+  };
+  const preview = async (into) => {
+    let r; try { r = await api('POST', `/tasks/${id}/join`, { into, dry_run: true }); }
+    catch (e) { sh.set(`<h2>These two cannot be joined</h2><p class="lead">${esc(e.message)}</p><div class="foot"><button type="button" class="btn" data-jback>Choose another card</button><span class="spacer"></span><button type="button" class="btn" data-shx>Close</button></div>`); return; }
+    const say = ['Its title and text go at the end of the description of the card that stays.', r.blockers_moved && `${plural(r.blockers_moved, 'open card')} it waits for: the card that stays waits for ${r.blockers_moved === 1 ? 'it' : 'them'} too.`,
+      r.now_waiting && `${plural(r.now_waiting, 'card')} waiting for it will wait for the card that stays.`, r.no_longer_waits && 'The card that stays no longer waits for it.',
+      r.prs_moved && `${plural(r.prs_moved, 'pull request')} linked on the card that stays.`, r.files_linked && `${plural(r.files_linked, 'file')} shown on both cards.`, 'It closes as joined, and keeps its own timeline. You can undo this.'].filter(Boolean);
+    sh.set(`<h2>Join these two?</h2><p class="jpair"><small>Closes</small><b>${esc(t.title)}</b><small>Stays</small><b>${esc(r.into_title)}</b></p>
+      <ul class="jsay">${say.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="err" role="alert"></p>
+      <div class="foot"><button type="button" class="btn btn--primary" data-jgo="${esc(r.into)}">Join them</button><button type="button" class="btn" data-jswap="${esc(r.into)}">Keep the other one instead</button><span class="spacer"></span><button type="button" class="btn" data-jback>Back</button></div>`, '[data-jgo]');
+  };
+  sh.box.addEventListener('click', async (e) => {
+    const el = e.target.closest('button'); if (!el) return;
+    if (el.dataset.jinto) return preview(el.dataset.jinto);
+    if (el.dataset.jback !== undefined) return choose();
+    if (el.dataset.jswap) { sh.close(); return joinSheet(el.dataset.jswap, id); }
+    if (el.dataset.jgo) {
+      el.disabled = true;
+      try { const r = await api('POST', `/tasks/${id}/join`, { into: el.dataset.jgo }); sh.close(); await load(); openDrawer(r.into); undoToast('Joined: the text is on this card now', () => unjoin(id)); }
+      catch (x) { el.disabled = false; sh.box.querySelector('.err').textContent = x.message; }
+    }
+  });
+  if (chosen) { preview(chosen); return; }
+  choose();
+  api('POST', `/tasks/${id}/groom`, { action: 'duplicates' }).then((r) => { alike = r.duplicates.map((d) => pool.find((x) => x.id === d.id)).filter(Boolean); if (sh.box.querySelector('#j-q')) list(); }).catch(() => {});
+}
+document.addEventListener('click', (e) => {
+  const j = e.target.closest('[data-join]'); if (j) return joinSheet(j.dataset.join, j.dataset.into);
+  const u = e.target.closest('[data-unjoin]'); if (u) return unjoin(u.dataset.unjoin);
+});
+/* ── (end of: working on hundreds of cards) ── */
+
 /* ── Drawer ── */
 function field(label, html) { return `<div class="field"><label>${esc(label)}</label>${html}</div>`; }
-function select(name, options, current) { return `<select data-meta="${name}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(current ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+function select(name, options, current) { if (current != null && current !== '' && !options.some(([v]) => String(v) === String(current))) options = [...options, [current, String(current)]];   // a value this list does not know stays what it is when the card is saved
+  return `<select data-meta="${name}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(current ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
 
 function decisionHtml(t) {
   const mt = meta(t);
@@ -1629,19 +1978,24 @@ async function openDrawer(id) {
         ${field('Sprint', select('sprint', [...SPRINTS, ['', 'Not set']], mt.sprint))}
         ${field('Badge', select('badge', [['', 'None'], ...Object.entries(BADGES).map(([k, b]) => [k, b[0]])], mt.badge))}
         ${field('Recommended model', select('model_tier', [['', 'Not set (frontier)'], ...Object.entries(TIERS).map(([k, v]) => [k, v[0]])], mt.model_tier))}
-        ${field('Epic', select('epic', [['', 'None'], ...Object.entries(EPICS).map(([k, n]) => [k, `${k} · ${n}`])], mt.epic))}
+        ${field('Epic', select('epic', [['', 'None'], ...epicOptions()], mt.epic))}
         ${STAGES.length || mt.stage ? field('Stage', select('stage', [['', 'Not set'], ...[...new Set([...STAGES, ...(mt.stage ? [mt.stage] : [])])].map((s) => [s, s])], mt.stage)) : ''}
         ${field('Size', select('size', [['', 'Not set'], ['S', 'S · days'], ['M', 'M · a week'], ['L', 'L · weeks']], mt.size))}
         ${field('Kind', select('kind', [['', 'Work'], ['decide', 'Decision (yours)'], ['map', 'Map / note'], ['prompt', 'Prompt (sent to this computer)']], mt.kind))}
+        ${field('Horizon', select('horizon', [['', 'Not on the roadmap'], ...HORIZONS.map(([k, l]) => [k, l])], mt.horizon))}
+        ${field('Value', select('value', [['', 'Not set'], ['5', '5 · highest'], ['4', '4'], ['3', '3'], ['2', '2'], ['1', '1 · lowest']], mt.value))}
+        ${field('For whom', `<input type="text" data-meta="audience" maxlength="80" value="${esc(asList(mt.audience).join(', '))}" placeholder="developers, admins">`)}
+        ${field('Who gains, in one sentence', `<input class="wide" type="text" data-meta="value_line" maxlength="240" value="${esc(mt.value_line || '')}">`)}
       </div></details>
     </div>
     <div class="drawer__body" id="d-body">
       ${mt.shelf === 'later' ? `<div class="shelfbar"><span>On the later shelf since ${esc(new Date((mt.shelved_at || t.updated_at) * 1000).toLocaleDateString())}. It stays out of the board and the inbox until it comes back.</span><button type="button" class="btn" data-unshelve="${esc(t.id)}">Bring it back</button></div>` : ''}
+      ${joinedBar(t)}
       ${whoBar(t)}
       ${requestHtml(t)}
       ${decisionHtml(t)}
       ${mt.model_why ? `<p class="muted" style="margin:0 0 1rem">${tierHtml(t)} <span>${esc(mt.model_why)}</span></p>` : ''}
-      <div class="sec sec--groom" style="margin-top:0"><h3>Groom</h3><div class="groom"><button class="btn" data-groom="duplicates">Find look-alikes</button><button class="btn" data-groom="accept">Suggest an Accept line</button><button class="btn" data-groom="split">Split into smaller cards</button></div><div id="d-groom"></div></div>
+      <div class="sec sec--groom" style="margin-top:0"><h3>Groom</h3><div class="groom"><button class="btn" data-groom="duplicates">Find look-alikes</button><button class="btn" data-groom="accept">Suggest an Accept line</button><button class="btn" data-groom="split">Split into smaller cards</button>${joinable(t) ? `<button type="button" class="btn" data-join="${esc(t.id)}">Join into another card…</button>` : ''}</div><div id="d-groom"></div></div>
       <div class="sec"><h3>What and why <button class="btn" id="d-edit">Edit</button></h3>
         <div class="md" id="d-md">${md(t.description) || '<p class="muted">No description yet. A good card says what is wrong, what to do, and the Accept line.</p>'}</div></div>
       <div class="sec"><h3>The experience this serves</h3>
@@ -1655,18 +2009,19 @@ async function openDrawer(id) {
         <div class="shots" id="d-shots"><p class="muted">Loading…</p></div>
         <div class="drop" id="d-drop">Paste a screenshot (Ctrl+V), drop a file here, or <label style="color:var(--accent);font-weight:700;cursor:pointer">choose one<input type="file" id="d-file" hidden multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.log,.json,.csv"></label></div></div>
       <div class="sec"><h3>Pull requests</h3>${asList(mt.prs).filter((p) => p && p.number).length ? `<ul class="prs">${asList(mt.prs).filter((p) => p && p.number).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo)}#${esc(p.number)}</b></a>${prChip(p)}<span class="muted">${esc(p.title || '')}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0 0 .6rem">None linked. Paste a pull request link; its checks, reviews and merge then show here by themselves.</p>'}
-        <div class="addrow"><input id="d-pr" placeholder="https://github.com/owner/repo/pull/12 or owner/repo#12" aria-label="Pull request link"><button class="btn" id="d-pradd">Link</button></div></div>
+        <div class="addrow"><input id="d-pr" placeholder="https://github.com/owner/repo/pull/12 or owner/repo#12" aria-label="Pull request link"><button class="btn" id="d-pradd">Link</button>${t.status !== 'done' && t.status !== 'rejected' && can('edit') ? '<button type="button" class="btn" id="d-prwait" title="This card cannot start before that pull request is merged">Wait for it</button>' : ''}</div></div>
       <div class="sec"><h3>Second opinions</h3><p class="muted" style="margin:0 0 .6rem">Ask for a second look through a lens. The agent on the loop answers here (<code>tr opinion</code>).</p>
         <div class="lens" role="group" aria-label="Lenses">${Object.keys(LENS_NAME).map((k) => `<button type="button" data-lens="${k}" aria-pressed="${asList(mt.lenses).includes(k)}" title="${esc(S.lenses[k] || LENS_ASK[k])}">${LENS_NAME[k]}</button>`).join('')}</div>
         <div id="d-ops"></div></div>
       <div class="sec"><h3>Timeline</h3><div id="d-notes"><p class="muted">Loading…</p></div>
         <div class="addrow"><select id="d-nkind" aria-label="Kind of comment"><option value="note">Note</option><option value="decision">Decision</option><option value="question">Question</option><option value="evidence">Evidence</option><option value="opinion">Opinion (start with "Lens: ux")</option></select>
         <input id="d-nbody" placeholder="Add to the timeline (markdown)" aria-label="Comment"><button class="btn" id="d-nadd">Add</button></div></div>
-      ${blockers.length || blocks.length || (can('edit') && t.status !== 'done') ? `<div class="sec"><h3>Order of work${can('edit') && t.status !== 'done' && t.status !== 'rejected' ? ' <button class="btn" id="d-ask" title="File a request on another team\'s board; this card waits on it">Ask another team…</button>' : ''}</h3>
+      ${blockers.length || blocks.length || prWaits(t).length || (can('edit') && t.status !== 'done') ? `<div class="sec"><h3>Order of work${can('edit') && t.status !== 'done' && t.status !== 'rejected' ? ' <button class="btn" id="d-ask" title="File a request on another team\'s board; this card waits on it">Ask another team…</button>' : ''}</h3>
         ${blockers.length ? `<p class="muted" style="margin:.2rem 0">Waits for</p><ul class="links">${blockers.map((b) => linkRow(b, meta(b).project !== mt.project && meta(b).project)).join('')}</ul>` : ''}
+        ${waitRows(t)}
         ${hiddenWaits(mt, m)}
         ${blocks.length ? `<p class="muted" style="margin:.7rem 0 .2rem">Then unblocks</p><ul class="links">${blocks.map(linkRow).join('')}</ul>` : ''}
-        ${!blockers.length && !blocks.length ? '<p class="muted" style="margin:.2rem 0">Nothing waits here. When this card needs another team\'s work, ask them: the request goes on their board, and this card waits until they deliver.</p>' : ''}</div>` : ''}
+        ${!blockers.length && !blocks.length && !prWaits(t).length ? '<p class="muted" style="margin:.2rem 0">Nothing waits here. When this card needs another team\'s work, ask them: the request goes on their board, and this card waits until they deliver.</p>' : ''}</div>` : ''}
       <p class="muted sec--id" style="margin-top:1.6rem;font-size:.85rem">Card ${esc(t.id)} · updated ${new Date(t.updated_at * 1000).toLocaleString()}</p>
     </div>
     <div class="drawer__foot">${isPhone() && isDecide(t) && t.status !== 'done' && !mt.decision ? '<button class="btn btn--primary" id="d-dgo">Decide</button>' : '<button class="btn btn--primary" id="d-save">Save</button>'}<button class="btn" data-close>Close</button>${mt.trashed ? `<button class="btn btn--quiet" data-restore="${esc(t.id)}">Restore from the trash</button>` : `<button class="btn btn--quiet btn--trash" data-trash="${esc(t.id)}">Trash</button>`}<span class="spacer"></span><span class="muted" id="d-state"></span></div>
@@ -1695,7 +2050,10 @@ function openFromHash() {
 }
 window.addEventListener('hashchange', openFromHash);
 
-async function saveDrawer(quiet) {
+// One save after the other: leaving a field saves it, and the Save button that was pressed to leave it saves too.
+let saving = Promise.resolve(), savedAt = 0;
+function saveDrawer(quiet) { saving = saving.then(() => saveDrawerNow(quiet)).catch(() => {}); return saving; }
+async function saveDrawerNow(quiet) {
   const t = S.tasks.find((x) => x.id === S.open); if (!t) return;
   const body = { expected_updated_at: t.updated_at, metadata: {} };
   const title = $('d-title').value.replace(/\s*\n\s*/g, ' ').trim(); if (title && title !== t.title) body.title = title;
@@ -1705,11 +2063,11 @@ async function saveDrawer(quiet) {
   }
   if (Number($('d-prio').value) !== t.priority) body.priority = Number($('d-prio').value);
   const ta = document.querySelector('textarea.desc'); if (ta && ta.value !== (t.description || '')) body.description = ta.value;
-  document.querySelectorAll('[data-meta]').forEach((el) => { const k = el.dataset.meta; if ((meta(t)[k] ?? '') !== el.value) body.metadata[k] = el.value || null; });
+  document.querySelectorAll('[data-meta]').forEach((el) => { const k = el.dataset.meta; if (String(meta(t)[k] ?? '') !== el.value) body.metadata[k] = el.value || null; });
   if (!Object.keys(body.metadata).length) delete body.metadata;
-  if (Object.keys(body).length === 1) { if (!quiet) toast('Nothing to save'); return; }
+  if (Object.keys(body).length === 1) { if (!quiet) toast(Date.now() - savedAt < 3000 ? 'Saved' : 'Nothing to save'); return; }
   try {
-    await api('PATCH', `/tasks/${t.id}`, body); await load();
+    await api('PATCH', `/tasks/${t.id}`, body); savedAt = Date.now(); await load();
     if (quiet && !body.description && !body.status) { const st = $('d-state'); if (st) st.textContent = `Saved ${new Date().toLocaleTimeString()}`; }
     else { toast('Saved'); if (S.open === t.id) openDrawer(t.id); }
   }
@@ -1753,11 +2111,11 @@ async function draftCard(sentence) {
   };
 }
 async function groom(action) {
-  const t = S.tasks.find((x) => x.id === S.open); const box = $('d-groom'); if (!t || !box) return;
+  const t = S.tasks.find((x) => x.id === S.open); const box = $('d-groom'); if (!t || !box) return; const mt = meta(t);
   box.innerHTML = '<p class="muted">Looking…</p>';
   let r; try { r = await api('POST', `/tasks/${t.id}/groom`, { action }); } catch (e) { box.innerHTML = ''; return toast(e.message, true); }
   if (r.model_error) toast(`Your model did not answer: ${r.model_error}`, true);
-  if (action === 'duplicates') box.innerHTML = `<div class="sugg"><h4>Cards that read like this one</h4>${r.duplicates.length ? `<ul>${r.duplicates.map((d) => `<li><a href="#" data-goto="${esc(d.id)}">${esc(d.title)}</a> <span class="muted">${esc(d.project)} · ${Math.round(d.score * 100)}% alike</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">None found.</p>'}</div>`;
+  if (action === 'duplicates') box.innerHTML = `<div class="sugg"><h4>Cards that read like this one</h4>${r.duplicates.length ? `<ul>${r.duplicates.map((d) => `<li><a href="#" data-goto="${esc(d.id)}">${esc(d.title)}</a> <span class="muted">${esc(d.project)} · ${Math.round(d.score * 100)}% alike</span>${joinable(t) && S.tasks.some((x) => x.id === d.id && joinable(x) && meta(x).project === mt.project) ? ` <button type="button" class="btn" data-join="${esc(t.id)}" data-into="${esc(d.id)}">Join into it…</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">None found.</p>'}</div>`;
   if (action === 'accept') box.innerHTML = r.accept ? `<div class="sugg"><h4>A suggested Accept line</h4><div class="md">${md(r.accept)}</div><button class="btn btn--primary" id="g-use" data-accept="${esc(r.accept)}">Add it to the description</button></div>` : '<div class="sugg"><p class="muted" style="margin:0">No model answered, so there is no suggestion. Write it yourself: what is true when this is done, and how to check it.</p></div>';
   if (action === 'split') box.innerHTML = r.cards ? `<div class="sugg"><h4>Split into ${r.cards.length} cards</h4><ul>${r.cards.map((c) => `<li><b>${esc(c.title)}</b><br><span class="muted">${esc(c.accept)}</span></li>`).join('')}</ul><button class="btn btn--primary" id="g-split" data-cards="${esc(JSON.stringify(r.cards))}">Create these cards (this one stays)</button></div>` : '<div class="sugg"><p class="muted" style="margin:0">No usable split came back.</p></div>';
 }
@@ -1988,11 +2346,11 @@ document.addEventListener('keydown', (e) => {
     if (S.mode === 'inbox' && n && (e.key === 'j' || e.key === 'ArrowDown')) { e.preventDefault(); S.sel = Math.min(n - 1, S.sel + 1); return markSel(); }
     if (S.mode === 'inbox' && n && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); S.sel = Math.max(0, S.sel - 1); return markSel(); }
     if (S.mode === 'inbox' && n && e.key === 'Enter' && !e.target.closest('button, a')) { const id = document.querySelector(`.ix[data-ix="${S.sel}"] [data-open]`)?.dataset.open; if (id) return openDrawer(id); }
-    if (e.key === 'b' || e.key === 'i') return setMode(e.key === 'b' ? 'board' : 'inbox');
+    if (['b', 'i', 'r'].includes(e.key)) return setMode({ b: 'board', i: 'inbox', r: 'roadmap' }[e.key]);
     if (e.key === 'p' && !isPhone()) { e.preventDefault(); return $('bsw').click(); }
     if (e.key === ',') { e.preventDefault(); return openSettings(); }
     if (e.key === '?') { e.preventDefault(); return keysHelp(); }
-    if (S.mode === 'board' && (e.key === 'j' || e.key === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    if (S.mode !== 'inbox' && (e.key === 'j' || e.key === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       const cards = [...document.querySelectorAll('#board .card')]; if (!cards.length) return;
       e.preventDefault();
       const at = cards.indexOf(document.activeElement);
@@ -2189,7 +2547,7 @@ async function whoami() {
   document.body.classList.toggle('guest', !can('edit'));
   for (const c of ['comment', 'suggest', 'decide', 'edit', 'delete', 'prompt', 'people']) document.body.classList.toggle('cannot-' + c, !can(c));
   $('prompt').hidden = !can('prompt');
-  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS;
+  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; WK.on = st.leaderboard === true;
     if (st.served && typeof st.served === 'object') SERVED = Object.assign({ 7331: 8443 }, st.served, jsonSetting('tr-served', {})); } catch { EPICS = {}; BLINKS = {}; }
   const nm = S.me.name || 'You';
   document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -2207,6 +2565,7 @@ const SECTIONS = [
   ['hooks', 'Webhooks', () => can('edit')],
   ['ai', 'AI model', () => can('edit')],
   ['epics', 'Epics', () => can('people')],
+  ['week', 'Leaderboard', () => can('people')],
   ['blinks', 'Board links', () => can('people') || (S.boards || []).some((b) => b.can_manage)],
   ['loop', 'Loop', () => can('loop')],
   ['backups', 'Backups', () => can('loop')],
@@ -2229,7 +2588,7 @@ async function renderSection() {
   clearInterval(setTimer); setTimer = null;
   const body = $('set-body'), tab = S.setTab;
   body.innerHTML = '<p class="muted">Loading…</p>';
-  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
+  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, week: weekSetHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
   catch (e) { body.innerHTML = `<p class="set__err" role="alert">${esc(e.message)}</p>`; }
   if (tab === 'you') {
     seg($('set-size'), [['comfortable', 'Normal'], ['large', 'Larger']], document.documentElement.dataset.size, (v) => { document.documentElement.dataset.size = v; localStorage.setItem('tr-size', v); renderSection(); });

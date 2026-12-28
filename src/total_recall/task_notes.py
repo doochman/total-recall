@@ -24,6 +24,7 @@ def _conn(db_path: str) -> sqlite3.Connection:
     conn.execute("CREATE TABLE IF NOT EXISTS task_comments (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, at REAL NOT NULL, "
                  "author TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL)")
     conn.execute("CREATE INDEX IF NOT EXISTS task_comments_task ON task_comments(task_id, at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS task_comments_at ON task_comments(at)")   # a week of it (leaders.py)
     who.add_column(conn, "task_comments")   # the person and the AI behind each line (who.py), kept apart from the name on it
     return conn
 

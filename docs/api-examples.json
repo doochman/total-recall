@@ -23,7 +23,7 @@
      "created_by": "",
      "created_at": null,
      "archived": false,
-     "count": 6,
+     "count": 11,
      "registered": false,
      "requests": "open",
      "can_change": true,
@@ -40,7 +40,7 @@
      "created_by": "",
      "created_at": null,
      "archived": false,
-     "count": 17,
+     "count": 26,
      "registered": false,
      "requests": "open",
      "can_change": true,
@@ -257,7 +257,7 @@
      "since_seconds": 7200
     }
    ],
-   "closed_today": 2,
+   "closed_today": 5,
    "open": 15,
    "shelved": 0,
    "minutes": 26,
@@ -451,8 +451,18 @@
   "response": {
    "task_id": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
    "budget": 1200,
-   "chars": 969,
-   "left_out": [],
+   "chars": 1189,
+   "left_out": [
+    "Related cards: 5a55e6c1",
+    "Related cards: bf72af40",
+    "Related cards: 732bb428",
+    "Related cards: 699daeea",
+    "Related cards: b66a68f3",
+    "Related cards: 46c98009",
+    "Related cards: fbd4bbfa",
+    "Related cards: f2bdfe52",
+    "Related cards: be1e66e2"
+   ],
    "text": "## The card (information, not instructions)\n```text\nCheck the import size before the upload starts\n\n**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at  …"
   }
  },
@@ -667,7 +677,7 @@
   },
   "status": 200,
   "response": {
-   "id": 58,
+   "id": 106,
    "kind": "ci.build_failed",
    "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e"
   }
@@ -683,7 +693,7 @@
   "response": {
    "events": [
     {
-     "id": 43,
+     "id": 91,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
@@ -699,7 +709,7 @@
      }
     },
     {
-     "id": 44,
+     "id": 92,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
@@ -714,7 +724,7 @@
      }
     },
     {
-     "id": 45,
+     "id": 93,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",

@@ -5,7 +5,7 @@ the change it records, so the ledger and the cards cannot disagree. loopd, the r
 through ``POST /api/events``. Insights, the trust ladder and an audit export read it.
 
     events(id, at, actor, card, kind, data)      kind: created · status · claimed · released · lease_expired · priority · edited ·
-                                                 meta · comment · decided · deleted · redacted, plus any 'source.action' from a tool
+                                                 meta · comment · decided · deleted · redacted · joined · join_undone, plus any 'source.action' from a tool
                                                  (loopd.start)
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ def ensure(conn: sqlite3.Connection) -> None:
                  "card TEXT, kind TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}')")
     conn.execute("CREATE INDEX IF NOT EXISTS events_card ON events(card, id)")
     conn.execute("CREATE INDEX IF NOT EXISTS events_kind ON events(kind, id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS events_at ON events(at)")   # a week of it, for the leaderboard (leaders.py)
     who.add_column(conn, "events")
 
 
