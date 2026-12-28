@@ -173,3 +173,14 @@ def test_the_pack_says_who_else_is_changing_the_same_files(hive):
     assert idle[:8] not in text.split("## Other cards changing the same files now")[1].split("##")[0]
     code, pack = api(hive, "GET", f"/api/tasks/{idle}/context")
     assert "Coordinate with ann" in pack["text"], "a short file name matches the full path"
+
+
+def test_propose_names_a_twin_once_and_files_when_told_it_is_none(hive):
+    for t in ("Rotate the signing key", "Dark mode for settings", "Weekly digest email", "Archive old projects"):
+        card(hive, t)
+    old = card(hive, "Export the project list as CSV")
+    say = dict(project="web", title="CSV export of the project list", what="People ask for it", accept="A file downloads")
+    err, text = tool(hive, "propose", **say)
+    assert err and old[:8] in text and "not_a_duplicate" in text and "Nothing was filed" in text
+    err, got = tool(hive, "propose", **say, not_a_duplicate=True)
+    assert not err and got["id"]

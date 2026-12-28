@@ -175,10 +175,20 @@ def seed(path: str) -> None:
         for t in ("Changelog page", "Status page"):
             card(t, "web-app", 95, status="done")
         old = card("Try an alternative search index", "api", 200, horizon="park", value=1)
-        from total_recall import board_settings
+        from total_recall import board_settings, merge_queue
         board_settings.put(path, "epics", {"I": "Imports that just work", "Q": "A faster, quieter API"}, "demo")
+        landed = card("Sort the project list by last change", "web-app", 40, status="in-progress",
+                      prs=[{"repo": "acme/web-app", "number": 209, "state": "merged", "title": "Sort by last change", "base": "main", "head": "tr/sort"}])
+        left = card("Tidy the error messages", "api", 70, status="in-progress")
+        # what GitHub had open when it was last asked: also a pull request that no card names
+        prs = [("acme/web-app", 214, "Export a project as CSV", "green", "main", "tr/csv-export"), ("acme/web-app", 219, "Import from CSV", "review", "tr/csv-export", "tr/csv-import"),
+               ("acme/api", 88, "Webhook retries", "red", "main", "tr/webhooks"), ("acme/api", 91, "Update three packages", "green", "main", "bot/packages"),
+               ("acme/web-app", 221, "Try a new date picker", "draft", "main", "try/dates")]
+        merge_queue.save(path, {"repos": ["acme/web-app", "acme/api"], "prs": [
+            {"repo": r, "number": n, "url": f"https://github.com/{r}/pull/{n}", "title": t, "state": s, "base": b, "head": hd} for r, n, t, s, b, hd in prs]}, "demo")
         conn = sqlite3.connect(path)
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id = ?", (now - 40 * 86400, old))
+        conn.execute("UPDATE tasks SET updated_at = ? WHERE id IN (?, ?)", (now - 4 * 86400, landed, left))
         conn.execute("UPDATE tasks SET updated_at = ? WHERE id IN (?, ?)", (now - 3 * 86400, imports, back))
         # Filed two minutes apart, as people file them, not in one second (the leaderboard would rightly call that a bulk change).
         ids = [r[0] for r in conn.execute("SELECT id FROM tasks ORDER BY created_at")]

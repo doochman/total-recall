@@ -56,6 +56,7 @@ const URL = process.env.BOARD || 'http://127.0.0.1:7410/board';
     const r = await p.evaluate(() => document.querySelector('.wk__podium').getBoundingClientRect().bottom);
     return { x: 0, y: 0, width: 1360, height: Math.round(r + 16) };
   } });
+  await shot('merge-queue', { w: 1360, h: 860, prep: async (p) => { await p.locator('[data-queue]').click(); await p.waitForTimeout(700); } });
   await shot('roadmap', { w: 1360, h: 860, prep: async (p) => { await p.goto(URL + '?view=roadmap', { waitUntil: 'networkidle' }); await p.waitForTimeout(1000); } });
   // Settings, People: who sees which board, and what each role can do.
   await shot('settings-team', { w: 1360, h: 820, prep: async (p) => { await p.evaluate(() => openSettings('team')); await p.waitForTimeout(800); } });

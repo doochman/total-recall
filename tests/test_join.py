@@ -60,7 +60,7 @@ def files(h, i):
 
 def test_everything_moves_and_undo_puts_everything_back(hive):
     need, shut = card(hive, "First this"), card(hive, "Closed already")
-    hive.patch(f"/api/tasks/{shut}", json={"status": "done"}, headers=OP)
+    hive.patch(f"/api/tasks/{shut}", json={"status": "done"}, headers={**OP, "X-TR-Anyway": "this test is about something else"})
     stays = card(hive, "Dark mode", "**Accept.** It is dark.", prs=["acme/web#1"])
     twin = card(hive, "A dark theme", "Asked for twice.", blocked_by=[need, shut], prs=["ACME/web#1", "acme/web#2"], waits_for_pr="acme/web#5")
     waiting = card(hive, "Dark icons", blocked_by=[twin])
@@ -89,7 +89,7 @@ def test_everything_moves_and_undo_puts_everything_back(hive):
 
 def test_the_card_that_stays_must_be_open(hive):
     a, b, c = card(hive, "A"), card(hive, "B"), card(hive, "C")
-    hive.patch(f"/api/tasks/{b}", json={"status": "done"}, headers=OP)
+    hive.patch(f"/api/tasks/{b}", json={"status": "done"}, headers={**OP, "X-TR-Anyway": "this test is about something else"})
     r = join(hive, a, b)
     assert r.status_code == 409 and "the card that stays is closed" in r.json()["detail"] and get(hive, a)["status"] == "todo"
     assert join(hive, a, c).status_code == 200

@@ -240,7 +240,17 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
           <h3>Now, next, later, and what waits</h3>
           <p>The same cards in the order you mean to do them: who gains from each, how much it is worth, and what it waits
             for. No second list to keep up to date.</p>
-          <p class="small"><code>tr-board news</code> says what changed since you looked, so agents do not ask what you already answered.</p>
+          <p class="small"><code>tr-board news</code> says what changed since you looked, so agents do not ask what you already answered. <code>tr-board queue</code> lists every open pull request in the order to merge.</p>
+        </div>
+      </div>
+      <div class="stop reveal">
+        <div class="frame"><img src="img/merge-queue.png" width="2720" height="1720" loading="lazy" alt="The merge queue: five open pull requests on the demo board. Two are ready to merge, two wait for something, each with what it still needs, and one is a draft."></div>
+        <div>
+          <span class="num-step">THE UPKEEP</span>
+          <h3>A backlog that stays true</h3>
+          <p>Every open pull request, the ones ready to merge first. Cards whose status stopped being true are listed as loose ends,
+            to put right in one press. An AI cannot close a card with nothing on it to show for it.</p>
+          <p class="small">While you type a new card, the board shows the ones that read like it, finished ones too.</p>
         </div>
       </div>
       <div class="stop reveal">
@@ -327,7 +337,7 @@ footer .r{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
     <p class="intro"><b>Beta.</b> Total Recall runs one real squad server every day, but so far mostly for one person. The code is
       tested well where the backlog lives; the open question is use by a second person and a second team. Measured on 28 December 2026.</p>
     <div class="grid g4 mat">
-      <div class="card"><div class="num">1,698</div><p>tests pass in CI on Python 3.10, 3.11, 3.12 and 3.13, none failing</p></div>
+      <div class="card"><div class="num">1,728</div><p>tests pass in CI on Python 3.10, 3.11, 3.12 and 3.13, none failing</p></div>
       <div class="card"><div class="num">77<small>%</small></div><p>of lines covered (72% of branches) across the package, the board and the scripts; CI fails below 70%</p></div>
       <div class="card"><div class="num">90<small>%</small></div><p>of lines covered (85% of branches) in the backlog itself: the API, access, teams, cards, the inbox, the leaderboard and the board</p></div>
       <div class="card"><div class="num">57</div><p>checks in the team rehearsal: two teams on a real server in server mode, every step over HTTP, on every build</p></div>

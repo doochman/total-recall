@@ -39,7 +39,7 @@ strongest model, `capable` for a good hosted or large local model, `local` for a
    **Then go back to 2.** Handed in or given back, take the next card. A run stops only when `next` returns nothing or the timer
    expires, or when it offers a card you already gave back in this run (then nothing new is left): one card you could not finish
    is never a reason to stop. A card given back comes last, so `next` offers the others first.
-7. **Discover.** New work becomes a new card (`tr-board new <project> "<title>" sprint=later badge=… size=… model_tier=… "description=**Accept.** …"`),
+7. **Discover.** Look first (`tr-board like <words>`): add to the card that is already there. Otherwise new work becomes a new card (`tr-board new <project> "<title>" sprint=later badge=… size=… model_tier=… "description=**Accept.** …"`),
    priority 200 or later, with an Accept line. Put it in the backlog; do not do it.
 8. **Decide.** A choice that is a person's becomes a decision card: `kind=decide`, two to four `options` (`{key,label,detail}`),
    `recommended`, your reasoning in the description, and the card that waits for it blocked on it (`tr-board block <card> <decision>`). Then take the next card.

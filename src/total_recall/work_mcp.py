@@ -140,6 +140,7 @@ TOOLS: list[dict[str, Any]] = [
             "options": {"type": "array", "description": "For a decision: 2 to 5 choices.", "items": {"type": "object",
                         "required": ["key", "label"], "properties": {"key": _STR, "label": _STR, "detail": _STR}}},
             "recommended": {**_STR, "description": "For a decision: the key of the option you recommend, and say why in what."},
+            "not_a_duplicate": {"type": "boolean", "description": "Only after propose named cards that read like yours and you read them"},
             "new_board": {"type": "boolean", "description": "Only to start a board whose name is close to one that exists (a "
                           "likely typo is refused otherwise)."},
             "agent": _AGENT}},
@@ -424,6 +425,17 @@ def _propose(args: dict) -> dict:
     wrong = unknown_board(project)
     if wrong and "Did you mean" in wrong and not args.get("new_board"):
         raise WorkError(wrong + " Nothing was filed. To start a new board of that name, call again with new_board true.")
+    alike: list[dict] = []
+    if not args.get("not_a_duplicate") and not args.get("options"):   # a decision reads like the card it is about
+        try:
+            alike = http("POST", "/api/tasks/similar", {"title": title, "description": what}).get("similar") or []
+        except WorkError:                                        # an older Hive does not know the question
+            alike = []
+    twins = [a for a in alike if a.get("close")]
+    if twins:
+        raise WorkError("Nothing was filed yet: these cards read like yours. " + "; ".join(
+            f"{str(a['id'])[:8]} [{a['project']}] {a['title']} ({a['became']})" for a in twins)
+            + ". Read them (context). If yours is the same work, add to that card instead; if it is not, call again with not_a_duplicate true.")
     parts = [f"**What.** {what}"]
     if str(args.get("do") or "").strip():
         parts.append(f"**Do.** {str(args['do']).strip()}")
@@ -448,6 +460,8 @@ def _propose(args: dict) -> dict:
            "kind": "decision (waits in a person's inbox)" if options else "card (todo)"}
     if wrong:
         out["note"] = f"{project} is a new board: this is its first card."
+    if alike:
+        out["reads_like"] = [f"{str(a['id'])[:8]} {a['title']} ({a['became']})" for a in alike[:3]]
     return out
 
 

@@ -151,6 +151,26 @@ that ended. It starts where your last look ended (per agent and person, per boar
 marks it as read. **Read it before you ask a person anything**: do not ask for a merge or an answer that is already given.
 API: `GET /api/news?project=&since=`, then `POST /api/news/seen {project, at: <until of the answer>}`.
 
+**The merge queue.** `tr-board queue [project]`, the board's **Merge queue**, `GET /api/prs`: every open pull request, those ready to merge
+first and stacked ones after the one they stand on, each with what it still needs. It lists pull requests that no card names too (only to
+people who see every board). `pr_sync` writes it on every pass, so nobody keeps a list by hand; the list says when GitHub was last asked,
+and warns after an hour. Without `pr_sync` it shows what the cards say.
+
+**Look before you file.** `tr-board like <words>` lists the cards that read like yours, on every board you see and whatever became of them.
+`tr-board new` and the work MCP's `propose` stop once when a card is very close and name it: add to that card, or file yours with
+`--anyway "why it is not the same"` (`not_a_duplicate` in the MCP). The board shows them while you type a title. The API itself never refuses
+a look-alike. It compares words, so the same idea in other words can slip through. API: `POST /api/tasks/similar {title, description}`.
+
+**Done means proven.** An AI can close a card only when something on it shows that it is done: an evidence comment, an attached file or a
+merged pull request. Otherwise the Hive answers 422 and says what is missing. `--anyway "why"` (header `X-TR-Anyway`) goes round it, and the
+reason goes on the timeline. People close what they like. An admin switches the rule off in **Settings › Loop**. The rule asks that evidence
+is there; whether it is good is still for the person who reviews.
+
+**Loose ends.** `tr-board loose [project]` and the board's **Loose ends** list cards whose status is probably not true any more: every pull
+request merged but the card still open; in progress for a day with no holder and no open pull request; closed by an AI without proof. The
+first two can be put right in one go (`--fix landed|unheld`, a dry run until `--apply`), and one undo puts them back. Admins only.
+API: `GET` and `POST /api/loose-ends`.
+
 **A card that waits for a pull request.** `tr-board block <id> https://github.com/owner/repo/pull/12` (or `owner/repo#12`; field
 `metadata.waits_for_pr`, one or a list; in the card: **Wait for it**). `next` passes it by, the board says "Waits for PR #12". When the
 pull request is merged, `pr_sync` takes the wait away and writes a note; when it is closed without merging the note says that what the

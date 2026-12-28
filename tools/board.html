@@ -522,6 +522,9 @@
   .panel li { font-size: .92rem; line-height: 1.35; }
   .panel li button.t { all: unset; cursor: pointer; font-weight: 650; overflow-wrap: anywhere; }
   .panel li button.t:hover { text-decoration: underline; }
+  .pq { margin: 0; } .pq .chip--pr { vertical-align: middle; position: relative; top: -1px; } ol.pq { padding-left: 1.3rem; display: grid; gap: .7rem; } .pq .pq__t { color: var(--ink); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; } .pq .pq__t:hover { text-decoration: underline; } ol.pq .r { display: block; color: var(--ink-3); font-size: .85rem; } .sheet h3 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+  .loose { list-style: none; margin: .6rem 0; padding: 0; max-height: 50vh; overflow: auto; display: grid; gap: .55rem; } .loose li { display: flex; gap: .6rem; align-items: baseline; } .loose small, .alike small { display: block; color: var(--ink-3); font-size: .83rem; } .loose .linkish, .alike .linkish { text-align: left; overflow-wrap: anywhere; }
+  .loose__all { display: flex; gap: .6rem; font-weight: 650; margin-top: .8rem; } .loose__go { display: flex; gap: .8rem; align-items: center; } .alike { margin-top: .7rem; } .alike ul { list-style: none; padding: 0; display: grid; gap: .4rem; }
   .panel .r { color: var(--ink-3); font-size: .83rem; display: block; margin-top: .1rem; }
   .panel p { margin: .3rem 0 .6rem; color: var(--ink-2); font-size: .92rem; }
   .panel .acts { display: flex; flex-wrap: wrap; gap: .45rem; }
@@ -1498,18 +1501,17 @@ function inboxSide() {
   const ib = S.inbox; const work = ib.working.filter(inProject); const groom = S.groom.filter(inProject).slice(0, 5);
   const mins = (s) => (s == null ? '' : s <= 0 ? 'lease ran out' : `lease ${Math.ceil(s / 60)} min left`);
   // A panel shows when it has something in it; the operator's panels (grooming, night shift, pilot, trust) only for an admin.
-  const admin = !S.me || S.me.role === 'admin'; const prs = S.prs.filter(inProject);
+  const admin = !S.me || S.me.role === 'admin'; const prs = queueHere();
   return `<aside class="side" aria-label="Around the inbox">
     <section class="panel"><h3>Agents at work <span>${work.length}</span></h3>
       ${work.length ? `<ul>${work.map((w) => `<li><span class="pulse${w.lease_left_seconds != null && w.lease_left_seconds <= 0 ? ' is-off' : ''}" aria-hidden="true"></span><b>${esc(w.agent)}</b><br><button type="button" class="t" data-open="${esc(w.id)}">${esc(w.title)}</button><span class="r">${esc(mins(w.lease_left_seconds))}${w.since_seconds >= 60 ? ` · for ${Math.round(w.since_seconds / 60)} min` : ' · just started'}</span></li>`).join('')}</ul>`
         : `<p>No agent holds a card right now. ${admin ? 'Start one in Settings › Loop, or claim with <code>tr-board next</code>.' : 'When one starts a card, it shows here.'}</p>`}</section>
+    ${queuePanel(prs)}
+    ${loosePanel()}
     ${admin && groom.length ? `<section class="panel"><h3>The agent on the loop <span>grooming</span></h3>
       ${groom.length ? `<ul>${groom.map((g) => `<li><button type="button" class="t" data-open="${esc(g.id)}">${esc(g.title)}</button><span class="r">${esc(g.reasons[0])}${g.reasons.length > 1 ? ` · and ${g.reasons.length - 1} more` : ''}</span></li>`).join('')}</ul>
         <p style="margin-top:.7rem">It refines, re-ranks and asks for second opinions on these. Run <code>tr-board groom</code>, or the <code>tr-groom</code> skill.</p>` : ''}</section>` : ''}
     ${admin ? nightPanel() : ''}
-    ${prs.length ? `<section class="panel"><h3>Merge queue <span>${prs.length}</span></h3>
-      ${prs.length ? `<ul>${prs.slice(0, 8).map((p) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.repo.split('/')[1])}</b></a> ${prChip(p)}<br><button type="button" class="t" data-open="${esc(p.card)}">${esc(p.card_title || p.title || '')}</button><span class="r">needs ${esc(p.needs || '')}</span></li>`).join('')}</ul>`
-        : ''}</section>` : ''}
     ${insightsPanel()}
     ${admin ? pilotPanel() : ''}
     ${admin ? ladderPanel() : ''}
@@ -1643,6 +1645,71 @@ function render() {
   }).join('');
 }
 
+const PROOF = { on: true };
+/* ── The merge queue (GET /prs, total_recall.merge_queue) and loose ends (GET /loose-ends, total_recall.proof) ── */
+const queueHere = () => S.prs.filter((p) => S.project === 'all' || p.project === S.project);
+const PR_SAYS = { green: 'ready to merge', review: 'waits for a review', open: 'checks are running', red: 'its checks failed', conflict: 'has a merge conflict', draft: 'still a draft' };
+const askedAt = () => (!S.prq.checked_at ? 'GitHub was not asked yet: this is what the cards say.' : `GitHub was asked ${Date.now() / 1000 - S.prq.checked_at < 60 ? 'just now' : ago(S.prq.checked_at)}.${S.prq.stale ? ' It may have changed since.' : ''}`);
+const queueRow = (p) => `<li><a class="pq__t" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title || p.card_title || `Pull request ${p.number}`)}</a> ${prChip(p)}
+  <span class="r">${esc(p.repo.split('/')[1])} · ${p.after ? `after #${Number(p.after)}, and ` : ''}${esc(PR_SAYS[p.state] || p.needs || '')}${p.card ? ` · <button type="button" class="linkish" data-open="${esc(p.card)}" aria-label="Open the card: ${esc(p.card_title || '')}">card</button>` : ' · no card'}</span></li>`;
+function queuePanel(prs) {
+  if (!prs.length) return '';
+  const ready = prs.filter((p) => p.ready).length;
+  return `<section class="panel"><h3>Merge queue <span>${ready ? `${ready} ready of ${prs.length}` : prs.length}</span></h3>
+    <ul class="pq">${prs.slice(0, 4).map(queueRow).join('')}</ul><p class="r${S.prq.stale ? ' bad' : ''}">${esc(askedAt())}</p>
+    ${prs.length > 4 ? `<div class="acts"><button type="button" class="btn" data-queue>See all ${prs.length}</button></div>` : ''}</section>`;
+}
+function queueSheet() {
+  const prs = queueHere(); const sh = sheet('Merge queue');
+  const part = (h, list) => (list.length ? `<h3>${h} <span class="muted">${list.length}</span></h3><ol class="pq">${list.map(queueRow).join('')}</ol>` : '');
+  sh.set(`<h2>Merge queue</h2><p class="muted">In the order to merge. ${esc(askedAt())}</p>
+    ${part('Ready to merge', prs.filter((p) => p.ready))}${part('Waiting for something', prs.filter((p) => !p.ready && p.state !== 'draft'))}${part('Drafts', prs.filter((p) => !p.ready && p.state === 'draft'))}`);
+  sh.el.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) { sh.close(); openDrawer(b.dataset.open); e.stopPropagation(); } });
+}
+const looseHere = () => ((S.loose && S.loose.groups) || []).map((g) => ({ ...g, cards: g.cards.filter((c) => S.project === 'all' || c.project === S.project) })).filter((g) => g.cards.length);
+const mayTidy = () => !S.me || (S.me.role === 'admin' && !S.me.projects);
+function loosePanel() {
+  const gs = looseHere(); if (!gs.length || !can('edit')) return '';
+  return `<section class="panel"><h3>Loose ends <span>${gs.reduce((n, g) => n + g.cards.length, 0)}</span></h3>
+    <p>Cards whose status is probably not true any more.</p>
+    <ul>${gs.map((g) => `<li><button type="button" class="t" data-loose="${esc(g.key)}">${esc(g.name)}</button> <b>${g.cards.length}</b></li>`).join('')}</ul></section>`;
+}
+function looseSheet(key) {
+  const g = looseHere().find((x) => x.key === key); if (!g) return;
+  const sh = sheet(g.name); const fix = g.fix && mayTidy();
+  sh.set(`<h2>${esc(g.name)}</h2><p class="muted">${esc(g.say)}</p>
+    ${fix && g.cards.length > 1 ? `<label class="loose__all"><input type="checkbox" id="ls-all" checked> All ${g.cards.length}</label>` : ''}
+    <ul class="loose">${g.cards.map((c) => `<li>${fix ? `<input type="checkbox" value="${esc(c.id)}" checked aria-label="${esc(c.title)}">` : ''}<span><button type="button" class="linkish" data-open="${esc(c.id)}">${esc(c.title)}</button><small>${esc(c.project)} · changed ${ago(c.updated_at)}</small></span></li>`).join('')}</ul>
+    ${fix ? `<div class="loose__go"><button type="button" class="btn btn--primary" id="ls-go"></button><small>You can undo it.</small></div>` : ''}`);
+  const box = sh.box; const picks = () => [...box.querySelectorAll('.loose input')];
+  const say = () => { const n = picks().filter((x) => x.checked).length; const b = box.querySelector('#ls-go'); if (!b) return; b.disabled = !n; b.textContent = `${g.fix} (${n})`; const all = box.querySelector('#ls-all'); if (all) { all.checked = n === picks().length; all.indeterminate = n > 0 && !all.checked; } };
+  say();
+  box.addEventListener('change', (e) => { if (e.target.id === 'ls-all') picks().forEach((x) => { x.checked = e.target.checked; }); say(); });
+  sh.el.addEventListener('click', async (e) => {
+    const o = e.target.closest('[data-open]'); if (o) { e.stopPropagation(); sh.close(); openDrawer(o.dataset.open); return; }
+    const go = e.target.closest('#ls-go'); if (!go) return;
+    go.disabled = true;
+    try {
+      const r = await api('POST', '/loose-ends', { key, ids: picks().filter((x) => x.checked).map((x) => x.value) });
+      sh.close(); await load();
+      undoToast(`${plural(r.count, 'card')} changed${r.left_out.length ? `, ${r.left_out.length} left as they were` : ''}`, async () => { await api('POST', '/loose-ends/undo', { batch: r.batch }); toast('Put back as they were'); await load(); });
+    } catch (err) { say(); toast(err.message, true); }
+  });
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-queue]')) queueSheet(); const l = e.target.closest('[data-loose]'); if (l) looseSheet(l.dataset.loose); });
+/* Look before you file: while a title is typed, the cards that read like it, whatever became of them (POST /tasks/similar). It only shows. */
+function lookAlikes(input, box, text = () => '') {
+  let timer, last = '';
+  const ask = async () => {
+    const title = input.value.trim(); if (title === last) return; last = title;
+    if (title.split(/\s+/).length < 2) { box.innerHTML = ''; return; }
+    let r; try { r = await api('POST', '/tasks/similar', { title, description: text() }); } catch { return; }
+    if (input.value.trim() !== title) return;
+    box.innerHTML = r.similar.length ? `<div class="sugg alike"><h4>${r.similar.some((x) => x.close) ? 'Is it one of these?' : 'These are close by'}</h4><ul>${r.similar.slice(0, 4).map((x) => `<li><button type="button" class="linkish" data-alike="${esc(x.id)}">${esc(x.title)}</button><small>${esc(x.project)} · ${esc(x.became)}</small></li>`).join('')}</ul></div>` : '';
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(ask, 350); });
+  ask();
+}
 /* ── Leaderboard: who moved the work in a week, a month or a year, and how (GET /leaderboard, total_recall.leaders). The server counts, orders and
    writes the text; this only draws it. Every number opens the cards behind it. ── */
 const WK = { on: false, period: 'week', at: '', who: '', by: localStorage.getItem('tr-week-by') || 'finished', data: null, key: '', at_: 0, html: '', busy: '', day: '', w: 0, tips: {} };
@@ -1900,6 +1967,9 @@ document.addEventListener('click', async (e) => {
   if ((el = on('wkset'))) { try { const r = await api('PUT', '/settings/leaderboard', { on: el.dataset.wkset === '1' }); WK.on = r.leaderboard; if (!WK.on && weekShown()) { S.mode = 'inbox'; S.view = ''; } render(); renderSection(); toast(WK.on ? 'The leaderboard is on' : 'The leaderboard is off for everyone'); } catch (err) { toast(err.message, true); } }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'l' && WK.on && !S.open && $('settings').hidden && !e.metaKey && !e.ctrlKey && !e.altKey && !document.querySelector('.modal') && !e.target.closest('input, textarea, select')) setMode('week'); });
+document.addEventListener('click', async (e) => { const b = e.target.closest('[data-proofset]'); if (!b) return; try { PROOF.on = (await api('PUT', '/settings/proof', { on: b.dataset.proofset === '1' })).proof; renderSection(); toast(PROOF.on ? 'An AI now needs proof to close a card' : 'An AI may close a card without proof'); } catch (err) { toast(err.message, true); } });
+const proofSetHtml = () => `<section class="set__sec"><h3>Proof before done</h3><p>An AI can close a card only when something on it shows that it is done: an evidence note, a file, or a merged pull request. People are never held to it.</p>
+  <p>It is <b>${PROOF.on ? 'on' : 'off'}</b>.</p><div class="set__btns"><button type="button" class="btn${PROOF.on ? '' : ' btn--primary'}" data-proofset="${PROOF.on ? 0 : 1}">Switch it ${PROOF.on ? 'off' : 'on'}</button></div></section>`;
 const weekSetHtml = () => `<section class="set__sec"><h3>Leaderboard</h3><p>A page for the whole team: what was finished, filed, decided and helped each week, month and year, with charts, and by whom. Everyone sees it for the boards they may open.</p>
   <p>It is <b>${WK.on ? 'on' : 'off'}</b> for everyone on this installation.${WK.on ? '' : ' Nothing is lost while it is off: it is counted from the record when somebody opens the page.'}</p>
   <div class="set__btns"><button type="button" class="btn${WK.on ? '' : ' btn--primary'}" data-wkset="${WK.on ? 0 : 1}">Switch it ${WK.on ? 'off' : 'on'} for everyone</button></div></section>`;
@@ -2294,7 +2364,7 @@ async function draftCard(sentence) {
     <h2>Review the card</h2>
     ${r.model_error ? `<p class="draftp">Your model did not answer: ${esc(r.model_error)} <button type="button" class="linkish" data-settings="ai">Check Settings › AI model</button></p>` : ''}
     <p class="draftp ${r.needs_work ? '' : 'ok'}">${r.needs_work ? (r.model ? 'The model\'s draft needs work: ' : 'No model answered, so this is a plain template: ') + esc(errs.map((p) => p.message).join(' · ') || 'the Accept line is yours to write.') : `Drafted by ${esc(r.model)}. Read it before you save it: it is a suggestion.`}</p>
-    <input type="text" id="dr-title" value="${esc(c.title)}" aria-label="Title">
+    <input type="text" id="dr-title" value="${esc(c.title)}" aria-label="Title"><div id="dr-alike" aria-live="polite"></div>
     <div class="fields">
       ${field('Project', `<select id="dr-project">${projects.map((p) => `<option${p === m.project ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
       ${field('Sprint', `<select id="dr-sprint">${SPRINTS.map(([v, l]) => `<option value="${v}"${v === (S.scope === 'all' ? 'later' : S.scope) ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
@@ -2304,7 +2374,8 @@ async function draftCard(sentence) {
     </div>
     <textarea id="dr-desc" style="min-height:14rem;font-family:var(--mono);font-size:.9rem" aria-label="Description">${esc(c.description)}</textarea>
     <div style="margin-top:.8rem;display:flex;gap:.6rem"><button class="btn btn--primary" type="submit">Save the card</button><button class="btn" type="button" data-x>Discard</button></div></form>`;
-  ds.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) ds.remove(); });
+  ds.addEventListener('click', (ev) => { if (ev.target.closest('[data-x]')) ds.remove(); const x = ev.target.closest('[data-alike]'); if (x) { ds.remove(); openDrawer(x.dataset.alike); } });
+  lookAlikes(ds.querySelector('#dr-title'), ds.querySelector('#dr-alike'), () => ds.querySelector('#dr-desc').value);
   ds.querySelector('form').onsubmit = async (ev) => {
     ev.preventDefault(); const sprint = ds.querySelector('#dr-sprint').value;
     const metadata = { sprint, badge: ds.querySelector('#dr-badge').value, size: ds.querySelector('#dr-size').value, model_tier: ds.querySelector('#dr-tier').value, model_why: m.model_why || '', created_by: r.model ? `board-draft:${r.model}` : 'board' };
@@ -2325,7 +2396,7 @@ function newCard() {
   const projects = liveBoards(S.project !== 'all' ? [S.project] : []);
   const d = document.createElement('div');
   d.innerHTML = `<div class="scrim" style="z-index:49" id="n-scrim"></div><form class="modal" role="dialog" aria-modal="true" aria-label="New card"><h2>New card</h2>
-    <input type="text" id="n-title" placeholder="What needs to change? One line." aria-label="Title" required>
+    <input type="text" id="n-title" placeholder="What needs to change? One line." aria-label="Title" required><div id="n-alike" aria-live="polite"></div>
     <div class="fields">
       ${field('Project', `<select id="n-project">${projects.map((p) => `<option${p === (S.project === 'all' ? 'command-center' : S.project) ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
       ${field('Sprint', `<select id="n-sprint">${SPRINTS.map(([v, l]) => `<option value="${v}"${v === (S.scope === 'all' ? 'later' : S.scope) ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
@@ -2335,6 +2406,8 @@ function newCard() {
     <div style="margin-top:1rem;display:flex;gap:.6rem"><button class="btn btn--primary" type="submit">Create and open</button><button class="btn" type="button" id="n-no">Cancel</button></div></form>`;
   document.body.appendChild(d); d.querySelector('#n-title').focus();
   const close = () => d.remove(); d.querySelector('#n-no').onclick = close; d.querySelector('#n-scrim').onclick = close;
+  lookAlikes(d.querySelector('#n-title'), d.querySelector('#n-alike'));
+  d.addEventListener('click', (e) => { const x = e.target.closest('[data-alike]'); if (x) { close(); openDrawer(x.dataset.alike); } });
   d.querySelector('form').onsubmit = async (e) => {
     e.preventDefault(); const title = d.querySelector('#n-title').value.trim(); if (!title) return;
     const sprint = d.querySelector('#n-sprint').value; const metadata = { sprint, created_by: 'board' };
@@ -2663,7 +2736,8 @@ async function load() {
     S.shared = (Array.isArray(j.shared) ? j.shared : []).filter((t) => t && t.id).map(norm);  // requests your boards made of other teams: read and comment
     timers = (await api('GET', '/clock').catch(() => ({}))).timers;
     const [ib, gr, pq] = await Promise.all([api('GET', '/inbox').catch(() => null), api('GET', '/groom').catch(() => null), api('GET', '/prs').catch(() => null)]);
-    S.prs = pq && Array.isArray(pq.queue) ? pq.queue : [];
+    S.prq = pq || {}; S.prs = Array.isArray(S.prq.queue) ? S.prq.queue : [];
+    S.loose = await api('GET', '/loose-ends').catch(() => null);
     S.night = await api('GET', '/nightshift').catch(() => null);
     S.ladder = await api('GET', '/ladder').catch(() => null);
     const bj = await api('GET', '/boards?archived=1').catch(() => null);
@@ -2749,7 +2823,7 @@ async function whoami() {
   document.body.classList.toggle('guest', !can('edit'));
   for (const c of ['comment', 'suggest', 'decide', 'edit', 'delete', 'prompt', 'people']) document.body.classList.toggle('cannot-' + c, !can(c));
   $('prompt').hidden = !can('prompt');
-  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; WK.on = st.leaderboard === true;
+  try { const st = await api('GET', '/settings'); EPICS = st.epics || {}; BLINKS = st.links || {}; LINK_KINDS = st.link_kinds || LINK_KINDS; WK.on = st.leaderboard === true; PROOF.on = st.proof !== false;
     if (st.served && typeof st.served === 'object') SERVED = Object.assign({ 7331: 8443 }, st.served, jsonSetting('tr-served', {})); } catch { EPICS = {}; BLINKS = {}; }
   const nm = S.me.name || 'You';
   document.querySelector('.me__av').textContent = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -2790,7 +2864,7 @@ async function renderSection() {
   clearInterval(setTimer); setTimer = null;
   const body = $('set-body'), tab = S.setTab;
   body.innerHTML = '<p class="muted">Loading…</p>';
-  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, week: weekSetHtml, blinks: blinksHtml, loop: loopHtml, backups: backupsHtml, links: linksHtml }[tab])(); }
+  try { body.innerHTML = await ({ you: youHtml, team: teamHtml, teams: teamsHtml, hooks: hooksHtml, ai: aiHtml, epics: epicsHtml, week: weekSetHtml, blinks: blinksHtml, loop: async () => { const l = await loopHtml(); return l + proofSetHtml(); }, backups: backupsHtml, links: linksHtml }[tab])(); }
   catch (e) { body.innerHTML = `<p class="set__err" role="alert">${esc(e.message)}</p>`; }
   if (tab === 'you') {
     seg($('set-size'), [['comfortable', 'Normal'], ['large', 'Larger']], document.documentElement.dataset.size, (v) => { document.documentElement.dataset.size = v; localStorage.setItem('tr-size', v); renderSection(); });

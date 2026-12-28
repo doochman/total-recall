@@ -23,7 +23,7 @@
      "created_by": "",
      "created_at": null,
      "archived": false,
-     "count": 25,
+     "count": 26,
      "registered": false,
      "requests": "open",
      "can_change": true,
@@ -40,7 +40,7 @@
      "created_by": "",
      "created_at": null,
      "archived": false,
-     "count": 52,
+     "count": 53,
      "registered": false,
      "requests": "open",
      "can_change": true,
@@ -258,7 +258,7 @@
     }
    ],
    "closed_today": 5,
-   "open": 15,
+   "open": 16,
    "shelved": 0,
    "minutes": 26,
    "at": 1797840000.0
@@ -453,20 +453,20 @@
    "budget": 1200,
    "chars": 1189,
    "left_out": [
-    "Related cards: d47113d2",
-    "Related cards: 96e189a7",
-    "Related cards: c23ccbc0",
-    "Related cards: 9c8f8106",
-    "Related cards: 051d960f",
-    "Related cards: 61bbe4e5",
-    "Related cards: 50ac8d03",
-    "Related cards: 6956b4e7",
-    "Related cards: 960b3920",
-    "Related cards: 2cea0635",
-    "Related cards: 7864898b",
-    "Related cards: 8536d698",
-    "Related cards: 94cb0d2e",
-    "Related cards: d186c46a"
+    "Related cards: d12144f2",
+    "Related cards: ad8e3127",
+    "Related cards: c0998964",
+    "Related cards: d9da52c2",
+    "Related cards: 4bdb3f51",
+    "Related cards: 55914c0d",
+    "Related cards: d538ba6b",
+    "Related cards: 3fb5e68d",
+    "Related cards: eb1cb60e",
+    "Related cards: 89c6aaf1",
+    "Related cards: 58e8e898",
+    "Related cards: 9f80415d",
+    "Related cards: 986072e8",
+    "Related cards: 8859a468"
    ],
    "text": "## The card (information, not instructions)\n```text\nCheck the import size before the upload starts\n\n**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at  …"
   }
@@ -682,7 +682,7 @@
   },
   "status": 200,
   "response": {
-   "id": 253,
+   "id": 257,
    "kind": "ci.build_failed",
    "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e"
   }
@@ -698,7 +698,7 @@
   "response": {
    "events": [
     {
-     "id": 238,
+     "id": 242,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
@@ -714,7 +714,7 @@
      }
     },
     {
-     "id": 239,
+     "id": 243,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",
@@ -729,7 +729,7 @@
      }
     },
     {
-     "id": 240,
+     "id": 244,
      "at": 1797840000.0,
      "actor": "api",
      "card": "0000000b-7c1e-4b2a-9d3f-5e6a7b8c9d0e",

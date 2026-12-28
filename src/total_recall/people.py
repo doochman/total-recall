@@ -514,6 +514,9 @@ _RULES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"^/(board|whoami|whoami/agent|settings|health|favicon\.(ico|svg)|clock|login|logout|sw\.js|static/[^/]+|tasks|tasks/projects|inbox|groom|prs|insights|pilot|ladder|export"
                        r"|tasks/[^/]+/(comments|attachments|history)|attachments/[^/]+|timers/[^/]+/report)$"), "read"),
     ("GET", re.compile(r"^/leaderboard$"), "read"),                                 # the week, on the boards the person sees (leaders.py)
+    ("GET", re.compile(r"^/loose-ends$"), "read"),                                 # cards whose status is not true any more (proof.py)
+    ("POST", re.compile(r"^/loose-ends(/undo)?$"), "people"),                      # put them right in bulk: admins
+    ("POST", re.compile(r"^/tasks/similar$"), "read"),                             # look before you file: changes nothing (similar.py)
     ("POST", re.compile(r"^/presence$"), "read"),
     ("PUT", re.compile(r"^/whoami/name$"), "read"),                                    # your own name: anyone the board knows
     ("GET", re.compile(r"^/(boards|roles|boards/[A-Za-z0-9._-]+/access)$"), "read"),

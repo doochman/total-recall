@@ -1976,6 +1976,94 @@
     ]
    }
   },
+  "/api/loose-ends": {
+   "get": {
+    "description": "Cards whose status is probably not true any more: merged but still open (landed), in progress though nobody has held them for a\nday (unheld), and closed by an AI in the last 14 days without proof (unproven).",
+    "operationId": "api_loose_ends_api_loose_ends_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "project",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Loose Ends",
+    "tags": [
+     "Memory (older)"
+    ]
+   },
+   "post": {
+    "description": "Put a group right, for admins: {key: landed|unheld, ids?, project?, apply}. landed closes the cards, unheld puts them back in to\ndo. Without apply it says what would change. It is one bulk change: /api/bulk/{batch}/undo takes it back.",
+    "operationId": "api_loose_ends_tidy_api_loose_ends_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Loose Ends Tidy",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
   "/api/memories/{mem_id}": {
    "delete": {
     "description": "Delete one memory.",
@@ -2460,7 +2548,7 @@
   },
   "/api/prs": {
    "get": {
-    "description": "The merge queue: every open pull request linked from a card, in the order to merge (stacks in order).",
+    "description": "The merge queue: open pull requests in the order to merge, the ready ones first and a stack in its order. Without project, whoever\nsees every board also gets the ones no card names (card is null). checked_at says when GitHub was last asked (pr_sync), stale\nthat it was more than an hour ago.",
     "operationId": "api_prs_api_prs_get",
     "parameters": [
      {
@@ -2501,6 +2589,46 @@
      }
     },
     "summary": "Api Prs",
+    "tags": [
+     "Following changes"
+    ]
+   },
+   "post": {
+    "description": "What GitHub has open now, from pr_sync after each pass, for admins: {repos: [owner/name], prs: [{repo, number, url, title,\nstate, base, head}]}. It replaces what the last pass said.",
+    "operationId": "api_prs_save_api_prs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Prs Save",
     "tags": [
      "Following changes"
     ]
@@ -3370,6 +3498,48 @@
     ]
    }
   },
+  "/api/tasks/similar": {
+   "post": {
+    "description": "Look before you file: {title, description?} gives the cards you may see that read like it, best first, closed and rejected ones\ntoo: {similar: [{id, title, project, status, became, score, close}]}. became says what happened to it (a decision's answer, why\nit was rejected). close marks one worth reading before you file. Nothing is saved or refused. See similar.py.",
+    "operationId": "api_task_similar_api_tasks_similar_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Similar",
+    "tags": [
+     "Memory (older)"
+    ]
+   }
+  },
   "/api/tasks/{task_id}": {
    "delete": {
     "description": "Delete a card and its attachments. Prefer trash through /act: it can be undone.",
@@ -3450,7 +3620,7 @@
     ]
    },
    "patch": {
-    "description": "Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it\nis a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an\nedit made from a stale copy (409). A card another agent holds on a live lease is refused (409) unless X-TR-Anyway gives the\nreason, which goes on the timeline; a caller that does not say who it is gets a warning instead.",
+    "description": "Change a card's fields; metadata merges key by key and a null value removes a key. A decision cannot be closed here (it\nis a person's: /decide or /act); a card cannot become a decision without options. Send expected_updated_at to refuse an\nedit made from a stale copy (409). A card another agent holds on a live lease is refused (409) unless X-TR-Anyway gives the\nreason, which goes on the timeline; a caller that does not say who it is gets a warning instead. An AI that moves a card to\ndone with no evidence comment, file or merged pull request on it is refused (422), with X-TR-Anyway as the way round.",
     "operationId": "api_task_update_api_tasks__task_id__patch",
     "parameters": [
      {

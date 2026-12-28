@@ -85,6 +85,11 @@ recommended option is already picked), press `b` for the board and `?` for every
   every number opens the cards behind it. An admin can switch it off.
 - **The roadmap** puts the same cards in four columns, now, next, later and parked, each with who gains and what it waits for.
 - **`tr-board news`** says what changed since you looked: answers, merges, closed cards. Agents read it before they ask you anything.
+- **The merge queue keeps itself**: every open pull request, the ones ready to merge first, each with what it still needs.
+- **Look before you file**: while you type a title, the board shows the cards that read like it, finished ones too. Agents are stopped
+  once and shown the card that is already there.
+- **Done means proven**: an AI cannot close a card with nothing on it to show for it. Cards whose status stopped being true are listed as
+  loose ends, to put right in one press and undo in another.
 - **Made for long backlogs**: join two cards that are the same work, change hundreds at once with a dry run and an undo, and let a
   card wait for a pull request.
 
@@ -116,7 +121,7 @@ beside the answer a real Hive gave to it. Put your Hive's address in once and ev
 
 | You want to | Use | Guide |
 |---|---|---|
-| Read or write cards from a script, CI or an app | **REST**: 97 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html), the main ones with worked examples | [The API guide](https://doochman.github.io/total-recall/docs/api.html) |
+| Read or write cards from a script, CI or an app | **REST**: 101 operations, [every one on the website](https://doochman.github.io/total-recall/docs/reference.html), the main ones with worked examples | [The API guide](https://doochman.github.io/total-recall/docs/api.html) |
 | Let any AI agent work the backlog | **MCP**: ten tools, over stdio or Streamable HTTP at `/mcp/work` | [The work MCP](https://doochman.github.io/total-recall/docs/work-mcp.html) |
 | React the moment something changes | **Webhooks**: a signed POST for every change | [Webhooks](https://doochman.github.io/total-recall/docs/webhooks.html) |
 | Catch up on what changed since you last looked | **The ledger**: `GET /api/events?since=<id>`, every state change in order | [Following changes](https://doochman.github.io/total-recall/docs/api.html#follow-changes) |
@@ -189,7 +194,7 @@ yet proven with a second daily user or a second team. Measured on 28 December 20
 
 | | |
 |---|---|
-| Tests | 1,698 pass in CI on Python 3.10 to 3.13, none failing, and the board is tested in a real browser; CodeQL and OpenSSF Scorecard on every change |
+| Tests | 1,728 pass in CI on Python 3.10 to 3.13, none failing, and the board is tested in a real browser; CodeQL and OpenSSF Scorecard on every change |
 | Coverage, everything | 77% of lines, 72% of branches (the package, the board and the scripts; CI fails below 70%) |
 | Coverage, the backlog | 90% of lines, 85% of branches (the API, access rules, teams, cards, the inbox, the leaderboard, the board) |
 | How tests run | about 260 call functions directly, 850 drive the API or the board with each person's token, 610 are in files that start real processes |

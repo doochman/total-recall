@@ -208,3 +208,33 @@ def test_nothing_in_the_phone_menu_runs_off_the_edge(board, browser):
     page.wait_for_selector("#epics .epic")
     wide = page.evaluate("[...document.querySelectorAll('#top *')].filter(e => e.offsetWidth && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.id || e.className)")
     assert wide == [] and errors == []
+
+
+@pytest.mark.parametrize("width", [1360, 390])
+def test_the_merge_queue_shows_every_open_pull_request_in_order(board, browser, width):
+    page, errors = page_at(browser, board, width=width)
+    page.locator("[data-queue]").click()
+    titles = page.locator(".sheet .pq__t").all_inner_texts()
+    assert titles == ["Update three packages", "Export a project as CSV", "Import from CSV", "Webhook retries", "Try a new date picker"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth") and errors == []
+
+
+def test_loose_ends_are_put_right_in_one_press_and_undone(board, browser):
+    page, errors = page_at(browser, board)
+    page.locator("[data-loose=landed]").click()
+    page.locator("#ls-go").click()
+    page.wait_for_function("!document.querySelector('[data-loose=landed]')", timeout=10000)
+    page.locator(".toast button").click()
+    page.wait_for_selector("[data-loose=landed]", timeout=10000)
+    assert errors == []
+
+
+def test_a_new_card_shows_what_reads_like_it(board, browser):
+    page, errors = page_at(browser, board)
+    page.locator("#new").click()
+    page.locator("#n-title").type("CSV export for a project")
+    page.wait_for_selector("#n-alike [data-alike]", timeout=10000)
+    assert page.locator("#n-alike [data-alike]").first.inner_text() == "Export a project as CSV"
+    page.locator("#n-alike [data-alike]").first.click()
+    page.wait_for_selector(".drawer")
+    assert "Export a project as CSV" in page.locator(".drawer").inner_text() and errors == []

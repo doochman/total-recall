@@ -104,36 +104,53 @@ def card_state(prs: list[dict[str, Any]]) -> str | None:
     return min(pool, key=lambda s: SEVERITY.index(s) if s in SEVERITY else len(SEVERITY))
 
 
-def queue(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Every open pull request linked from a card, in the order to merge: by repository, and within one, a PR whose base is another
-    open PR's branch comes after that PR (a stack). Each entry names its card and says what it waits on."""
-    rows = []
+def queue(cards: list[dict[str, Any]], snapshot: dict[str, Any] | None = None, everything: bool = False) -> list[dict[str, Any]]:
+    """Every open pull request linked from a card, in the order to merge: what can be merged now first, then the rest, and a PR whose
+    base is another open PR's branch always after that PR (a stack). Each entry names its card and says what it waits on.
+
+    ``snapshot`` is what GitHub had at the last pass (merge_queue.py): it corrects the links, and with ``everything`` it adds the pull
+    requests no card names."""
+    snap = snapshot or {}
+    now = {(p["repo"].lower(), int(p["number"])): p for p in snap.get("prs") or []}
+    covered, at = {r.lower() for r in snap.get("repos") or []}, float(snap.get("at") or 0)
+    rows: list[dict[str, Any]] = []
     for c in cards:
         meta = c.get("metadata") or {}
         for p in meta.get("prs") or []:
             if isinstance(p, dict) and p.get("state") not in ("merged", "closed") and p.get("repo") and p.get("number"):
-                rows.append({**p, "card": c["id"], "card_title": c.get("title"), "project": meta.get("project")})
-    out: list[dict[str, Any]] = []
+                fresh = now.get((str(p["repo"]).lower(), int(p["number"])))
+                if fresh is None and str(p["repo"]).lower() in covered and float(p.get("checked_at") or 0) <= at:
+                    continue                                       # GitHub was asked since, and it is not open any more
+                rows.append({**p, **{k: v for k, v in (fresh or {}).items() if v}, "card": c["id"], "card_title": c.get("title"),
+                             "project": meta.get("project")})
+    if everything:
+        named = {(str(r["repo"]).lower(), int(r["number"])) for r in rows}
+        rows += [{**p, "card": None, "card_title": None, "project": None} for k, p in now.items() if k not in named and p.get("state") not in ("merged", "closed")]
+    rank = {"green": 0, "review": 1, "open": 2, "red": 3, "conflict": 3, "draft": 5}
+    out: list[tuple[int, dict[str, Any]]] = []
     for repo in sorted({r["repo"] for r in rows}, key=str.lower):
         mine = sorted([r for r in rows if r["repo"] == repo], key=lambda r: r["number"])
         heads = {r.get("head"): r for r in mine if r.get("head")}
-        placed: set[int] = set()
+        placed: dict[int, int] = {}
 
         def place(r, depth=0):
             if r["number"] in placed or depth > 20:
                 return
-            parent = heads.get(r.get("base"))
+            own, parent = rank.get(str(r.get("state")), 4), heads.get(r.get("base"))
             if parent is not None and parent is not r:
                 place(parent, depth + 1)
+                own = max(own, placed.get(parent["number"], 0), 1)       # never above the one it stands on
                 r = {**r, "after": parent["number"]}
-            placed.add(r["number"])
-            out.append(r)
+            placed[r["number"]] = own
+            out.append((own, r))
         for r in mine:
             place(r)
-    for r in out:
+    done = [r for _own, r in sorted(out, key=lambda o: o[0])]             # a stable sort: stacks and repositories keep their order
+    for r in done:
         st = r.get("state")
+        r["ready"] = st == "green" and not r.get("after")
         r["needs"] = ("merge it" if st == "green" else "fix the checks" if st == "red" else "resolve the conflict" if st == "conflict"
                       else "a review" if st == "review" else "its checks to finish" if st == "open" else "to leave draft" if st == "draft" else "")
         if r.get("after"):
             r["needs"] = f"#{r['after']} first, then " + r["needs"]
-    return out
+    return done
