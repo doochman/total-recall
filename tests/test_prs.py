@@ -172,3 +172,66 @@ def test_a_pr_that_closes_a_cards_issue_is_linked_to_that_card(hive):
     pr_sync.sync(HiveOverClient(hive), gh, ["o/r"], log=lambda *_: None)
     got = hive.get(f"/api/tasks/{t}").json()["metadata"]
     assert got["prs"][0]["number"] == 30 and got["pr_state"] == "green"
+
+
+class TestWaiting:
+    """A card that waits for a pull request (waits_for_pr): kept from next, and let go by the sync with a note."""
+
+    def test_a_link_in_any_form_is_stored_once_and_anything_else_is_refused(self, hive):
+        t = card(hive, "after the merge", waits_for_pr="https://github.com/o/r/pull/7, O/R#7 o/r#8")
+        assert hive.get(f"/api/tasks/{t}").json()["metadata"]["waits_for_pr"] == [
+            {"repo": "O/R", "number": 7, "url": "https://github.com/O/R/pull/7"}, {"repo": "o/r", "number": 8, "url": "https://github.com/o/r/pull/8"}]
+        evil = {"repo": "o/r", "number": 9, "url": "javascript:alert(1)"}
+        got = hive.patch(f"/api/tasks/{t}", json={"metadata": {"waits_for_pr": evil}}).json()
+        assert got["metadata"]["waits_for_pr"] == [{"repo": "o/r", "number": 9, "url": "https://github.com/o/r/pull/9"}]
+        for bad in ("the header one", 12, ["o/r#1", {"number": 4}]):
+            r = hive.patch(f"/api/tasks/{t}", json={"metadata": {"waits_for_pr": bad}})
+            assert r.status_code == 422 and "owner/repo#12" in r.json()["detail"], bad
+        assert "waits_for_pr" not in hive.patch(f"/api/tasks/{t}", json={"metadata": {"waits_for_pr": []}}).json()["metadata"]
+
+    def test_next_passes_it_by_and_the_inbox_does_not_ask_about_it(self, hive):
+        t = card(hive, "after the merge", waits_for_pr="o/r#7")
+        hive.post(f"/api/tasks/{t}/comments", json={"author": "a", "kind": "question", "body": "Can it start?"})
+        assert hive.post("/api/tasks/next?project=p&agent=a").json()["task"] is None
+        assert hive.get("/api/inbox?project=p").json()["items"] == []
+        assert "https://github.com/o/r/pull/7: it waits for this pull request" in hive.get(f"/api/tasks/{t}/context").json()["text"]
+        hive.patch(f"/api/tasks/{t}", json={"metadata": {"waits_for_pr": None}})
+        assert hive.post("/api/tasks/next?project=p&agent=a").json()["task"]["id"] == t
+
+    def test_the_merge_lets_every_card_go_with_a_note_and_is_asked_for_once(self, hive):
+        both = card(hive, "waits for two", waits_for_pr="o/r#7 o/r#8")
+        one = card(hive, "waits for one", waits_for_pr="O/R#7")
+        done = card(hive, "closed long ago", waits_for_pr="o/r#7")
+        hive.patch(f"/api/tasks/{done}", json={"status": "done"})
+        hive.post(f"/api/tasks/{one}/claim?agent=somebody", headers={"X-TR-Agent": "somebody"})       # a hold does not stop what already happened
+        gh, h, asked = FakeGH(), HiveOverClient(hive), []
+        gh.closed = {("o/r", 7): gh_pr(7, "x", state="MERGED", mergedAt="2026-12-13T10:00:00Z")}
+        gh.open = {("o/r", 8): gh_pr(8, "y")}
+        view = gh.pr
+        gh.pr = lambda repo, n: asked.append(n) or view(repo.lower(), n)
+        quiet = {"log": lambda *_: None}
+        assert len(pr_sync.sync(h, gh, ["o/r"], dry_run=True, **quiet)) == 2 and hive.get(f"/api/tasks/{one}").json()["metadata"]["waits_for_pr"]
+        asked.clear()
+        assert len(pr_sync.sync(h, gh, ["o/r"], **quiet)) == 2 and asked == [7]
+        assert "waits_for_pr" not in hive.get(f"/api/tasks/{one}").json()["metadata"]
+        assert [p["number"] for p in hive.get(f"/api/tasks/{both}").json()["metadata"]["waits_for_pr"]] == [8]
+        said = [n["body"] for n in hive.get(f"/api/tasks/{both}/comments").json()["results"] if n["author"] == "pr-sync"]
+        assert len(said) == 1 and "was merged" in said[0] and "still waits for o/r#8" in said[0]
+        assert hive.get(f"/api/tasks/{done}").json()["metadata"]["waits_for_pr"]
+        assert pr_sync.sync(h, gh, ["o/r"], **quiet) == []
+        prs = hive.get("/api/news?project=p&since=1h").json()["prs"]
+        assert prs["count"] == 1 and set(prs["items"][0]["cards"]) == {both, one}
+
+    def test_closed_without_merging_says_something_else(self, hive):
+        t = card(hive, "waits", waits_for_pr="o/r#7")
+        gh = FakeGH()
+        gh.closed = {("o/r", 7): gh_pr(7, "x", state="CLOSED")}
+        pr_sync.sync(HiveOverClient(hive), gh, [], log=lambda *_: None)
+        body = hive.get(f"/api/tasks/{t}/comments").json()["results"][-1]["body"]
+        assert "without merging" in body and "check that it still makes sense" in body
+
+    def test_an_unreadable_value_on_an_old_card_is_reported_and_blocks_no_other_edit(self, hive):
+        from total_recall import task_schema
+        old = {"title": "t", "status": "todo", "priority": 3, "description": ACCEPT, "metadata": {"project": "p", "waits_for_pr": "the header one"}}
+        assert any(p["field"] == "metadata.waits_for_pr" and p["level"] == "error" for p in task_schema.lint(old))
+        assert task_prs.waits(old["metadata"]) == []

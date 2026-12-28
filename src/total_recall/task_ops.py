@@ -63,6 +63,16 @@ def clean_metadata(conn: sqlite3.Connection, meta: dict[str, Any]) -> dict[str, 
     if "prs" in meta and meta["prs"] is not None:
         from .task_prs import clean as _clean_prs
         meta["prs"] = _clean_prs(meta["prs"])
+    if isinstance(meta.get("horizon"), str):
+        meta["horizon"] = {"parked": "park"}.get(meta["horizon"].strip().lower(), meta["horizon"].strip().lower())
+    if isinstance(meta.get("value"), (str, float)) and re.fullmatch(r"\s*\d+(\.0+)?\s*", str(meta["value"])):       # a form sends "4"
+        meta["value"] = int(float(meta["value"]))
+    if meta.get("waits_for_pr") is not None:
+        from . import task_prs
+        if not task_prs.waits_problem(meta["waits_for_pr"]):
+            meta["waits_for_pr"] = task_prs.waits(meta)
+            if not meta["waits_for_pr"]:
+                del meta["waits_for_pr"]
     if "for" in meta and meta["for"] is not None:   # who a card is addressed to: always a list of names or logins
         f = meta["for"]
         f = [f] if isinstance(f, str) else f if isinstance(f, list) else []
@@ -75,12 +85,22 @@ def clean_metadata(conn: sqlite3.Connection, meta: dict[str, Any]) -> dict[str, 
     return meta
 
 
+def _check_given(meta: dict[str, Any] | None) -> None:
+    """Refuse a value nobody can read, when it is written. What an older card holds already does not stop another edit."""
+    if meta and meta.get("waits_for_pr") is not None:
+        from . import task_prs
+        problem = task_prs.waits_problem(meta["waits_for_pr"])
+        if problem:
+            raise ValueError(problem)
+
+
 def add(conn: sqlite3.Connection, title: str, description: str = "", priority: int = 10, metadata: dict[str, Any] | None = None) -> str:
     """Add a card in ``todo``. Returns its id."""
     if not str(title or "").strip():
         raise ValueError("title must not be empty")
     if int(priority) < 1:
         raise ValueError("priority starts at 1 (lower is sooner)")
+    _check_given(metadata)
     task_id, now = str(uuid.uuid4()), time.time()
     meta = clean_metadata(conn, dict(metadata or {}))
     from .redact import redact
@@ -144,6 +164,7 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
         raise ValueError("title must not be empty")
     if priority is not None and int(priority) < 1:
         raise ValueError("priority starts at 1 (lower is sooner)")
+    _check_given(metadata)
     row = conn.execute("SELECT title, description, status, updated_at, metadata_json, priority FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if row is None:
         return None
@@ -182,6 +203,8 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
         current = json.loads(row[4]) if row[4] else {}
         if "lease_expires" in current or (metadata or {}).get("lease_expires") is not None:
             metadata = {**(metadata or {}), "lease_expires": None}
+    if status is not None and status not in (row[2], "rejected") and '"joined_into"' in (row[4] or ""):
+        metadata = {**(metadata or {}), "joined_into": None}        # opened again, it is a card of its own (task_join.py)
     if metadata is not None:
         merged = json.loads(row[4]) if row[4] else {}
         for key, value in metadata.items():

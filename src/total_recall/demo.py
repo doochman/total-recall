@@ -125,10 +125,13 @@ def seed(path: str) -> None:
         db = decide("Decide: move the job queue from Redis to Postgres", "api", 20,
                     [("a", "Postgres (SKIP LOCKED)", "One less service to run"), ("b", "Keep Redis", "Already works; one more moving part")], "a", epic="Q")
         for t in ("A progress bar for long imports", "Resume an import after the connection drops", "A 1 GB import in the test suite"):
-            card(t, "web-app", 30, blocked_by=[imports], model_tier="capable", epic="I")
+            card(t, "web-app", 30, blocked_by=[imports], model_tier="capable", epic="I", horizon="now", value=4, audience="customers with big projects",
+                 value_line="People with large projects can move in without calling support")
         for t in ("Export dates in the chosen format", "Say the date format on the export's help page"):
-            card(t, "web-app", 32, blocked_by=[dates], model_tier="capable", epic="I")
-        card("Worker reads jobs with SKIP LOCKED", "api", 40, blocked_by=[db], model_tier="capable", epic="Q")
+            card(t, "web-app", 32, blocked_by=[dates], model_tier="capable", epic="I", horizon="next", value=2, audience="analysts",
+                 value_line="Analysts open the export without repairing the dates first")
+        card("Worker reads jobs with SKIP LOCKED", "api", 40, blocked_by=[db], model_tier="capable", epic="Q", horizon="next", value=3, audience="operators",
+             value_line="Operators run one service less")
 
         rev = card("Export a project as CSV", "web-app", 25, status="needs-review", model_tier="capable", pr_state="green",
                    prs=[{"repo": "acme/web-app", "number": 214, "state": "green", "title": "Export a project as CSV", "base": "main", "head": "tr/csv-export"}])
@@ -142,19 +145,21 @@ def seed(path: str) -> None:
         h.post(f"/api/tasks/{back}/release?agent=local-qwen-7b&reason=" + "The new SDK needs an API key I cannot see: please add it to the vault.")
         card("YOU: renew the domain before 2 January", "web-app", 5, accept="the registrar shows the new expiry", kind="you")
 
-        live = card("Rate-limit the public API", "api", 15, model_tier="capable", epic="Q")
+        live = card("Rate-limit the public API", "api", 15, model_tier="capable", epic="Q", horizon="now", value=5, audience="every customer",
+                    value_line="One busy client no longer slows the others down")
         h.post("/api/tasks/next?project=api&agent=claude-opus&lease_seconds=5400")
         # before the stall below: a claim sweeps leases that ran out back to the queue
-        keys = card("Keyboard shortcuts help", "web-app", 55, model_tier="capable")
+        keys = card("Keyboard shortcuts help", "web-app", 55, model_tier="capable", horizon="now", value=2, value_line="People who live in the app find the fast way", audience="daily users")
         h.post(f"/api/tasks/{keys}/claim?agent=claude-sonnet&lease_seconds=5400")
         stall = card("Search results highlight the matched words", "web-app", 45, model_tier="capable")
         h.patch(f"/api/tasks/{stall}", json={"status": "in-progress", "metadata": {"claimed_by": "loopd-run-12", "lease_expires": now - 900, "claimed_at": now - 7200}})
-        card("Onboarding checklist on the first screen", "web-app", 60, accept=None, badge="big-ticket", lenses=["ux"])
+        card("Onboarding checklist on the first screen", "web-app", 60, accept=None, badge="big-ticket", lenses=["ux"], horizon="next", value=4,
+             audience="new customers", value_line="New customers reach their first result on day one")
         for t in ("Dark mode", "Weekly digest email"):
-            card(t, "web-app", 90)
+            card(t, "web-app", 90, horizon="later", value=2, audience="everybody", value_line="A small daily comfort, asked for often")
         for t in ("Changelog page", "Status page"):
             card(t, "web-app", 95, status="done")
-        old = card("Try an alternative search index", "api", 200)
+        old = card("Try an alternative search index", "api", 200, horizon="park", value=1)
         from total_recall import board_settings
         board_settings.put(path, "epics", {"I": "Imports that just work", "Q": "A faster, quieter API"}, "demo")
         conn = sqlite3.connect(path)

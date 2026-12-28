@@ -27,6 +27,8 @@ import urllib.request
 from email.header import Header
 from typing import Any
 
+from .task_prs import waits
+
 RULES = (
     "Rules: never take a decision (a decision card is answered by a person, never by you). Work to the card's Accept line and "
     "no further. Evidence says what is NOT proven as well as what is. Never merge; a person merges. Anything you ask a person "
@@ -313,7 +315,7 @@ def _row(t: dict) -> dict:
     return {"id": t["id"][:8], "status": t.get("status"), "priority": t.get("priority"), "title": t.get("title"),
             "epic": m.get("epic"), "badge": m.get("badge"), "kind": m.get("kind"),
             "made_by": ((t.get("who") or {}).get("made") or {}).get("text"), "held_by": held_by(t),
-            "shelved": bool(m.get("shelf")) or None, "blocked": bool(t.get("open_blockers")) or None}
+            "shelved": bool(m.get("shelf")) or None, "blocked": bool(t.get("open_blockers") or m.get("waits_for_pr")) or None}
 
 
 def held_by(t: dict) -> str | None:
@@ -346,7 +348,8 @@ def brief(task: dict) -> dict:
            "priority": task.get("priority"), "project": m.get("project"), "epic": m.get("epic"), "badge": m.get("badge"),
            "made_by": ((task.get("who") or {}).get("made") or {}).get("text"),
            "held_by": held_by(task), "lease_until": when(m.get("lease_expires")),
-           "open_blockers": [b[:8] for b in task.get("open_blockers") or []], "branch": task.get("branch")}
+           "open_blockers": [b[:8] for b in task.get("open_blockers") or []], "branch": task.get("branch"),
+           "waits_for_pr": [p["url"] for p in waits(m)]}
     return out
 
 
@@ -504,6 +507,8 @@ def call_tool(name: str, args: dict) -> Any:
             out = {"task": brief(task), "context": pack, "reminder": RULES}
             if task.get("open_blockers"):
                 out["warning"] = "Cards that block it are still open: " + ", ".join(b[:8] for b in task["open_blockers"])
+            elif out["task"]["waits_for_pr"]:
+                out["warning"] = "It waits for a pull request that is not merged yet: " + ", ".join(out["task"]["waits_for_pr"])
             return out
         if not project:
             raise WorkError("project is required: say which backlog (or name a card)")

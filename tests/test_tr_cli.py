@@ -1071,3 +1071,44 @@ def test_attribute_an_import_to_its_person(env, as_agent):
     assert env.run(*args)[0] == 0 and "Ada" not in json.dumps(env.get(tid)["who"])
     assert env.run(*args, "--apply")[0] == 0
     assert "Ada" in env.get(tid)["who"]["made"]["text"] and env.get(tid)["who"]["made"]["basis"] == "admin"
+
+
+# ── working on hundreds of cards ────────────────────────────────────────────────────────────────────────────────────────
+def test_join_shows_first_then_joins_several_and_takes_one_back(env):
+    a, b, stays = env.card("One twin"), env.card("Another twin"), env.card("The card that stays")
+    code, out, _ = env.run("join", a[:8], b[:8], "--into", stays[:8], "--dry-run")
+    assert code == 0 and out.count("would join") == 2 and "nothing was written" in out and env.get(a)["status"] == "todo"
+    code, out, _ = env.run("join", a[:8], b[:8], "--into", stays[:8], "--reason", "the same screen")
+    assert code == 0 and [env.get(x)["status"] for x in (a, b)] == ["rejected"] * 2 and "The card that stays" in out
+    code, out, _ = env.run("join", "--undo", b[:8])
+    assert code == 0 and env.get(b)["status"] == "todo" and "Another twin" not in env.get(stays)["description"]
+    assert "usage" in env.run("join", b[:8])[2]
+    code, _, msg = env.run("join", b[:8], "--into", a[:8])
+    assert code == 1 and "the card that stays is closed" in msg
+
+
+def test_news_comes_before_the_card_and_is_marked_read_by_news_only(env, as_agent):
+    as_agent("claude-opus-5-6")
+    shut, work = env.card("Closed by a person"), env.card("The next piece of work")
+    env.run("news", env.p)
+    as_agent("sam-bot")
+    env.api("PATCH", f"/api/tasks/{shut}", {"status": "done"})
+    as_agent("claude-opus-5-6")
+    for args in (("news", env.p, "--peek"), ("next", env.p, "claude-opus-5-6")):
+        code, out, _ = env.run(*args)
+        assert code == 0 and "Closed by a person" in out, out
+    assert out.index("Closed by a person") < out.index("The next piece of work") and env.get(work)["status"] == "in-progress"
+    assert "Closed by a person" in env.run("next", env.p, "claude-opus-5-6")[1]          # also when there is nothing to work on
+    assert "1 thing(s) changed" in env.run("news", env.p)[1]
+    assert "0 thing(s) changed" in env.run("news", env.p)[1] and "Closed by a person" not in env.run("next", env.p, "claude-opus-5-6")[1]
+    assert "1 thing(s) changed" in env.run("news", env.p, "--since", "2h")[1]
+
+
+def test_a_card_waits_for_a_pull_request_until_it_is_told_not_to(env):
+    t = env.card("After the merge")
+    assert "waits for acme/web#7" in env.run("block", t[:8], "https://github.com/acme/web/pull/7")[1]
+    assert "nothing workable" in env.run("next", env.p)[2] and "After the merge" not in env.run("list", env.p, "--workable")[1]
+    assert "the pull request acme/web#7" in env.run("show", t[:8])[1]
+    assert env.run("unblock", t[:8], "acme/web#8")[0] == 1
+    assert "waits for nothing" in env.run("unblock", t[:8], "ACME/web#7")[1]
+    assert "After the merge" in env.run("list", env.p, "--workable")[1]

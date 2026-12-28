@@ -18,6 +18,29 @@ All notable changes to **total-recall** are documented here.
   switches it off for the installation in **Settings › Leaderboard**.
 - The demo backlog has two past weeks and this one, by three made-up people.
 
+### Working on hundreds of cards
+- **What changed since you looked** (`tr-board news [project] [--since 2h|<time>|last]`, `GET /api/news`): decisions answered, pull
+  requests merged or closed, cards closed, what others changed on the cards you hold. It remembers where each agent stopped reading,
+  and the same short list stands at the top of `tr-board next` and of the context pack.
+- **The linter looks between cards**: a circle of cards that wait for each other (an error), a card in now that waits for one in later or
+  park, an Accept line that five or more open cards of a board share word for word, and a card in progress that nobody holds.
+- **Bulk changes** (`tr-board bulk`) also set the title, the epic, what a card waits for and the roadmap fields, and put a block of text
+  above or below the description. A change that would make a circle of waiting cards is left out. Undo now puts back every field that
+  nobody changed since, and names the ones it left.
+- **A Roadmap on the board** (**Roadmap** beside Inbox and Board, key `r`, `?view=roadmap`): open cards in now, next, later and parked, from
+  their own fields `horizon`, `value` (1 to 5), `value_line` (who gains, in one sentence), `audience` and `epic`, in priority order.
+  Each card says whether it is ready, in progress, waits for something (and what) or needs a person; filter by that, group by epic.
+  The linter knows the fields. The epic filter shows epics that cards use, also when Settings does not name them.
+- Fixed: saving a card in the drawer cleared an epic or sprint the lists did not know, and pressing Save straight after typing a title could
+  say that someone else had changed the card.
+- **A card can wait for a pull request** (`waits_for_pr`; `tr-board block <id> <link>`, **Wait for it** in the card). It is not offered
+  by `next` and says so on the board. `pr_sync` takes the wait away with a note when the pull request is merged, and with another note
+  when it is closed without merging; several cards can wait for one.
+- **Join a card into another that is the same work** (`tr-board join <id>... --into <id>`, **Join into another card…** on the board,
+  `POST /api/tasks/{id}/join`). The text, open blockers, pull requests and files move to the card that stays; what waited for the
+  first waits for the other; both timelines say so; undo puts it back and names what somebody changed since. Refused when the card
+  that stays is closed, when it would make a circle, when somebody else holds either card, and for decisions.
+
 ### Who made it, who holds it
 - **Every card says whose AI made it**, as two facts: the person and the AI ("Ada's AI (Opus 5.6)"). The person comes from the token,
   never from what the caller claims; on the shared operator token a person can be named (`X-TR-Person`, `TR_PERSON`) and is

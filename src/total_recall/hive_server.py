@@ -1349,11 +1349,12 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.get("/api/lint", dependencies=[Depends(require_read)])
     async def api_lint(project: str | None = None, open_only: bool = True):
-        """What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, and more."""
+        """What is wrong with a board's cards: no Accept line, an unknown kind, a blocker that does not exist, a circle of
+        blockers, work in now that waits for work in later, an Accept line many cards share, a hold nobody has, and more."""
         from . import task_schema
         tasks = await wq.run_read(store.list_tasks, None, 10_000, project)
         every = await wq.run_read(store.list_tasks, None, 10_000, None)
-        report = task_schema.lint_all([t for t in tasks if not open_only or t["status"] not in ("done", "rejected")], {t["id"] for t in every})
+        report = task_schema.lint_all([t for t in tasks if not open_only or t["status"] not in ("done", "rejected")], every)
         return report
 
     @app.post("/api/tasks/{task_id}/claim", dependencies=[Depends(require_write)])
@@ -1427,8 +1428,10 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/bulk", dependencies=[Depends(require_write)])
     async def api_bulk(body: dict, request: Request):
-        """Change many cards at once, for admins: {changes: [{id, status?, priority?, metadata?, reason?}], reason, apply}. Without
-        apply nothing is written: the answer lists what would change and what is left out, and why. See bulk.py."""
+        """Change many cards at once, for admins: {changes: [{id, title?, status?, priority?, epic?, blocked_by?, metadata?, above?,
+        below?, reason?}], reason, apply}. above and below put a block of text before or after the description; blocked_by is the whole
+        list from now on. Without apply nothing is written: the answer lists what would change and what is left out, and why. See
+        bulk.py."""
         from . import bulk as _b
         _admin_only(request)
         return await _bulk(_b.changes, body.get("changes"), body.get("reason"), _who_wrote(request), body.get("apply") is True)
@@ -1442,7 +1445,8 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
 
     @app.post("/api/bulk/{batch}/undo", dependencies=[Depends(require_write)])
     async def api_bulk_undo(batch: str, request: Request):
-        """Put a batch's cards back as they were. A card changed since keeps its change and is listed in left_out."""
+        """Put a batch's cards back as they were. What somebody changed since stays: such a card is listed in left_out, or, put back in
+        part, says so in kept."""
         from . import bulk as _b
         _admin_only(request)
         return await _bulk(_b.undo, batch, _who_wrote(request))
@@ -1455,6 +1459,65 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         _admin_only(request)
         return await _bulk(_b.attribute, body.get("source"), body.get("until"), body.get("person"), body.get("reason"), _who_wrote(request),
                            body.get("apply") is True)
+
+    # ── Working on hundreds of cards: joining two that are the same work (task_join.py).
+
+    @app.post("/api/tasks/{task_id}/join", dependencies=[Depends(require_write)])
+    async def api_task_join(task_id: str, body: dict, request: Request):
+        """Join this card into another that is the same work: {into, reason?, dry_run?}. Its title and text go under the text of the
+        card that stays; its open blockers, pull requests and files move over; cards that waited for it wait for the other; it closes
+        as joined. Refused (409) when the card that stays is closed, when it would make a circle, or when somebody else holds either.
+        dry_run says what would happen. Undo: POST /api/tasks/{id}/join/undo."""
+        from . import task_join
+        return await _join(task_join.join, task_id, request, into=str(body.get("into") or ""), reason=str(body.get("reason") or ""),
+                           dry_run=body.get("dry_run") is True)
+
+    @app.post("/api/tasks/{task_id}/join/undo", dependencies=[Depends(require_write)])
+    async def api_task_join_undo(task_id: str, request: Request):
+        """Take a join back: this card opens again and what it brought leaves the other. kept names what somebody changed since."""
+        from . import task_join
+        return await _join(task_join.undo, task_id, request)
+
+    async def _join(fn: Any, task_id: str, request: Request, **kw: Any) -> dict:
+        from . import task_join
+        me, by, viewer = _caller(), _who_wrote(request), request.scope.get("state", {}).get("tr_person")
+        anyway = _clean_text(request.headers.get("x-tr-anyway") or "", 200)
+        try:
+            out = await wq.submit(lambda: fn(db_path, task_id, by=by, me=me, viewer=viewer, anyway=anyway, **kw))
+        except task_join.JoinError as exc:
+            raise HTTPException(status_code=exc.code, detail=str(exc))
+        if not out.get("dry_run"):
+            bus.publish("task_update", {"id": out["id"], "joined": out.get("into")})
+        return out
+
+    # What changed since you looked (news.py).
+
+    @app.get("/api/news", dependencies=[Depends(require_read)])
+    async def api_news(request: Request, project: str | None = None, since: str = "last"):
+        """What changed since you looked: decisions answered, pull requests merged or closed, cards done or rejected, and what others
+        changed on the cards you hold. since is a span (2h, 3d), a time, or last: where POST /api/news/seen left you (the last 24
+        hours the first time). Reading does not mark it as read. lines is the same in short text. Read it before you ask a person
+        anything."""
+        from . import news as _news
+        from . import people as _people
+        viewer = request.scope.get("state", {}).get("tr_person")
+        if viewer and project and not _people.sees(viewer, project):
+            raise HTTPException(status_code=404, detail="Not found")
+        try:
+            got = await wq.run_read(_news.news, db_path, project, since, _caller(), viewer)
+        except _news.NewsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        return {**got, "when": _news.ago(got), "lines": _news.lines(got, 8)}
+
+    @app.post("/api/news/seen", dependencies=[Depends(require_read)])
+    async def api_news_seen(body: dict, request: Request):
+        """You have read the news of a board: {project?, at?}, at being the until of the answer you read. since=last starts there."""
+        from . import news as _news
+        project = str(body.get("project") or "") or None
+        try:
+            return await wq.submit(_news.seen, db_path, project, _caller(), body.get("at"))
+        except _news.NewsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
 
     async def _ask_body(request: Request) -> AskRequest | None:
         """The optional choice a give-back brings, read by hand: some proxies in front of the Hive send an empty body as "{}"."""
@@ -1589,7 +1652,7 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         from . import task_context
         if not 1000 <= budget <= 200_000:
             raise HTTPException(status_code=422, detail="budget must be between 1000 and 200000 characters")
-        got = await wq.run_read(task_context.pack, db_path, task_id, budget, request.scope.get("state", {}).get("tr_person"))
+        got = await wq.run_read(task_context.pack, db_path, task_id, budget, request.scope.get("state", {}).get("tr_person"), _caller())
         if got is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return got

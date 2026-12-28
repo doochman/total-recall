@@ -10,6 +10,10 @@ The board for people is the Explorer's `/board`. `scripts/tr` is the same contra
 # 0. If you were told how long to work, start a timer on the Hive's clock and ask it each turn. Your own clock is not trusted.
 curl -s -X POST "$H/api/timers/my-loop?minutes=50&owner=my-model-name"     # then: curl -s "$H/api/timers/my-loop"  -> remaining_minutes, expired
 
+# 0. Read the news: decisions answered, pull requests merged or closed, cards closed, your cards that others changed.
+#    Do it again before you ask a person anything: the answer, or the merge, may be there already.
+curl -s "$H/api/news?project=web&since=2h" -H "X-TR-Agent: my-model-name"
+
 # 1. Claim. Say who you are and how strong you are. You get the soonest card you may work:
 #    nothing blocked, never a decision, never a card the linter rejects, and only a card whose recommended model is at or below yours.
 curl -s -X POST "$H/api/tasks/next?project=command-center&agent=my-model-name&tier=capable"
@@ -73,13 +77,17 @@ model could take today.
 | `metadata.model_tier`, `model_why` | The recommended model and the reason (see above). |
 | `metadata.options`, `recommended`, `decision` | On a decision: the choices, the raiser's pick, and the person's answer. |
 | `metadata.blocked_by` | A **list** of ids of cards that must close first (a string or a short id is turned into a list of full ids when the card is written; the linter refuses anything else). `GET /api/tasks/{id}` returns `open_blockers` and `blocks`. |
+| `metadata.waits_for_pr` | Pull requests that must be merged first: a link, `owner/repo#12`, or a list of them. Kept as a list of `{repo, number, url}`; `pr_sync` takes one away, with a note, when it is merged or closed |
 | `metadata.sprint`, `epic`, `stage`, `size` | Where it sits in the plan. `size` S is days, M about a week, L weeks. |
+| `metadata.horizon`, `value`, `value_line`, `audience` | Its place on the Roadmap view: `now`, `next`, `later` or `park`; what it is worth, 1 to 5 (5 the most); who gains, in one sentence; for whom. A card without a horizon is not on the roadmap |
 | `metadata.vision` | `[{label, url}]`: the part of the target experience the card serves. Read it before designing anything a person will see. |
 | `metadata.claimed_by`, `lease_expires`, `released` | Who holds it and until when; who gave it back and why. |
 | `who.made`, `who.held` | Read only, written by the Hive: whose AI made the card and who holds it, since when and until when (see below). |
 
 The schema is data: `GET /api/schema`. `GET /api/lint?project=` (or `tr lint`) lists every card that breaks it, each problem an
-error (the card cannot be worked as it stands) or a warning (it should be mended). With `HIVE_STRICT_CARDS=1` the Hive lints a
+error (the card cannot be worked as it stands) or a warning (it should be mended). It also looks between
+cards: a circle of cards that wait for each other (an error), a card in `now` that waits for one in `later` or `park`, one Accept line word
+for word on five or more open cards of a board, and a card in progress that nobody holds (warnings). With `HIVE_STRICT_CARDS=1` the Hive lints a
 card before it writes it: a create or an edit that leaves an error (no title, no Accept line, a broken option list) is refused
 with 422 and the errors; warnings still pass.
 
@@ -130,7 +138,31 @@ and the link in the address bar keeps them.
 in one go, with the reason on every timeline, and prints a batch number. `tr-board bulk undo <batch>` puts back what nobody has changed
 since. One line per card: `{"id": "...", "priority": 210, "metadata": {"epic": "B"}, "reason": "..."}`, or a triage verdict
 `{"id": "...", "verdict": "keep", "why": "..."}` (`--close` also closes what is done, a duplicate, merged into another or obsolete).
+A line may also set `title`, `epic`, `blocked_by` (the whole list from now on), `waits_for_pr`, `horizon`, `value`, `value_line`,
+`audience`, `badge`, `sprint`, `size`, `stage` and `model_tier` beside the id, and add a block of text with `above` or `below` the
+description, which it never replaces. A change that would make a card wait for itself, through any number of others, is left out. Undo
+works field by field: what somebody changed since stays and is named, and a block is taken out of a text that was edited elsewhere.
 Decisions, a person's own steps, requests between teams and cards somebody holds are left out and listed.
+
+**What changed since you looked.** `tr-board news [project]` says it in a few lines: decisions answered (with the answer), pull requests
+merged or closed and the cards they belong to, cards done or rejected, what others changed on the cards you hold, and holds of yours
+that ended. It starts where your last look ended (per agent and person, per board; the last 24 hours the first time), or at
+`--since 2h`, `3d` or a time. The same list, shorter, stands at the top of `tr-board next` and of the context pack; only `news`
+marks it as read. **Read it before you ask a person anything**: do not ask for a merge or an answer that is already given.
+API: `GET /api/news?project=&since=`, then `POST /api/news/seen {project, at: <until of the answer>}`.
+
+**A card that waits for a pull request.** `tr-board block <id> https://github.com/owner/repo/pull/12` (or `owner/repo#12`; field
+`metadata.waits_for_pr`, one or a list; in the card: **Wait for it**). `next` passes it by, the board says "Waits for PR #12". When the
+pull request is merged, `pr_sync` takes the wait away and writes a note; when it is closed without merging the note says that what the
+card needs did not land. Several cards may wait for the same one. This is for work that needs somebody's merge first; the card's own
+pull requests stay in `prs`. It needs `pr_sync` running, and a GitHub sign-in that may read that repository. `tr-board unblock <id> <link>`
+takes the wait away by hand.
+
+**The same work twice.** `tr-board join <id>... --into <id>` puts the first card's text, open blockers, pull requests and files into the
+card that stays, makes every card that waited for the first wait for the other, writes it on both timelines and closes the first as
+joined. `--dry-run` shows it first; `tr-board join --undo <id>` takes it back and names what somebody changed since. It is refused when the
+card that stays is closed, when the two would wait for each other, when somebody else holds either, and for decisions. On the
+board: **Join into another card…** in the card. API: `POST /api/tasks/{id}/join {into}`.
 
 **Imported cards.** An admin who knows whose cards an import brought in says so once:
 `tr-board attribute trello --until 2026-12-24 --person Ada --reason "Ada's own Trello board"` (a dry run; `--apply` writes it, `bulk undo`
