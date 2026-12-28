@@ -20,6 +20,10 @@ All notable changes to **total-recall** are documented here.
   and `--year`, with bars. `last_week` in the answer is now `last`, and a card two people helped counts for each of them, once ever, so
   that the days add up to the months and the months to the year.
 - The demo backlog has thirteen weeks of made-up work.
+- **The header stays on one row from 1200 px**: on a laptop the settings button no longer drops to a line of its own, and a hint that does not
+  fit ends in "…". On a phone, the list of epics in the menu no longer runs off the edge.
+- The README and the website show the leaderboard, the roadmap and `tr-board news`, with new pictures and the figures of 28 December 2026.
+- The image builds without installing every package again when only the README changed.
 
 ### The weekly leaderboard
 - **A Leaderboard on the board** (`l`, or the menu on a phone): the team's week first, then who moved it. Four measures, each in distinct

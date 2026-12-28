@@ -38,8 +38,15 @@
   .top__row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
   /* never nowrap: how much fits on one row depends on the reader's font, so the row wraps by itself when it must */
   @media (min-width: 1200px) { .top__row > .search { flex: 0 1 130px; min-width: 130px; } .top__row > .qa { flex: 1 1 110px; min-width: 110px; } }
+  /* a laptop: the same row, set tighter, so the settings button does not drop to a line of its own */
+  @media (min-width: 1200px) and (max-width: 1365px) {
+    .top { padding-left: 1rem; padding-right: 1rem; } .top__row { gap: .5rem; } .top__row > .brand { font-size: 1.2rem; margin-right: 0; }
+    .top__row > .mode button { padding-left: .6rem; padding-right: .6rem; } .top__row .pick--board .pick__btn > small { display: none; }
+    .top__row > .search { min-width: 100px; } .top__row > .qa { min-width: 90px; }
+  }
   @media (min-width: 701px) and (max-width: 1460px) { .me .me__txt { display: none; } }
   @media (max-width: 1500px) { .brand small { display: none; } }
+  .top__end { display: contents; } @media (min-width: 701px) { .top__end { display: inline-flex; align-items: center; gap: .7rem; } }  /* these two wrap together */
   .brand, .top__row .btn, .me__txt { white-space: nowrap; }
   .brand { font-weight: 800; font-size: 1.35rem; letter-spacing: -.01em; margin-right: .4rem; }
   .brand small { font-weight: 600; font-size: .8rem; color: var(--ink-3); margin-left: .5rem; }
@@ -161,7 +168,7 @@
   .flabel { font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin-left: .3rem; }
   .is-inbox .filters { display: none !important; }
   .pick.is-open .pick__pop.epics { display: grid; gap: .2rem; }
-  .pick--epic .pick__pop { min-width: 460px; }
+  @media (min-width: 701px) { .pick--epic .pick__pop { min-width: 460px; } }
   [hidden] { display: none !important; }   /* .linkish resets every property, the hidden attribute's display included */
   .epic { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: 10px; border: 0; background: none; font-size: .9rem; width: 100%; text-align: left; color: var(--ink); }
   .epic:hover { background: var(--sunken); } .epic span:nth-child(2) { flex: 1; min-width: 0; }
@@ -329,6 +336,7 @@
   .card.drop-before { box-shadow: 0 -4px 0 0 var(--accent), var(--shadow); } .card.drop-after { box-shadow: 0 4px 0 0 var(--accent), var(--shadow); }
   .qa { flex: 1 1 280px; max-width: 520px; } .qa input { width: 100%; padding: .45rem .9rem; border-radius: 999px; border: 1px dashed var(--accent); background: var(--surface); }
   .qa input:focus { border-style: solid; }
+  .search::placeholder, .qa input::placeholder { text-overflow: ellipsis; } .search:placeholder-shown, .qa input:placeholder-shown { text-overflow: ellipsis; }  /* a hint that does not fit ends in …, not in half a letter */
   .groom { display: flex; gap: .5rem; flex-wrap: wrap; } .groom + div { margin-top: .8rem; }
   .sugg { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; background: var(--bg); } .sugg h4 { margin: 0 0 .3rem; font-size: .95rem; }
   .sugg ul { margin: .3rem 0; padding-left: 1.2rem; }
@@ -421,7 +429,7 @@
     .m-label { display: block; flex: 1 1 100%; margin: .75rem 0 -.1rem; font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
     .top__row, .filters { display: contents; }
     .m-head { flex: 1 1 100%; } .flabel, .pick__btn, #clear-filters { display: none !important; }
-    .pick { flex: 1 1 100%; } .pick__pop { display: block; position: static; max-height: none; min-width: 0; max-width: none; box-shadow: none; border: 1px solid var(--line); }
+    .pick { flex: 1 1 100%; min-width: 0; } .pick__pop { display: block; position: static; max-height: none; min-width: 0; max-width: none; box-shadow: none; border: 1px solid var(--line); }
     .pick__pop .opt-row { min-height: 44px; }
     .brand, .top__row > .spacer, #prompt, #timers, #scope, .m-l-sprint { display: none; }
     .is-remote .cc { display: none; }  /* the Command Center instances are not served to the phone */
@@ -688,9 +696,11 @@
     <span class="spacer"></span>
     <span id="timers"></span>
     <button class="btn" id="prompt" title="Ask the Claude on this computer to do something. It runs under the loop's limits; the answer comes back on a card." hidden>Prompt</button>
+    <span class="top__end">
     <button class="btn btn--primary" id="new">New card</button>
     <span class="m-label m-l-me">You and settings</span>
     <button type="button" class="me" id="me" aria-haspopup="dialog" title="Settings: you, team and access, the loop, backups, links"><span class="me__av" aria-hidden="true"></span><span class="me__txt"><b class="me__name"></b><small class="me__role"></small></span><svg class="me__cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </span>
   </div>
   <span class="m-label m-l-blinks">This board's links</span>
   <nav class="blinks" id="blinks" aria-label="This board's links" hidden></nav>

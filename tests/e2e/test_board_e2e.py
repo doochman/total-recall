@@ -194,7 +194,17 @@ def test_the_header_fits_whatever_the_font(board, browser, font):
     page.wait_for_selector("#mode button >> nth=3")            # measure once every tab is drawn, not before
     if font:
         page.add_style_tag(content=f"* {{ font-family: '{font}' !important }}")
-    for width in (720, 1024, 1200, 1360, 1440, 1920):
+    for width in (720, 1024, 1200, 1280, 1360, 1440, 1920):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{width} px"
+        tops = page.evaluate("['new', 'me'].map(i => { const r = document.getElementById(i).getBoundingClientRect(); return r.top + r.height / 2 })")
+        assert abs(tops[0] - tops[1]) < 8, f"{width} px: the settings button dropped to a line of its own"
     assert errors == []
+
+
+def test_nothing_in_the_phone_menu_runs_off_the_edge(board, browser):
+    page, errors = page_at(browser, board, width=390, height=844, mode="board")
+    page.locator('[aria-label*="menu" i]:visible').first.click()
+    page.wait_for_selector("#epics .epic")
+    wide = page.evaluate("[...document.querySelectorAll('#top *')].filter(e => e.offsetWidth && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.id || e.className)")
+    assert wide == [] and errors == []
