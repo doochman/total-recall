@@ -206,7 +206,7 @@ The four roles:
 | Create a board; edit, archive, share and set the links of their own | | | ✓ | ✓ (any board) |
 | Delete cards, invite people, run the loop and prompts, back up | | | | ✓ |
 
-**Navigating.** The header has one row: *Inbox* or *Board*, the **board switcher** (each board with its open cards and
+**Navigating.** The header has one row: *Inbox*, *Board* or *Roadmap*, the **board switcher** (each board with its open cards and
 what waits on you there; `p` opens it), search, a box to add a card in one sentence, and your name. In the Board view a
 second row filters by sprint, by the model a card needs, and by epic. On a phone the same things are one list in the menu.
 

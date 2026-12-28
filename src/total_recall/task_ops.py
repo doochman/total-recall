@@ -63,6 +63,10 @@ def clean_metadata(conn: sqlite3.Connection, meta: dict[str, Any]) -> dict[str, 
     if "prs" in meta and meta["prs"] is not None:
         from .task_prs import clean as _clean_prs
         meta["prs"] = _clean_prs(meta["prs"])
+    if isinstance(meta.get("horizon"), str):
+        meta["horizon"] = {"parked": "park"}.get(meta["horizon"].strip().lower(), meta["horizon"].strip().lower())
+    if isinstance(meta.get("value"), (str, float)) and re.fullmatch(r"\s*\d+(\.0+)?\s*", str(meta["value"])):       # a form sends "4"
+        meta["value"] = int(float(meta["value"]))
     if meta.get("waits_for_pr") is not None:
         from . import task_prs
         if not task_prs.waits_problem(meta["waits_for_pr"]):

@@ -23,6 +23,8 @@ PRIORITY_BANDS = {"S1": (1, 99), "S2": (100, 199), "later": (200, 10**9)}   # lo
 BADGES = ("no-regret", "big-ticket", "fork", "bug")
 SIZES = ("S", "M", "L")
 KINDS = ("decide", "map", "prompt", "you")  # you: a step only a person can take; never handed to an agent
+HORIZONS = ("now", "next", "later", "park")  # where a card stands on the roadmap; none: it has no place there yet
+VALUES = (1, 2, 3, 4, 5)  # what it is worth, 5 the most; value_line says in one sentence who gains
 TIERS = ("local", "capable", "frontier")  # weakest first
 STATUSES = ("todo", "in-progress", "needs-review", "done", "rejected")
 TIER_RANK = {t: i for i, t in enumerate(TIERS)}
@@ -94,6 +96,16 @@ def lint(task: dict[str, Any], known_ids: set[str] | None = None) -> list[dict[s
         for b in meta.get("blocked_by") or []:
             if b not in known_ids:
                 warn("metadata.blocked_by", f"{str(b)[:8]} is not a card (it is ignored)")
+    horizon, value = meta.get("horizon"), meta.get("value")
+    if horizon not in (None, *HORIZONS):
+        warn("metadata.horizon", f"horizon is one of {', '.join(HORIZONS)}: with another word the card is not on the roadmap")
+    if value is not None and (isinstance(value, bool) or value not in VALUES):
+        warn("metadata.value", "value is a whole number from 1 to 5 (5 is the most)")
+    for field in ("value_line", "audience"):
+        if meta.get(field) is not None and not isinstance(meta[field], str):
+            warn(f"metadata.{field}", f"{field} is a line of text")
+    if horizon in ("now", "next") and not closed and kind not in ("map", "prompt") and not (meta.get("value") and meta.get("value_line")):
+        warn("metadata.value_line", "a card in now or next says what it is worth (value, 1 to 5) and who gains (value_line, one sentence)")
     if meta.get("waits_for_pr") is not None:
         from .task_prs import waits_problem
         if waits_problem(meta["waits_for_pr"]):
@@ -153,5 +165,5 @@ def lint_all(tasks: list[dict[str, Any]], known_ids: set[str] | None = None) -> 
 
 def schema() -> dict[str, Any]:
     """The schema as data, for the board's drop-downs and for an agent that wants to know what is allowed."""
-    return {"sprints": list(SPRINTS), "badges": list(BADGES), "sizes": list(SIZES), "kinds": list(KINDS), "model_tiers": list(TIERS),
+    return {"sprints": list(SPRINTS), "badges": list(BADGES), "sizes": list(SIZES), "kinds": list(KINDS), "model_tiers": list(TIERS), "horizons": list(HORIZONS), "values": list(VALUES),
             "statuses": list(STATUSES), "local_max_description": LOCAL_MAX_DESCRIPTION}

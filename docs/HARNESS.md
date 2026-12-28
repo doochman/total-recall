@@ -79,6 +79,7 @@ model could take today.
 | `metadata.blocked_by` | A **list** of ids of cards that must close first (a string or a short id is turned into a list of full ids when the card is written; the linter refuses anything else). `GET /api/tasks/{id}` returns `open_blockers` and `blocks`. |
 | `metadata.waits_for_pr` | Pull requests that must be merged first: a link, `owner/repo#12`, or a list of them. Kept as a list of `{repo, number, url}`; `pr_sync` takes one away, with a note, when it is merged or closed |
 | `metadata.sprint`, `epic`, `stage`, `size` | Where it sits in the plan. `size` S is days, M about a week, L weeks. |
+| `metadata.horizon`, `value`, `value_line`, `audience` | Its place on the Roadmap view: `now`, `next`, `later` or `park`; what it is worth, 1 to 5 (5 the most); who gains, in one sentence; for whom. A card without a horizon is not on the roadmap |
 | `metadata.vision` | `[{label, url}]`: the part of the target experience the card serves. Read it before designing anything a person will see. |
 | `metadata.claimed_by`, `lease_expires`, `released` | Who holds it and until when; who gave it back and why. |
 | `who.made`, `who.held` | Read only, written by the Hive: whose AI made the card and who holds it, since when and until when (see below). |
