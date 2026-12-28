@@ -25,6 +25,8 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr list ... [--person Ada] [--ai opus] [--held] [--stale] [--mine]
                                             by whose AI made or holds it; --stale: the lease ran out, has no end, or nobody holds it
     tr who [project] [--all]                counts: whose cards, which AI, held now, holds that ran out or that nobody has
+    tr leaders [project] [--week 2026-W53] [--by finished|created|decided|helped] [--markdown]
+                                            the week: who finished, filed, decided and helped, with imports and bulk edits apart
     tr let-go <id> [reason]                 end the hold on a card (its holder's person, or an admin): back to the queue, free to take
     tr bulk <file.json|file.jsonl> --reason "..." [--apply] [--close]
                                             many cards at once (admins), a dry run unless --apply: {id, status?, priority?, metadata?, reason}
@@ -602,6 +604,8 @@ def main():
         h = r['holds']
         print(f"  {h['held']:>5}  held now\n  {h['ran-out']:>5}  lease ran out: free to take\n  {h['no-end']:>5}  held with no end time\n"
               f"  {h['nobody']:>5}  in progress, nobody holds it")
+    elif cmd == 'leaders':
+        leaders(a, flags)
     elif cmd == 'bulk':
         if a and a[0] == 'list':
             for b in call('GET', '/api/bulk')['batches']:
@@ -941,6 +945,43 @@ def main():
         names = sorted({ln.split()[1] for ln in __doc__.splitlines() if ln.strip().startswith('tr ') and len(ln.split()) > 1})
         near = difflib.get_close_matches(cmd, names, n=1)
         sys.exit(f"unknown command '{cmd}'" + (f": did you mean '{near[0]}'?" if near else '') + ' (tr-board --help lists them)')
+
+
+def my_zone():
+    """This computer's time zone by name (a week starts on Monday here, not where the Hive runs), or UTC when it has no name."""
+    tz = os.environ.get('TZ', '').lstrip(':')
+    path = tz if tz.startswith('/') else os.path.realpath('/etc/localtime')
+    return tz if tz and not tz.startswith('/') else path.split('zoneinfo/', 1)[1] if 'zoneinfo/' in path else 'UTC'
+
+
+def leaders(a, flags):
+    """The weekly leaderboard (src/total_recall/leaders.py counts; this only prints)."""
+    q = {'tz': my_zone(), **({'project': a[0]} if a else {}), **{k: flags[k] for k in ('week', 'by') if isinstance(flags.get(k), str)}}
+    d = call('GET', '/api/leaderboard?' + urllib.parse.urlencode(q))
+    if flags.get('markdown'):
+        return print(d['text'], end='')
+    keys = [m['key'] for m in d['measures']]
+    head = f"{'':<30}" + ''.join(f"{m['name']:>10}" for m in d['measures']) + f"{'Freed':>8}"
+    print(f"{d['week']}, {d['days']}{', so far' if d['running'] else ''}, on {d['project'] or 'all boards'}\n\n{head}")
+    row = lambda name, get, freed='': print(f"{name[:29]:<30}" + ''.join(f"{get(k):>10}" for k in keys) + f"{freed:>8}")
+    row('Together', lambda k: d['team'][k]['total'], d['team']['freed']['total'])
+    for p in d['people']:
+        print()
+        row(p['name'], lambda k: p[k]['total'], p['freed']['total'])
+        row('   by hand', lambda k: p[k]['hand'])
+        for ai in p['ais']:
+            row(f"   {ai['name']}", lambda k: ai.get(k, '-'))
+    print()
+    for name, part in (('No person recorded', d['unnamed']), ('Automation', d['automation'])):
+        if any(x['total'] for x in part.values()):
+            row(name, lambda k: part[k]['total'] if k in part else '-')
+    if d['quiet']:
+        print('A quiet week so far.' if d['running'] else 'A quiet week.')
+    for h in d['highlights']:
+        print(f"  * {h['title']}: " + (f"{h['card'][:8]} {h['card_title'][:70]}. " if h['card'] else '') + h['why'])
+    for x in d['imports'] + d['bulk']:
+        print(f"  counted apart: {x['text']}" + (f" ({x['detail']})" if x.get('detail') else ''))
+    print(f"  {d['record']['text']}")
 
 
 def compile_memory(project, flags):

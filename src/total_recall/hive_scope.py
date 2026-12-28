@@ -26,8 +26,8 @@ from . import people, who
 
 # Routes a person's token may use at all (everything else is the memory library, the night shift or the server's own business).
 _ALLOWED = re.compile(
-    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|who|roles|boards(/[A-Za-z0-9._-]+(/access|/webhooks(/[a-f0-9]+(/test)?)?)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|pilot|prs|events|ladder|clock|export|timers/.*)$")
-# Board-wide views: they must name one of the person's boards.
+    r"^/mcp/work$|^/api/(tasks(/.*)?|attachments/[^/]+|projects/[^/]+/links|links|who|roles|boards(/[A-Za-z0-9._-]+(/access|/webhooks(/[a-f0-9]+(/test)?)?)?)?|teams(/[A-Za-z0-9._-]+)?|portfolio|request-boards|schema|lint|inbox|groom|insights|leaderboard|pilot|prs|events|ladder|clock|export|timers/.*)$")
+# Board-wide views: they must name one of the person's boards. (/api/leaderboard counts all of theirs, and only theirs: leaders.py.)
 _NEEDS_PROJECT = re.compile(r"^/api/(tasks|inbox|groom|insights|pilot|prs|lint|ladder|export|who|tasks/next)$")
 _CARD = re.compile(r"^/api/tasks/(?!next$|draft$|reorder$)([^/]+)(/.*)?$")
 _ATTACHMENT = re.compile(r"^/api/attachments/([^/]+)$")
