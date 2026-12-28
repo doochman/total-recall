@@ -6,6 +6,12 @@ All notable changes to **total-recall** are documented here.
 
 ## Unreleased
 
+### Working on hundreds of cards
+- **Join a card into another that is the same work** (`tr-board join <id>... --into <id>`, **Join into another card…** on the board,
+  `POST /api/tasks/{id}/join`). The text, open blockers, pull requests and files move to the card that stays; what waited for the
+  first waits for the other; both timelines say so; undo puts it back and names what somebody changed since. Refused when the card
+  that stays is closed, when it would make a circle, when somebody else holds either card, and for decisions.
+
 ### Who made it, who holds it
 - **Every card says whose AI made it**, as two facts: the person and the AI ("Ada's AI (Opus 5.6)"). The person comes from the token,
   never from what the caller claims; on the shared operator token a person can be named (`X-TR-Person`, `TR_PERSON`) and is

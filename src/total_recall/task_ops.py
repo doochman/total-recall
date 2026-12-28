@@ -182,6 +182,8 @@ def update(conn: sqlite3.Connection, task_id: str, *, status: str | None = None,
         current = json.loads(row[4]) if row[4] else {}
         if "lease_expires" in current or (metadata or {}).get("lease_expires") is not None:
             metadata = {**(metadata or {}), "lease_expires": None}
+    if status is not None and status not in (row[2], "rejected") and '"joined_into"' in (row[4] or ""):
+        metadata = {**(metadata or {}), "joined_into": None}        # opened again, it is a card of its own (task_join.py)
     if metadata is not None:
         merged = json.loads(row[4]) if row[4] else {}
         for key, value in metadata.items():

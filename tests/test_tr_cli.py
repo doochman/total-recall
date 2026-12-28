@@ -1071,3 +1071,17 @@ def test_attribute_an_import_to_its_person(env, as_agent):
     assert env.run(*args)[0] == 0 and "Ada" not in json.dumps(env.get(tid)["who"])
     assert env.run(*args, "--apply")[0] == 0
     assert "Ada" in env.get(tid)["who"]["made"]["text"] and env.get(tid)["who"]["made"]["basis"] == "admin"
+
+
+# ── working on hundreds of cards ────────────────────────────────────────────────────────────────────────────────────────
+def test_join_shows_first_then_joins_several_and_takes_one_back(env):
+    a, b, stays = env.card("One twin"), env.card("Another twin"), env.card("The card that stays")
+    code, out, _ = env.run("join", a[:8], b[:8], "--into", stays[:8], "--dry-run")
+    assert code == 0 and out.count("would join") == 2 and "nothing was written" in out and env.get(a)["status"] == "todo"
+    code, out, _ = env.run("join", a[:8], b[:8], "--into", stays[:8], "--reason", "the same screen")
+    assert code == 0 and [env.get(x)["status"] for x in (a, b)] == ["rejected"] * 2 and "The card that stays" in out
+    code, out, _ = env.run("join", "--undo", b[:8])
+    assert code == 0 and env.get(b)["status"] == "todo" and "Another twin" not in env.get(stays)["description"]
+    assert "usage" in env.run("join", b[:8])[2]
+    code, _, msg = env.run("join", b[:8], "--into", a[:8])
+    assert code == 1 and "the card that stays is closed" in msg

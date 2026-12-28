@@ -136,6 +136,22 @@ def remove(db_path: str, att_id: str) -> bool:
         conn.close()
 
 
+def link_to(conn: sqlite3.Connection, source: str, target: str, by: str, at: float) -> dict[str, str]:
+    """Put every attachment of one card on another too, on the caller's own connection: the bytes are stored once, so this is a
+    link, not a copy. Returns {the attachment's id there: its id here}."""
+    out = {}
+    for r in conn.execute(f"SELECT {_COLS} FROM task_attachments WHERE task_id = ? ORDER BY created_at ASC", (source,)).fetchall():
+        out[r[0]] = uuid.uuid4().hex
+        conn.execute(f"INSERT INTO task_attachments({_COLS}) VALUES(?,?,?,?,?,?,?,?,?)", (out[r[0]], target, *r[2:7], r[7] or by[:80], at))
+    return out
+
+
+def unlink(conn: sqlite3.Connection, task_id: str, ids: list[str]) -> None:
+    """Take links made by :func:`link_to` off again. The files stay: the card they came from still carries them."""
+    for i in ids:
+        conn.execute("DELETE FROM task_attachments WHERE id = ? AND task_id = ?", (i, task_id))
+
+
 def remove_for_task(db_path: str, task_id: str) -> int:
     """Called when a task is deleted, so nothing is left orphaned."""
     n = 0

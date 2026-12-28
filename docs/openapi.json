@@ -3874,6 +3874,100 @@
     ]
    }
   },
+  "/api/tasks/{task_id}/join": {
+   "post": {
+    "description": "Join this card into another that is the same work: {into, reason?, dry_run?}. Its title and text go under the text of the\ncard that stays; its open blockers, pull requests and files move over; cards that waited for it wait for the other; it closes\nas joined. Refused (409) when the card that stays is closed, when it would make a circle, or when somebody else holds either.\ndry_run says what would happen. Undo: POST /api/tasks/{id}/join/undo.",
+    "operationId": "api_task_join_api_tasks__task_id__join_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Join",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
+  "/api/tasks/{task_id}/join/undo": {
+   "post": {
+    "description": "Take a join back: this card opens again and what it brought leaves the other. kept names what somebody changed since.",
+    "operationId": "api_task_join_undo_api_tasks__task_id__join_undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Task Join Undo",
+    "tags": [
+     "Cards"
+    ]
+   }
+  },
   "/api/tasks/{task_id}/let-go": {
    "post": {
     "description": "End the hold on a card in progress, so anyone may take it: for its holder's person (with any of their agents) and for\nadmins. It goes back to the queue in its normal place; to give your own card back with a question, use /release.",

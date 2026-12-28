@@ -1423,6 +1423,28 @@ async def route_task_let_go(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=404 if str(exc) == "no such task" else 409)
 
 
+# ── Working on hundreds of cards: joining two that are the same work (task_join.py) ──────────────────────────────────────
+async def route_task_join(request: Request) -> JSONResponse:
+    """POST /tasks/{id}/join {into, reason?, dry_run?}: join this card into another of the same board; /join/undo takes it back."""
+    from total_recall import task_join as _tj
+    from total_recall import who as _who
+    said = {"by": _editor(request), "me": _who.CURRENT.get(), "viewer": _person(request)}
+    task_id = request.path_params["task_id"]
+    try:
+        if request.url.path.endswith("/undo"):
+            return JSONResponse(_tj.undo(_db_path_global, task_id, **said))
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return JSONResponse({"error": "send JSON: {into: the card that stays}"}, status_code=422)
+        return JSONResponse(_tj.join(_db_path_global, task_id, str(data.get("into") or ""), reason=str(data.get("reason") or ""),
+                                     dry_run=data.get("dry_run") is True, **said))
+    except _tj.JoinError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=exc.code)
+
+
 async def route_task_decide(request: Request) -> JSONResponse:
     """POST /tasks/{id}/decide {choice, text} — answer a decision card: one of its options, or 'other' with what instead."""
     from total_recall import task_decisions as _td
@@ -2505,6 +2527,8 @@ def make_app(db_path: str, token: str | None = None) -> Starlette:
             Route("/tasks/{task_id}/attachments", route_task_attach, methods=["GET", "POST"]),
             Route("/attachments/{att_id}", route_attachment, methods=["GET", "DELETE"]),
             Route("/tasks/{task_id}/let-go", route_task_let_go, methods=["POST"]),
+            Route("/tasks/{task_id}/join", route_task_join, methods=["POST"]),
+            Route("/tasks/{task_id}/join/undo", route_task_join, methods=["POST"]),
             Route("/tasks/{task_id}/comments", route_task_comments, methods=["GET", "POST"]),
             Route("/tasks/{task_id}/decide", route_task_decide, methods=["POST"]),
             Route("/tasks/{task_id}/act", route_task_act, methods=["POST"]),

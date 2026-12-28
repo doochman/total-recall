@@ -1456,6 +1456,36 @@ def make_hive_app(db_path: str, *, secret: str = "", debug: bool = False):
         return await _bulk(_b.attribute, body.get("source"), body.get("until"), body.get("person"), body.get("reason"), _who_wrote(request),
                            body.get("apply") is True)
 
+    # ── Working on hundreds of cards: joining two that are the same work (task_join.py).
+
+    @app.post("/api/tasks/{task_id}/join", dependencies=[Depends(require_write)])
+    async def api_task_join(task_id: str, body: dict, request: Request):
+        """Join this card into another that is the same work: {into, reason?, dry_run?}. Its title and text go under the text of the
+        card that stays; its open blockers, pull requests and files move over; cards that waited for it wait for the other; it closes
+        as joined. Refused (409) when the card that stays is closed, when it would make a circle, or when somebody else holds either.
+        dry_run says what would happen. Undo: POST /api/tasks/{id}/join/undo."""
+        from . import task_join
+        return await _join(task_join.join, task_id, request, into=str(body.get("into") or ""), reason=str(body.get("reason") or ""),
+                           dry_run=body.get("dry_run") is True)
+
+    @app.post("/api/tasks/{task_id}/join/undo", dependencies=[Depends(require_write)])
+    async def api_task_join_undo(task_id: str, request: Request):
+        """Take a join back: this card opens again and what it brought leaves the other. kept names what somebody changed since."""
+        from . import task_join
+        return await _join(task_join.undo, task_id, request)
+
+    async def _join(fn: Any, task_id: str, request: Request, **kw: Any) -> dict:
+        from . import task_join
+        me, by, viewer = _caller(), _who_wrote(request), request.scope.get("state", {}).get("tr_person")
+        anyway = _clean_text(request.headers.get("x-tr-anyway") or "", 200)
+        try:
+            out = await wq.submit(lambda: fn(db_path, task_id, by=by, me=me, viewer=viewer, anyway=anyway, **kw))
+        except task_join.JoinError as exc:
+            raise HTTPException(status_code=exc.code, detail=str(exc))
+        if not out.get("dry_run"):
+            bus.publish("task_update", {"id": out["id"], "joined": out.get("into")})
+        return out
+
     async def _ask_body(request: Request) -> AskRequest | None:
         """The optional choice a give-back brings, read by hand: some proxies in front of the Hive send an empty body as "{}"."""
         raw = (await request.body()).strip()

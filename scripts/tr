@@ -33,6 +33,9 @@ character translator; in a clone it is scripts/tr, and the examples below say tr
     tr bulk list | tr bulk undo <batch>     what was changed in bulk, and putting it back
     tr attribute <source> --until 2026-12-24 --person Ada --reason "..." [--apply]
                                             say whose the cards of one import are (admins), up to a date; undone with tr bulk undo
+    tr join <id>... --into <id> [--reason "..."] [--dry-run]
+                                            the same work twice: put the text, open blockers, pull requests and files of the first into the
+                                            card that stays, and close the first; tr join --undo <id> takes it back
     tr decisions [project]                  what waits for a person, and what was decided
     tr inbox [project]                      everything that waits on a person, most freeing first, and who is working on what
     tr groom [project]                      the grooming queue: cards to refine, re-rank, give a second opinion or let go
@@ -624,6 +627,20 @@ def main():
                 print(f"  {c['id'][:8]} {c['title'][:64]:<64} " + '; '.join(
                     f"{k} {v['from']} -> {v['to']}" if isinstance(v, dict) else ', '.join(v) for k, v in c['change'].items()))
             print_batch(r, 'changed', 'would change')
+    elif cmd == 'join':
+        if isinstance(flags.get('undo'), str):
+            r = call('POST', f"/api/tasks/{resolve(flags['undo'])}/join/undo", {})
+            print(f"undone: {r['id'][:8]} is a card of its own again" + ''.join(f"\n  left as it is: {k}" for k in r['kept']))
+            return
+        if not a or not isinstance(flags.get('into'), str):
+            sys.exit(usage_for(cmd))
+        stays, dry = resolve(flags['into']), 'dry-run' in flags
+        for ref in a:
+            r = call('POST', f'/api/tasks/{resolve(ref)}/join', {'into': stays, 'reason': flags.get('reason') if isinstance(flags.get('reason'), str) else '', 'dry_run': dry})
+            more = [f"{r[k]} {w}" for k, w in (('blockers_moved', 'it waited for'), ('prs_moved', 'pull request(s)'), ('files_linked', 'attached'),
+                                               ('now_waiting', 'card(s) wait for that one now')) if r[k]]
+            print(f"{'would join' if dry else 'joined'} {r['id'][:8]} {r['title'][:60]}\n    into {r['into'][:8]} {r['into_title'][:60]}" + (f"  ({', '.join(more)})" if more else ''))
+        print('nothing was written: leave out --dry-run' if dry else f"undo: tr-board join --undo {a[-1]}")
     elif cmd == 'attribute':
         if not a or not all(isinstance(flags.get(k), str) for k in ('until', 'person', 'reason')):
             sys.exit(usage_for(cmd))

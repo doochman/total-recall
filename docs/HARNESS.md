@@ -132,6 +132,12 @@ since. One line per card: `{"id": "...", "priority": 210, "metadata": {"epic": "
 `{"id": "...", "verdict": "keep", "why": "..."}` (`--close` also closes what is done, a duplicate, merged into another or obsolete).
 Decisions, a person's own steps, requests between teams and cards somebody holds are left out and listed.
 
+**The same work twice.** `tr-board join <id>... --into <id>` puts the first card's text, open blockers, pull requests and files into the
+card that stays, makes every card that waited for the first wait for the other, writes it on both timelines and closes the first as
+joined. `--dry-run` shows it first; `tr-board join --undo <id>` takes it back and names what somebody changed since. It is refused when the
+card that stays is closed, when the two would wait for each other, when somebody else holds either, and for decisions. On the
+board: **Join into another card…** in the card. API: `POST /api/tasks/{id}/join {into}`.
+
 **Imported cards.** An admin who knows whose cards an import brought in says so once:
 `tr-board attribute trello --until 2026-12-24 --person Ada --reason "Ada's own Trello board"` (a dry run; `--apply` writes it, `bulk undo`
 takes it back). They then read "Ada, imported from Trello", marked as stated by an admin. Later imports are not covered: that is what the

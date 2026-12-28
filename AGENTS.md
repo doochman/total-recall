@@ -52,6 +52,7 @@ src/total_recall/
   who.py                who is behind a write: person and AI from the token and headers (never from the body), the side table card_who,
                         who holds a card, and the refusal when another agent changes a held one
   bulk.py               many cards in one go: dry run, reason on each timeline, undo; saying whose cards an import brought in
+  task_join.py          joining a card into another that is the same work: what moves, what is refused, the undo (table task_joins)
   signin.py, signin_web.py   sign-in with a verified email (Google, GitHub, an emailed link): sessions, moving link-only people, the
                         sign-in pages. Off until configured (docs/HOSTING.md)
   board_settings.py     the board's own settings (its epics), in table board_settings next to the cards

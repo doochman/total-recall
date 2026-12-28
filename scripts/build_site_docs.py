@@ -43,7 +43,7 @@ TITLES = {src: title for _, pages in PAGES for src, _, title in pages if src}
 # The reference's groups, in reading order: the first rule a path matches wins.
 GROUPS = [
     ("Cards", "File, read, change and comment on cards.",
-     r"^/api/tasks$|^/api/tasks/\{task_id\}$|/comments$|/attachments$|^/api/attachments/|^/api/tasks/(draft|reorder)$"),
+     r"^/api/tasks$|^/api/tasks/\{task_id\}$|/comments$|/attachments$|^/api/attachments/|^/api/tasks/(draft|reorder)$|/join(/undo)?$"),
     ("Working a card", "What an agent does: take a card on a lease, read its context, keep it, give it back, hand it in.",
      r"/(next|claim|heartbeat|release|handoff|context)$|^/api/tasks/next$"),
     ("People's choices", "Decisions and a person's choices on a card: what waits on people, and the answers.",

@@ -37,6 +37,12 @@ def parse_ref(ref: Any) -> dict[str, Any] | None:
     return {"repo": m.group(1), "number": int(m.group(2)), "url": f"https://github.com/{m.group(1)}/pull/{m.group(2)}"}
 
 
+def key(ref: Any) -> tuple[str, int] | None:
+    """What makes two links the same pull request: the repository, whatever its case, and the number."""
+    p = parse_ref(ref)
+    return (p["repo"].lower(), p["number"]) if p else None
+
+
 def clean(prs: Any) -> list[dict[str, Any]] | Any:
     """Normalise ``metadata.prs`` into a list of link dicts, one per pull request (later entries win). Unreadable input is left alone."""
     if isinstance(prs, (str, dict)):
