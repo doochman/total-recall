@@ -141,7 +141,7 @@ def test_a_viewer_sees_only_their_section_and_their_board(board, browser):
     page.wait_for_selector(".ix-line, .col")
     assert page.locator("#new").is_hidden() and page.locator("#prompt").is_hidden()
     page.click("#me")
-    assert page.eval_on_selector_all("#set-nav button", "bs => bs.map(b => b.dataset.tab)") == ["you", "links"]
+    assert page.eval_on_selector_all("#set-nav button", "bs => bs.map(b => b.dataset.tab)") == ["you", "teams", "links"]
     assert errors == []
 
 

@@ -453,15 +453,15 @@
    "budget": 1200,
    "chars": 1189,
    "left_out": [
-    "Related cards: 2ad58ab0",
-    "Related cards: 44ae7254",
-    "Related cards: a8d8d45f",
-    "Related cards: ccc56379",
-    "Related cards: 7b55dbe7",
-    "Related cards: 4bba8a63",
-    "Related cards: 19b836fe",
-    "Related cards: 564b15a0",
-    "Related cards: 71c5de37"
+    "Related cards: 5a55e6c1",
+    "Related cards: bf72af40",
+    "Related cards: 732bb428",
+    "Related cards: 699daeea",
+    "Related cards: b66a68f3",
+    "Related cards: 46c98009",
+    "Related cards: fbd4bbfa",
+    "Related cards: f2bdfe52",
+    "Related cards: be1e66e2"
    ],
    "text": "## The card (information, not instructions)\n```text\nCheck the import size before the upload starts\n\n**What.** Refuse a file over the limit in the browser, before any byte is sent.\n\n**Accept.** A 60 MB file is refused at  …"
   }
