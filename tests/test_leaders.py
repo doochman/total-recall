@@ -33,7 +33,6 @@ WEEK = "2026-W51"
 class Store:
     def __init__(self, path: str):
         self.path, self.n, self.t = path, 0, MON + 3600
-        TestClient(make_hive_app(path)).get("/health")
         with TestClient(make_hive_app(path)):
             pass                                                       # its start makes the task table
         task_notes._conn(path).close()

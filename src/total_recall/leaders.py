@@ -34,15 +34,14 @@ SHOWN = 200                      # an import or a bulk line names at most this m
 MEASURES = ("finished", "created", "decided", "helped")
 NAMES = {"finished": "Finished", "created": "Created", "decided": "Decided", "helped": "Helped"}
 RULES = {
-    "finished": "Cards that ended done this week, each counted once, for the person who delivered them or whose AI did. A card that "
-                "was reopened comes off; closing cards in bulk, or rejecting them, does not count.",
-    "created": "Cards filed this week that are still wanted: not rejected and not joined into another card. Imports and bulk filing "
-               "do not count.",
-    "decided": "Decisions a person answered this week, not counting answers since withdrawn. An AI cannot score here. Freed means "
-               "cards that waited for that answer and for nothing else.",
-    "helped": "Other people's cards moved on this week with evidence, an opinion, an answer, a hand-over or a review. Your own cards "
-              "do not count, nor cards whose owner is not recorded.",
+    "finished": "Cards that ended done this week, once each, for whoever delivered them or whose AI did; reopened, rejected and "
+                "bulk-closed cards do not count.",
+    "created": "Cards filed this week and still wanted; rejected or joined cards, imports and bulk filing do not count.",
+    "decided": "Decisions a person answered this week and did not withdraw; an AI cannot score here.",
+    "helped": "Other people's cards moved on with evidence, an opinion, an answer, a hand-over or a review; your own cards, and cards "
+              "whose owner is not recorded, do not count.",
 }
+FREED_RULE = "Cards that waited for that answer and for nothing else when it came."
 BULK_RULE = f"{BURST} or more cards changed the same way, each less than a minute after the last. They never lift a rank. " \
             "Work that was handed in card by card still counts when it was accepted in one go."
 
@@ -472,7 +471,7 @@ def leaderboard(db_path: str, week: str | None = None, project: str | None = Non
         trail = rec.trail
         old = rec.week(was, until)
         last = rec.week(was, start) if running else None      # a Monday morning shows what last week came to
-        since = next(iter(_rows(conn, "SELECT at FROM events WHERE who IS NOT NULL ORDER BY id LIMIT 1")), (None,))[0]
+        since = next(iter(_rows(conn, "SELECT at FROM events WHERE who IS NOT NULL ORDER BY at LIMIT 1")), (None,))[0]
     finally:
         conn.close()
     me = ""
@@ -487,13 +486,14 @@ def leaderboard(db_path: str, week: str | None = None, project: str | None = Non
         "week": name_of(monday), "days": _days(monday), "start": start, "end": end, "tz": tz_name, "running": running,
         "earlier": name_of(before) if first < start else None, "later": None if running else name_of(monday + timedelta(days=7)),
         "project": project, "by": by, "measures": [{"key": m, "name": NAMES[m], "rule": RULES[m]} for m in MEASURES],
-        "team": {**{m: {"total": len(_cards(got, m)), "before": len(_cards(old, m)), "cards": sorted(_cards(got, m))} for m in MEASURES},
+        "team": {**{m: {"total": len(_cards(got, m)), "before": len(_cards(old, m)), "cards": sorted(_cards(got, m)),
+                      "change": _change(len(_cards(got, m)), len(_cards(old, m)), running)} for m in MEASURES},
                  "freed": {"total": len(freed), "cards": sorted(freed)}},
         "people": rows,
         "unnamed": {m: {"total": len(v), "cards": v} for m, v in nobody.items()},
         "automation": {m: {"total": len(v), "cards": v} for m, v in auto.items()},
         "answered_by_ai": {"total": len(got["by_ai"]), "cards": sorted(got["by_ai"])},
-        "imports": _imports(got), "bulk": _bulk_lines(got), "bulk_rule": BULK_RULE,
+        "imports": _imports(got), "bulk": _bulk_lines(got), "bulk_rule": BULK_RULE, "freed_rule": FREED_RULE,
         "bulk_total": len(set().union(*(c for parts in got["bulk"].values() for c in parts.values()))),
         "highlights": _highlights(rec, got, trail),
         "record": _record(since, start, zi),
@@ -611,7 +611,7 @@ def markdown(d: Mapping[str, Any]) -> str:
         lines.append("Together: " + " · ".join(f"{NAMES[m].lower()} **{t[m]['total']:,}**" for m in MEASURES)
                      + (f" · freed **{t['freed']['total']:,}**" if t["freed"]["total"] else ""))
         if t[d["by"]]["total"]:
-            lines.append(f"{NAMES[d['by']]}: {_change(t[d['by']]['total'], t[d['by']]['before'], d['running'])}.")
+            lines.append(f"{NAMES[d['by']]}: {t[d['by']]['change']}.")
     if d["people"]:
         lines.append("")
     for r in d["people"]:
